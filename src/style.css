@@ -539,3 +539,7 @@ body.ending #summary dl { margin: 0 0 22px; font-size: 15px; }
 @media (max-width: 640px) { body.ending #summary { place-items: end center; background: linear-gradient(180deg, rgba(8, 13, 20, 0) 20%, rgba(8, 13, 20, 0.72) 78%); padding: 0 18px calc(9vh + 14px); } body.ending #summary dl { margin-bottom: 14px; } #ending .cap { bottom: calc(9vh + 3vh); } }
 @media (max-height: 480px) { body.ending #summary { padding-top: 8px; padding-bottom: 8px; } body.ending #summary dl { margin-bottom: 10px; font-size: 14px; } body.ending #summary h2 { margin-bottom: 6px; } .end-links { margin-top: 4px; } }
 @media (prefers-reduced-motion: reduce) { #ending .bar, #ending .cap, #ending .cut { transition-duration: 0.01s; } }
+
+/* full screen: in the pause menu, where the browser has it */
+body:not(.can-full) .full-btn { display: none; }
+@media (max-width: 600px) { .title-card .skip-school { margin-top: 66px; } } @media (max-height: 480px) { .title-card .skip-school { margin-top: 58px; } }

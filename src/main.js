@@ -26,6 +26,7 @@ import { Score } from './score.js';
 import { Currents } from './currents.js';
 import { AutoCam } from './autocam.js';
 import { Programme } from './programme.js';
+import { fullscreen } from './fullscreen.js';
 import { School } from './school.js';
 import { learn } from './chapter.js';
 import { Ending } from './ending.js';
@@ -1180,7 +1181,8 @@ function startFlight(force) {
   if (!params.get('time')) sky.setTime(sky.timeMode); // a day cycle starts mid-morning
   updateBirdBtn();
 }
-document.getElementById('start').addEventListener('click', () => startFlight());
+const filled = fullscreen(() => inputMode === 'touch');
+document.getElementById('start').addEventListener('click', () => { filled(); startFlight(); });
 // ---- pause menu: P / Esc or the ❚❚ button. Restart puts every bird back and starts the stage over.
 const pauseEl = document.getElementById('pause'), pauseBtn = document.getElementById('pause-btn');
 function setPaused(on) {

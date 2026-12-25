@@ -5,6 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="theme-color" content="#a9bccb" />
   <title>Gathering Winds</title>
+  <link rel="manifest" href="app.webmanifest" />
+  <link rel="icon" href="ui/icon-192.png" type="image/png" />
+  <link rel="apple-touch-icon" href="ui/icon-192.png" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="description" content="Lead a flock of birds on the wind, over real landscapes: the Alps, Crater Lake, Normandy, a canyon of wonders and Lapland on Christmas Eve." />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Gathering Winds" />
@@ -93,6 +99,7 @@
     <p class="help-p">Gather the lone birds along the route into your flock, ride the thermals, and lead them to the landmark at the end of the map. Press and hold to call the flock; let go and the rivers of air carry you along the route, up and down with the land. Stay lost for a while, and a wind will rise that knows the way back.</p>
     <ul class="help-keys">
       <li><b>Keys and mouse</b> ← / → or A / D turn · ↑ / ↓, W / S, Space / Shift or the mouse wheel climb and dive · E or Ctrl boost · press and hold where you want the flock to go · Q call something</li>
+      <li><b>Full screen</b> on a phone the game fills the screen when you begin (iPhone: Share › Add to Home Screen, and open it from there); Full screen in the pause menu turns it off and on.</li>
       <li><b>Touch</b> left thumb: the stick turns, climbs and dives · right thumb: » boost, ✦ call something · or drag anywhere on the picture. Settings › Controls has a second layout with ▲ » ▼ buttons, sizes and sides</li>
       <li><b>Game controller</b> left stick turn, climb and dive · A boost · X call something (choose with the cross) · Y camera · View map · Menu pause</li>
       <li><b>First time?</b> <button type="button" class="link" id="play-school">Fly the short tutorial</button></li>
@@ -163,6 +170,7 @@
       <p class="pause-actions">
         <button id="resume">Resume</button><button id="open-map" class="link">Map <kbd>M</kbd></button>
         <button id="pause-help" class="link">Help <kbd>H</kbd></button>
+        <button id="pause-full" class="link full-btn" type="button">Full screen</button>
         <button id="restart" class="link">Restart stage</button>
         <button id="to-title" class="link">Back to title</button>
       </p>
