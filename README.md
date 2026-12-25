@@ -8,6 +8,8 @@ A bird-flight game for the browser (three.js + Vite) by Satbir Singh. You lead a
 real route across real terrain: call the flock with a press or touch, gather the lone birds,
 ride thermals and winds, and reach the goal. Inspired by *Gathering Sky* (A Stranger Gravity, 2015).
 
+How it was made, from the first page to the last map: **[The making of Gathering Winds](JOURNEY.md)**
+
 ## Maps
 | Map | Route | Notes |
 | --- | --- | --- |
