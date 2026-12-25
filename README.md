@@ -52,7 +52,7 @@ sound is packaged in `public/data/`.
 - Music: `src/score-files.js` fetches a map's film score phrase by phrase (the opening before anything else, so the music starts with the flight even on a slow connection); `src/score.js` plays it and follows the flock's place on the route (four pieces and three joining pieces per map, three and two for Normandy; `tools/score_measure.py` finds the beat, bars and phrases of a recording, `tools/score_build.py` cuts and packs them into `public/data/music/<map>`); `src/music.js` is quiet generative music, the fallback when a score cannot be loaded. `node tools/audit/score_flight.cjs lapland 46 out.wav` renders the score of a whole flight at 46 m/s to a file. `src/xmas-sound.js` plays the bands at the homes and the fireworks. The recommended mix (music first) is `MIX` in `src/main.js`; Settings > Audio can always go back to it.
 - `tools/`: Python scripts that build the map data (`*_build.py`, `*_tiles.py`) and `tools/audit/run_browser.cjs`,
   the automated browser check: `node tools/audit/run_browser.cjs normandy kander crater`.
-- Quality is automatic (render scale adapts to the frame rate); `?scale=1` fixes it, `?stats=0` hides the readout.
+- Quality is automatic (render scale adapts to the frame rate); `?scale=1` fixes it, F shows the technical readout.
 
 ## Data sources and credits
 - **Kander:** terrain and imagery © swisstopo (swissALTI3D 2025, SWISSIMAGE 2024); buildings, churches and meadows © OpenStreetMap contributors (ODbL).

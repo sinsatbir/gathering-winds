@@ -763,7 +763,7 @@ addEventListener('keydown', (e) => {
   keys.add(e.code);
   const bound = ACTIONS.some(([a]) => controls.is(a, e.code));
   if (bound && e.code in FIXED_KEYS) return;
-  if (e.code === 'KeyF') { statsEl.classList.toggle('hidden'); statsHold = 0; }
+  if (e.code === 'KeyF') { store('gw-stats', statsEl.classList.toggle('hidden') ? 'off' : 'on'); statsHold = 0; }
   if (e.code === 'KeyK' && game.mode === 'fly' && !benchBusy) { benchNow(); return; }
   if (e.code === 'KeyG' && game.mode === 'fly' && !game.paused && !e.repeat) { sky.meteorShower(camera); toast(CHAPTER === 'lapland' ? 'Shooting stars' : CHAPTER === 'wonders' || sky.night > 0.3 ? 'Meteor shower' : 'Meteor shower (you need a dark sky to see it)'); return; }
   if (e.code === 'KeyJ' && e.shiftKey && game.mode === 'fly') { jumpNearEnd(); return; }
@@ -1116,7 +1116,8 @@ resize();
 // ---------------------------------------------------------------- UI
 const titleEl = document.getElementById('title'), summaryEl = document.getElementById('summary');
 const statsEl = document.getElementById('stats'), toastEl = document.getElementById('toast');
-if (params.get('stats') !== '0') statsEl.classList.remove('hidden');
+// the technical readout: off for players; F shows it and it is remembered
+if (params.get('stats') === '1' || (params.get('stats') !== '0' && readStore('gw-stats', 'off') === 'on')) statsEl.classList.remove('hidden');
 let toastTimer;
 function longToast(msg, ms) { toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms); }
 function toast(msg) { toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1400); }
