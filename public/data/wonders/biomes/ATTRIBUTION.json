@@ -1,0 +1,54 @@
+{
+ "gc": {
+  "epsg": 26912,
+  "centre": [
+   399340,
+   3993622
+  ],
+  "size_m": 6400,
+  "dem_cell_m": 8,
+  "photo_gsd_m": 1.0,
+  "dem": "USGS 3DEP (public domain)",
+  "photo": "USDA NAIP via USGS The National Map (public domain)",
+  "tier1_detail": "synthesized 0.10 m (CC0 Poly Haven textures over the 1 m photo); no open 0.10 m ortho here"
+ },
+ "bryce": {
+  "epsg": 26912,
+  "centre": [
+   397103,
+   4164516
+  ],
+  "size_m": 6400,
+  "dem_cell_m": 8,
+  "photo_gsd_m": 1.0,
+  "dem": "USGS 3DEP (public domain)",
+  "photo": "USDA NAIP via USGS The National Map (public domain)",
+  "tier1_detail": "synthesized 0.10 m (CC0 Poly Haven textures over the 1 m photo); no open 0.10 m ortho here"
+ },
+ "sequoia": {
+  "epsg": 26911,
+  "centre": [
+   341433,
+   4048079
+  ],
+  "size_m": 6400,
+  "dem_cell_m": 8,
+  "photo_gsd_m": 1.0,
+  "dem": "USGS 3DEP (public domain)",
+  "photo": "USDA NAIP via USGS The National Map (public domain)",
+  "tier1_detail": "synthesized 0.10 m (CC0 Poly Haven textures over the 1 m photo); no open 0.10 m ortho here"
+ },
+ "verdon": {
+  "epsg": 2154,
+  "centre": [
+   972600,
+   6301186
+  ],
+  "size_m": 6400,
+  "dem_cell_m": 8,
+  "photo_gsd_m": 1.0,
+  "dem": "IGN RGE ALTI (Etalab 2.0)",
+  "photo": "IGN BD ORTHO 20 cm (Etalab 2.0), fetched at 1 m",
+  "tier1_detail": "IGN publishes 0.20 m here; packaged at 1 m (size), 0.10 m detail synthesized"
+ }
+}

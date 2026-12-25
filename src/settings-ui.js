@@ -1,0 +1,398 @@
+// Settings panel: one place for every option, opened from the title screen and the pause menu.
+// Tabs:
+//   Map       map carousel
+//   Bird      bird carousel (filtered by group)
+//   World     season, time of day, weather, predators, air traffic, weather balloons
+//   Graphics  quality, bird size, camera zoom, and the 3D effects on/off
+//   Audio     master, bird calls, nature & ambience, effects (and music, once there is music)
+//   Controls  keys and touch buttons · Help  how to play · Credits
+// Built for touch, mouse and keyboard alike: big targets, swipeable carousels, arrow keys move
+// within a control (tabs, carousels, choice rows), Tab moves between controls, 1-8 jump to a
+// tab, Esc or Done closes. Everything applies at once and is remembered.
+
+const lin2s = (c) => Math.round(255 * Math.pow(Math.max(0, Math.min(1, c)), 1 / 2.2));
+const css = (c, k = 1) => `rgb(${lin2s(c[0] * k)},${lin2s(c[1] * k)},${lin2s(c[2] * k)})`;
+
+// real photos (Wikimedia Commons, see data/birds/photos.json), one sprite sheet for all birds.
+// Until it has loaded, or for a bird without a photo, the drawn silhouette is shown instead.
+const PH = { img: null, meta: null, waiting: new Set(), done: false };
+fetch(new URL('data/birds/photos.json', document.baseURI)).then((r) => r.json()).then((m) => {
+  const img = new Image();
+  img.onload = () => { PH.img = img; PH.meta = m; PH.done = true; for (const f of PH.waiting) f(); PH.waiting.clear(); };
+  img.onerror = () => { PH.done = true; for (const f of PH.waiting) f(); PH.waiting.clear(); };
+  img.src = new URL('data/birds/' + m.sprite, document.baseURI).href;
+}).catch(() => { PH.done = true; });
+// the loading screen waits for the photos, so the title never shows a stand-in first
+export const birdPhotosReady = () => PH.done;
+export function photoCredit(id) {
+  const c = PH.meta && PH.meta.credits[id];
+  return c ? `Photo: ${c[0]} · ${c[1]} · ${c[3] ? 'iNaturalist' : 'Wikimedia Commons'}` : '';
+}
+// photo cropped to fill the canvas, with the flight silhouette as a small badge in the corner
+export function drawBirdCard(cv, id, spec, badge = false) {
+  if (spec.spirit) { drawSpirit(cv); return; }
+  const i = PH.meta ? PH.meta.order.indexOf(id) : -1;
+  if (!PH.img) {
+    // photos still on their way: a plain soft panel (not the drawn silhouette), replaced when they arrive
+    const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height);
+    const gr = g.createLinearGradient(0, 0, 0, cv.height); gr.addColorStop(0, 'rgba(160,180,196,0.35)'); gr.addColorStop(1, 'rgba(90,108,122,0.35)');
+    g.fillStyle = gr; g.fillRect(0, 0, cv.width, cv.height);
+    if (!PH.done) PH.waiting.add(() => drawBirdCard(cv, id, spec, badge));
+    return;
+  }
+  if (i < 0) { drawBird(cv, spec); return; }   // a bird without a photo
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height, [cw, ch] = PH.meta.cell;
+  const sx = (i % PH.meta.cols) * cw, sy = Math.floor(i / PH.meta.cols) * ch;
+  const s = Math.max(W / cw, H / ch), w = W / s, h = H / s;
+  g.clearRect(0, 0, W, H);
+  g.drawImage(PH.img, sx + (cw - w) / 2, sy + (ch - h) / 2, w, h, 0, 0, W, H);
+  if (badge) {
+    const b = document.createElement('canvas'); b.width = Math.round(W * 0.34); b.height = Math.round(b.width * 0.64);
+    drawBird(b, spec);
+    const x = W - b.width - 4, y = H - b.height - 4;
+    g.fillStyle = 'rgba(18, 24, 30, 0.62)';
+    g.beginPath(); g.roundRect ? g.roundRect(x - 2, y - 2, b.width + 4, b.height + 4, 6) : g.rect(x - 2, y - 2, b.width + 4, b.height + 4); g.fill();
+    g.drawImage(b, x, y);
+  }
+}
+
+// the spirit orb's picture: a small light over a dusky sky, with its two threads of light
+function drawSpirit(cv) {
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height, x = W * 0.6, y = H * 0.42, s = Math.min(W, H);
+  const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#16233c'); sky.addColorStop(0.62, '#3c4d6d'); sky.addColorStop(1, '#8c7a80'); g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
+  for (const k of [-1, 1]) for (let i = 0; i < 46; i++) { const u = i / 46, a = (1 - u) ** 1.6, P = (q) => [x - q * W * 0.62, y + q * H * 0.34 + k * Math.sin(q * 15) * s * 0.075 * (1 - q * 0.5)]; g.strokeStyle = `rgba(255, 226, 172, ${0.55 * a})`; g.lineWidth = Math.max(0.6, s * 0.012 * a); g.beginPath(); g.moveTo(...P(u)); g.lineTo(...P(u + 1 / 46)); g.stroke(); }
+  for (const [r, c] of [[0.42, 'rgba(255, 205, 140, 0.30)'], [0.2, 'rgba(255, 226, 180, 0.55)'], [0.075, 'rgba(255, 252, 240, 1)']]) { const q = g.createRadialGradient(x, y, 0, x, y, s * r); q.addColorStop(0, c); q.addColorStop(1, 'rgba(255, 200, 140, 0)'); g.fillStyle = q; g.beginPath(); g.arc(x, y, s * r, 0, 7); g.fill(); }
+  g.globalCompositeOperation = 'source-over';
+}
+
+// a bird seen from above, drawn from its own wing, body and tail shape and colours
+export function drawBird(cv, spec) {
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height;
+  g.clearRect(0, 0, W, H);
+  const w = spec.wing, col = spec.col;
+  const s = W * 0.46, cx = W / 2, cy = H * 0.42;
+  const P = (u, z, side) => [cx + side * u * s, cy + z * s];
+  const n = w.tipsU.length;
+  for (const side of [-1, 1]) {
+    // whole wing in the covert colour, then the flight feathers over its trailing part
+    const outline = [];
+    w.U.forEach((u, i) => outline.push(P(u, w.LE[i], side)));
+    for (let k = 0; k < n; k++) outline.push(P(w.tipsU[k], w.tipsZ[k], side));
+    for (let i = w.U.length - 1; i >= 0; i--) outline.push(P(w.U[i], w.TE[i], side));
+    g.beginPath(); outline.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath();
+    g.fillStyle = css(col.covert, 1.15); g.fill();
+    const edge = col.edge ?? 0.5, flight = [];
+    w.U.forEach((u, i) => flight.push(P(u, w.LE[i] + (w.TE[i] - w.LE[i]) * edge, side)));
+    for (let k = 0; k < n; k++) flight.push(P(w.tipsU[k], w.tipsZ[k], side));
+    for (let i = w.U.length - 1; i >= 0; i--) flight.push(P(w.U[i], w.TE[i], side));
+    g.beginPath(); flight.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath();
+    g.fillStyle = css(col.flight, 1.15); g.fill();
+    // the hand's primaries
+    const last = w.U.length - 1;
+    g.beginPath(); g.moveTo(...P(w.U[last], w.LE[last], side));
+    for (let k = 0; k < n; k++) g.lineTo(...P(w.tipsU[k], w.tipsZ[k], side));
+    g.lineTo(...P(w.U[last], w.TE[last], side)); g.closePath();
+    g.fillStyle = css(col.prim || col.flight, 1.15); g.fill();
+  }
+  // tail
+  const t = spec.tail || {};
+  if (t.len) {
+    const z0 = t.z0 || 0.15, z1 = z0 + t.len, tw = t.w || 0.08;
+    g.beginPath();
+    if (t.type === 'fork') { g.moveTo(...P(0.03, z0, -1)); g.lineTo(...P(tw, z1, -1)); g.lineTo(...P(0, z1 - t.len * 0.4, 1)); g.lineTo(...P(tw, z1, 1)); g.lineTo(...P(0.03, z0, 1)); }
+    else { g.moveTo(...P(0.03, z0, -1)); g.lineTo(...P(tw, z1, -1)); g.quadraticCurveTo(...P(0, z1 + t.len * 0.12, 1), ...P(tw, z1, 1)); g.lineTo(...P(0.03, z0, 1)); }
+    g.closePath(); g.fillStyle = css(col.tail || col.body, 1.15); g.fill();
+  }
+  // body and head
+  g.beginPath();
+  const st = spec.body;
+  st.forEach(([z, bw], i) => { const [x, y] = P(Math.max(bw, 0.004), z, -1); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+  for (let i = st.length - 1; i >= 0; i--) g.lineTo(...P(Math.max(st[i][1], 0.004), st[i][0], 1));
+  g.closePath(); g.fillStyle = css(col.body, 1.2); g.fill();
+  const head = st.filter((b) => b[3] === 5);
+  if (head.length) { const hz = head[Math.floor(head.length / 2)][0], hw = Math.max(...head.map((b) => b[1])); g.beginPath(); g.ellipse(cx, cy + hz * s, hw * s * 1.05, hw * s * 1.25, 0, 0, Math.PI * 2); g.fillStyle = css(col.head || col.body, 1.15); g.fill(); }
+}
+
+const el = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const k of kids.flat()) if (k != null) e.append(k);
+  return e;
+};
+
+// a row of choices (radio group): arrows move, the choice applies at once
+function choiceRow(label, options, get, set, hideLabel) {
+  const row = el('div', { class: 'choices', role: 'radiogroup', 'aria-label': label });
+  const btns = options.map(([v, text]) => el('button', { type: 'button', class: 'chip', role: 'radio', 'data-v': v, onclick: () => { set(v); sync(); } }, text));
+  row.append(...btns);
+  const sync = () => { const cur = get(); btns.forEach((b) => { const on = b.dataset.v === cur; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; }); };
+  row.addEventListener('keydown', (e) => {
+    const i = btns.findIndex((b) => b.dataset.v === get());
+    const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+    if (!d) return;
+    e.preventDefault(); e.stopPropagation();
+    const b = btns[(i + d + btns.length) % btns.length]; b.click(); b.focus();
+  });
+  sync();
+  // a plain On / Off choice sits on the right of its label, like the 3D switches
+  const onOff = options.length === 2 && options[0][0] === 'on' && options[1][0] === 'off';
+  if (onOff && !hideLabel) { row.classList.add('onoff'); return { node: el('div', { class: 'onoff-row' }, el('span', {}, el('span', { class: 'sw-label' }, label)), row), sync }; }
+  return { node: hideLabel ? row : el('div', { class: 'field' }, el('span', { class: 'field-label' }, label), row), sync };
+}
+
+// a setting this map does not have: a red line under its label, the choice greyed out
+function unavailable(row, note) {
+  if (!note) return row;
+  row.node.firstChild.append(el('span', { class: 'sw-hint na-note' }, note));
+  row.node.classList.add('na');
+  row.node.querySelectorAll('button').forEach((b) => { b.disabled = true; b.setAttribute('aria-disabled', 'true'); });
+  return row;
+}
+
+// an on/off setting: the same On / Off pair everywhere, on the right of its label
+function switchRow(label, hint, get, set) {
+  const row = choiceRow(label, [['on', 'On'], ['off', 'Off']], () => (get() ? 'on' : 'off'), (v) => set(v === 'on'));
+  if (hint) row.node.firstChild.append(el('span', { class: 'sw-hint' }, hint));
+  return row;
+}
+
+// a 0-100 % slider (fmt: how to show the value, given 0..1)
+// hint (optional): a line under the slider saying what the value means (default, realistic, ...)
+function sliderRow(label, get, set, disabledNote, fmt, hint) {
+  const val = el('span', { class: 'slider-val' });
+  const tip = hint ? el('span', { class: 'slider-hint', 'aria-live': 'polite' }) : null;
+  const r = el('input', { type: 'range', min: 0, max: 100, step: 1, 'aria-label': label, disabled: !!disabledNote });
+  r.addEventListener('input', () => { set(+r.value / 100); val.textContent = fmt ? fmt(+r.value / 100) : `${r.value}%`; if (tip) tip.textContent = hint(+r.value / 100); });
+  r.addEventListener('keydown', (e) => e.stopPropagation());
+  const sync = () => { const v = Math.round(get() * 100); r.value = v; val.textContent = disabledNote || (fmt ? fmt(get()) : `${v}%`); if (tip) tip.textContent = hint(get()); };
+  sync();
+  return { node: el('div', { class: 'field slider-row' + (disabledNote ? ' disabled' : '') }, el('span', { class: 'field-label' }, label, ' ', val), r, ...(tip ? [tip] : [])), sync };
+}
+
+// life on the ground and water lives under World; the rest of the 3D switches under Graphics
+const WORLD_TOGGLES = ['traffic', 'boats'];
+const kmLabel = (m) => (m >= 1000 ? `${(m / 1000).toFixed(m % 1000 ? (m % 100 ? 2 : 1) : 0)} km` : `${m} m`);
+// a picker of cards (map, bird): a grid that wraps to the panel's width; arrow keys step through it
+function carousel(label, items, get, set, renderCard) {
+  const strip = el('div', { class: 'strip', role: 'listbox', 'aria-label': label, tabindex: 0 });
+  const prev = el('button', { type: 'button', class: 'car-arrow', 'aria-label': `Previous ${label.toLowerCase()}`, onclick: () => step(-1) }, '‹');
+  const next = el('button', { type: 'button', class: 'car-arrow', 'aria-label': `Next ${label.toLowerCase()}`, onclick: () => step(1) }, '›');
+  let shown = items;
+  const cards = new Map();
+  const build = (list, scroll = true) => {
+    shown = list; strip.replaceChildren(); cards.clear();
+    for (const it of list) {
+      const c = renderCard(it);
+      c.setAttribute('role', 'option'); c.classList.add('card-item');
+      if (!it.disabled) c.addEventListener('click', () => { set(it.id); sync(true); });
+      else c.setAttribute('aria-disabled', 'true');
+      cards.set(it.id, c); strip.append(c);
+    }
+    sync(scroll);
+  };
+  const step = (d) => {
+    const pick = shown.filter((i) => !i.disabled);
+    const i = pick.findIndex((it) => it.id === get());
+    const it = pick[(Math.max(0, i) + d + pick.length) % pick.length];
+    if (it) { set(it.id); sync(true); }
+  };
+  const sync = (scroll) => {
+    const cur = get();
+    for (const [id, c] of cards) c.setAttribute('aria-selected', id === cur);
+    const c = cards.get(cur);
+    if (scroll && c && c.offsetParent) c.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  };
+  strip.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); step(e.key === 'ArrowRight' ? 1 : -1); }
+  });
+  build(items);
+  // laid out as a responsive grid of cards (wraps to fit the panel); arrow keys still step through
+  void prev; void next;
+  return { node: el('div', { class: 'pick-grid' }, strip), build, sync };
+}
+
+export function buildSettings(o) {
+  const panel = document.getElementById('settings');
+  const card = panel.querySelector('.card');
+  const syncs = [];
+  const add = (x) => { syncs.push(x.sync); return x.node; };
+
+  // ---- Game
+  const birdNote = el('p', { class: 'bird-note' });
+  const setNote = (v) => birdNote.replaceChildren(o.species[v].note || '', photoCredit(v) ? el('span', { class: 'photo-credit' }, photoCredit(v)) : '');
+  const birdItems = Object.entries(o.species).map(([id, sp]) => ({ id, sp, group: sp.group }));
+  let group = 'All';
+  const birdCar = carousel('Bird', birdItems, () => o.get().bird, (v) => { o.on.bird(v); setNote(v); }, (it) => {
+    const cv = el('canvas', { width: 264, height: 198, 'aria-hidden': 'true' });
+    drawBirdCard(cv, it.id, it.sp);
+    return el('button', { type: 'button', class: 'bird-card', title: it.sp.label }, cv, el('span', { class: 'cname' }, it.sp.label), el('span', { class: 'cgroup' }, it.sp.group));
+  });
+  syncs.push(() => { birdCar.sync(false); setNote(o.get().bird); });
+  const groups = ['All', ...o.groups];
+  const groupRow = choiceRow('Bird group', groups.map((g) => [g, g]), () => group, (g) => {
+    group = g; birdCar.build(g === 'All' ? birdItems : birdItems.filter((b) => b.group === g), false);
+  }, true);
+  const mapNote = el('p', { class: 'bird-note map-note' });
+  const mapCar = carousel('Map', o.maps, () => o.get().map, (v) => {
+    const m = o.maps.find((x) => x.id === v);
+    if (v === o.get().map) return;
+    if (o.inFlight()) {
+      mapNote.replaceChildren(`Switching to ${m.name} starts a new flight. `, el('button', { type: 'button', class: 'link', onclick: () => o.on.map(v) }, 'Switch map'), ' · ', el('button', { type: 'button', class: 'link', onclick: () => { mapNote.textContent = ''; mapCar.sync(true); } }, 'Stay'));
+    } else o.on.map(v);
+  }, (m) => el('button', { type: 'button', class: 'map-card' + (m.disabled ? ' soon' : '') }, el('span', { class: 'map-thumb', style: m.thumb }), el('span', { class: 'cname' }, m.name), el('span', { class: 'cgroup' }, m.sub)));
+  const mapP = el('section', { class: 'tab-panel', id: 'tab-map', role: 'tabpanel' },
+    el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Map'), mapCar.node, mapNote));
+  const birdP = el('section', { class: 'tab-panel', id: 'tab-bird', role: 'tabpanel', hidden: true },
+    el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Bird'), groupRow.node, birdCar.node, birdNote));
+  const world = el('section', { class: 'tab-panel', id: 'tab-world', role: 'tabpanel', hidden: true },
+    ...o.toggles.filter((t) => WORLD_TOGGLES.includes(t.key)).map((t) => add(switchRow(t.label, t.hint, () => o.show3D[t.key], (v) => o.set3D(t.key, v)))),
+    add(choiceRow('Season', o.seasons, () => o.get().season, o.on.season)),
+    add(choiceRow('Time of day', o.times, () => o.get().time, o.on.time)),
+    add(choiceRow('Weather', o.weathers, () => o.get().weather, o.on.weather)),
+    add(choiceRow('Predators', [['off', 'Off'], ['rare', 'Rare'], ['normal', 'Normal']], () => o.world.pred.get(), o.world.pred.set)),
+    add(unavailable(choiceRow('Air traffic', [['on', 'On'], ['off', 'Off']], () => o.world.air.get(), o.world.air.set), o.world.air.na)),
+    add(unavailable(choiceRow('Weather balloons', [['on', 'On'], ['off', 'Off']], () => o.world.balloons.get(), o.world.balloons.set), o.world.balloons.na)),
+    // the birds: how big they are drawn and how fast they cruise (game defaults vs real life)
+    ...(o.birdScale ? [add(sliderRow('Bird size', () => o.birdScale.toSlider(o.birdScale.get()), (v) => o.birdScale.set(o.birdScale.fromSlider(v)), null,
+      (v) => o.birdScale.label(o.birdScale.fromSlider(v)), (v) => o.birdScale.hint(o.birdScale.fromSlider(v))))] : []),
+    ...(o.speed ? [add(sliderRow('Flight speed', () => (o.speed.get() - 12) / 38, (v) => o.speed.set(Math.round(12 + v * 38)), null,
+      (v) => o.speed.label(Math.round(12 + v * 38)), (v) => o.speed.hint(Math.round(12 + v * 38))))] : []));
+  syncs.push(groupRow.sync); groupRow.node.classList.add('group-row');
+
+  // ---- Graphics
+  const zoom = document.getElementById('zoom-field');
+  const gfx = el('section', { class: 'tab-panel', id: 'tab-graphics', role: 'tabpanel', hidden: true },
+    add(choiceRow('Quality', [['auto', o.gfxAutoLabel ? o.gfxAutoLabel() : 'Auto'], ['ultra', 'Ultra (strong graphics card)'], ['sharp', 'Sharp (best detail)'], ['smooth', 'Smooth (highest fps)'], ['fast', 'Fast (laptop graphics)']], () => o.gfx.get(), o.gfx.set)),
+    ...(o.comp ? [add(choiceRow('Photo compression', [['on', 'On (much faster)'], ['off', 'Off (finest photos)']], () => o.comp.get(), o.comp.set))] : []),
+    add(choiceRow('Camera view', [['auto', 'Auto (best view for each place)'], ['overhead', 'Overhead (classic)'], ['top', 'Top (straight down)'], ['horizon', 'Horizon (sky and sun)'], ['fpv', "Bird's-eye (first person)"]], () => o.cam.get(), o.cam.set)),
+    zoom,
+    el('div', { class: 'field' }, el('span', { class: 'field-label' }, '3D effects'),
+      el('p', { class: 'sw-intro' }, 'They look best but cost frame rate. Turn any off for a smoother game.'),
+      ...o.toggles.filter((t) => !WORLD_TOGGLES.includes(t.key)).flatMap((t) => [add(switchRow(t.label, t.hint, () => o.show3D[t.key], (v) => o.set3D(t.key, v))),
+        // how far out the 3D trees and buildings reach (they dissolve in at the edge; farther costs frame rate)
+        ...(t.key === 'trees' && o.treeDist ? [add(sliderRow('Tree distance', () => (o.treeDist.get() - 300) / 1700, (v) => o.treeDist.set(Math.round((300 + v * 1700) / 50) * 50), null,
+          (v) => kmLabel(Math.round((300 + v * 1700) / 50) * 50)))] : []),
+        ...(t.key === 'bldg' && o.bldgDist ? [add(sliderRow('Building distance', () => (o.bldgDist.get() - 400) / 3600, (v) => o.bldgDist.set(Math.round((400 + v * 3600) / 100) * 100), null,
+          (v) => kmLabel(Math.round((400 + v * 3600) / 100) * 100)))] : [])])));
+
+  // ---- APIs: optional services that need the player's own key (off unless set up)
+  const apis = el('section', { class: 'tab-panel', id: 'tab-apis', role: 'tabpanel', hidden: true },
+    el('p', { class: 'sw-intro' }, 'Optional online services. Each needs your own key and an internet connection; the game is complete without them.'),
+    ...(o.photoreal ? [add(choiceRow('Photoreal city (Google 3D, needs your Map Tiles API key)', [['off', 'Off'], ['on', 'On']], () => o.photoreal.get(), o.photoreal.set))]
+      : [el('p', { class: 'sw-hint' }, 'Google Photoreal 3D: available on maps with a 3D city.')]));
+
+  // ---- Audio
+  const aud = el('section', { class: 'tab-panel', id: 'tab-audio', role: 'tabpanel', hidden: true },
+    add(switchRow('Sound', 'V in flight', () => !o.audio.muted(), (v) => o.audio.setMuted(!v))),
+    el('p', { class: 'sw-hint' }, 'The recommended mix lets the music lead, with birds, wind, effects and carols under it.'),
+    el('button', { type: 'button', class: 'chip', onclick: () => { o.audio.reset(); syncs.forEach((f) => f()); } }, 'Reset to the recommended mix'),
+    ...o.audio.buses.map((b) => add(sliderRow(b.label, () => o.audio.vol[b.key], (v) => o.audio.setVol(b.key, v), b.disabled))));
+
+  // ---- Controls: keys for each action (click a key, then press the new one) and the touch buttons
+  const C = o.controls, K = C.api;
+  let listening = null;                       // { btn, action, slot } while waiting for a key
+  const keyRows = [];
+  const keyNote = el('p', { class: 'sw-intro key-note' }, 'Click a key, then press the new one. Esc cancels, Backspace clears it.');
+  const keyGrid = el('div', { class: 'key-grid' }, ...C.actions.map(([a, label]) => {
+    const btns = [0, 1, 2].map((slot) => {
+      const b = el('button', { type: 'button', class: 'keycap', 'aria-label': `${label}, key ${slot + 1}`, onclick: () => {
+        if (listening) listening.btn.classList.remove('listen');
+        listening = { btn: b, action: a, slot }; b.classList.add('listen'); b.textContent = 'press a key…';
+      } });
+      return b;
+    });
+    keyRows.push([a, btns]);
+    return el('div', { class: 'key-row' }, el('span', { class: 'key-action' }, label), ...btns);
+  }));
+  const syncKeys = () => { const km = K.keys(); for (const [a, btns] of keyRows) btns.forEach((b, i) => { b.textContent = C.keyName(km[a][i]); b.classList.toggle('empty', !km[a][i]); }); };
+  syncs.push(syncKeys);
+  const finishListen = (code) => {
+    const L = listening; listening = null; L.btn.classList.remove('listen');
+    if (code !== null) {
+      K.bind(L.action, L.slot, code);
+      keyNote.textContent = code && C.fixed[code] ? `${C.keyName(code)} now ${C.actions.find(([x]) => x === L.action)[1].toLowerCase()}s instead of changing the ${C.fixed[code]}.` : 'Click a key, then press the new one. Esc cancels, Backspace clears it.';
+    }
+    syncKeys(); L.btn.focus();
+  };
+  const T = () => K.touch();
+  const touchRows = [
+    choiceRow('Show them', [['auto', 'When I play by touch'], ['always', 'Always'], ['never', 'Never']], () => T().show, (v) => K.setTouch('show', v)),
+    choiceRow('Layout', [['pad', 'Thumb stick, like a controller'], ['buttons', 'Buttons, and drag to steer']], () => T().layout, (v) => K.setTouch('layout', v)),
+    choiceRow('Buttons for', [['right', 'Right thumb'], ['left', 'Left thumb']], () => T().side, (v) => K.setTouch('side', v)),
+    choiceRow('Order of the buttons (top to bottom)', [['up', 'Climb · Boost · Dive'], ['down', 'Dive · Boost · Climb'], ['boost', 'Boost · Climb · Dive']], () => T().order, (v) => K.setTouch('order', v)),
+    sliderRow('Height on screen', () => (T().pos == null ? 0.85 : (T().pos - 15) / 85), (v) => K.setTouch('pos', Math.round(15 + v * 85)), null, (v) => (T().pos == null ? 'auto' : v < 0.15 ? 'top' : v > 0.85 ? 'bottom' : `${Math.round(v * 100)}%`)),
+    sliderRow('Button size', () => (T().size - 60) / 100, (v) => K.setTouch('size', Math.round(60 + v * 100)), null, () => `${T().size}%`),
+  ];
+  const ctl = el('section', { class: 'tab-panel', id: 'tab-controls', role: 'tabpanel', hidden: true },
+    el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Keys'), keyNote, keyGrid),
+    el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'On-screen controls'), el('p', { class: 'sw-intro' }, 'With keys and mouse or a game controller they stay out of the picture; touch the screen and they come back. Changes show straight away.'),
+      ...touchRows.map((r) => add(r))),
+    el('button', { type: 'button', class: 'link reset-controls', onclick: () => { K.reset(); syncAll(); } }, 'Reset controls to default'));
+
+  // ---- help (how to play) and credits: kept in the page as #help-src, moved in here
+  const help = el('section', { class: 'tab-panel help-panel', id: 'tab-help', role: 'tabpanel', hidden: true });
+  const credits = el('section', { class: 'tab-panel help-panel', id: 'tab-credits', role: 'tabpanel', hidden: true });
+  const hs = document.getElementById('help-src');
+  if (hs) {
+    const cr = hs.querySelector('.help-credits'), crH = [...hs.querySelectorAll('.help-h')].find((h) => /credits/i.test(h.textContent));
+    if (crH) crH.remove();
+    if (cr) credits.appendChild(cr);
+    while (hs.firstChild) help.appendChild(hs.firstChild);
+    hs.remove();
+  }
+
+  // ---- tabs
+  const tabs = [['map', 'Map', mapP], ['bird', 'Bird', birdP], ['world', 'World', world], ['graphics', 'Graphics', gfx], ['audio', 'Audio', aud], ['controls', 'Controls', ctl], ['apis', 'APIs', apis], ['help', 'Help', help], ['credits', 'Credits', credits]];
+  const tabBtns = tabs.map(([id, label], i) => el('button', { type: 'button', role: 'tab', id: 'tabbtn-' + id, 'aria-controls': 'tab-' + id, class: 'tab', onclick: () => show(id) }, label, el('kbd', {}, String(i + 1))));
+  const tabList = el('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Settings sections' }, ...tabBtns);
+  tabList.addEventListener('keydown', (e) => {
+    const i = tabs.findIndex(([id]) => id === cur), d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!d) return; e.preventDefault(); e.stopPropagation();
+    const id = tabs[(i + d + tabs.length) % tabs.length][0]; show(id); document.getElementById('tabbtn-' + id).focus();
+  });
+  let cur = 'map';
+  function show(id) {
+    cur = id;
+    for (const [tid, , p] of tabs) { p.hidden = tid !== id; const b = document.getElementById('tabbtn-' + tid); b.setAttribute('aria-selected', tid === id); b.tabIndex = tid === id ? 0 : -1; }
+    try { localStorage.setItem('gw-settings-tab', id); } catch (e) { /* storage unavailable */ }
+    // a carousel can only scroll to its chosen card once its tab is showing
+    if (id === 'bird') setTimeout(() => birdCar.sync(true), 0);
+    if (id === 'map') setTimeout(() => mapCar.sync(true), 0);
+    const b = document.getElementById('tabbtn-' + id); if (b && b.scrollIntoView) b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  const done = el('button', { type: 'button', id: 'settings-close', onclick: () => close() }, 'Done');
+  card.replaceChildren(el('div', { class: 'set-head' }, el('h2', {}, 'Settings'), done), tabList, el('div', { class: 'tab-body' }, mapP, birdP, world, gfx, aud, ctl, apis, help, credits));
+  try { const t = localStorage.getItem('gw-settings-tab'); show(tabs.some(([id]) => id === t) ? t : 'map'); } catch (e) { show('map'); }
+
+  let lastFocus = null;
+  function open(tab) {
+    lastFocus = document.activeElement;
+    if (tab) show(tab);
+    syncAll();
+    panel.classList.remove('hidden');
+    setTimeout(() => { (document.getElementById('tabbtn-' + cur) || done).focus(); birdCar.sync(true); mapCar.sync(true); }, 30);
+  }
+  function close() {
+    if (listening) finishListen(null);
+    panel.classList.add('hidden'); mapNote.textContent = '';
+    o.onClose && o.onClose();
+    if (lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+  const syncAll = () => { for (const s of syncs) s(); mapCar.sync(false); };
+  panel.addEventListener('click', (e) => { if (e.target === panel) close(); });
+  addEventListener('keydown', (e) => {
+    if (panel.classList.contains('hidden')) return;
+    if (listening) {                          // a key is being rebound: this keypress is the new key
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (['MetaLeft', 'MetaRight', 'ContextMenu'].includes(e.code)) return;
+      finishListen(e.code === 'Escape' ? null : e.code === 'Backspace' || e.code === 'Delete' ? '' : e.code);
+      return;
+    }
+    if (e.code === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); close(); return; }
+    if (/^Digit[1-9]$/.test(e.code) && !(e.target && e.target.type === 'range')) { show(tabs[+e.code.slice(5) - 1][0]); document.getElementById('tabbtn-' + cur).focus(); }
+  }, true);
+  return { open, close, sync: syncAll, isOpen: () => !panel.classList.contains('hidden') };
+}

@@ -1,0 +1,131 @@
+// Shared GLSL snippets.
+export const NOISE = /* glsl */ `
+float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float vnoise(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x),
+             mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float fbm3(vec2 p){ return 0.55 * vnoise(p) + 0.3 * vnoise(p * 2.07 + 13.1) + 0.15 * vnoise(p * 4.13 + 7.7); }
+`;
+
+// The same value noise read from a small random texture: one texture read instead of four hashes.
+// Sampling at the cell corner plus the smoothed fraction, with linear filtering, gives exactly the
+// smooth interpolation of vnoise above (the 'iq' trick), so it looks the same and costs a fraction.
+// Needs the shared uNoiseTex uniform (main.js) in the material.
+export const NOISE_TEX = /* glsl */ `
+uniform sampler2D uNoiseTex;
+float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float vnoise(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return texture2D(uNoiseTex, (mod(i, 256.0) + u + 0.5) / 256.0).r;
+}
+float fbm3(vec2 p){ return 0.55 * vnoise(p) + 0.3 * vnoise(p * 2.07 + 13.1) + 0.15 * vnoise(p * 4.13 + 7.7); }
+`;
+export function makeNoiseTexture(THREE) {
+  const n = 256, d = new Uint8Array(n * n * 4);
+  for (let i = 0; i < n * n; i++) {
+    // the same hash as hash12, so the pattern matches the old one cell for cell
+    const x = i % n, y = Math.floor(i / n);
+    let p3 = [x * 0.1031 % 1, y * 0.1031 % 1, x * 0.1031 % 1].map((v) => (v + 1) % 1);
+    const dd = p3[0] * (p3[1] + 33.33) + p3[1] * (p3[2] + 33.33) + p3[2] * (p3[0] + 33.33);
+    p3 = p3.map((v) => v + dd);
+    const h = (((p3[0] + p3[1]) * p3[2]) % 1 + 1) % 1;
+    d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = Math.round(h * 255); d[i * 4 + 3] = 255;
+  }
+  const t = new THREE.DataTexture(d, n, n);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
+  t.needsUpdate = true;
+  return t;
+}
+
+// Valley centreline, mirrored from world.js, for flow direction on the water.
+export const VALLEY = /* glsl */ `
+float dcxz(float z){ return 260.0 * 0.00075 * cos(z * 0.00075) + 120.0 * 0.0021 * cos(z * 0.0021 + 1.3); }
+float drxz(float z){ return dcxz(z) + 45.0 * 0.006 * cos(z * 0.006) + 25.0 * 0.0131 * cos(z * 0.0131 + 2.0); }
+`;
+
+export const ATMOS = /* glsl */ `
+uniform vec3 uSunDir;
+uniform vec3 uSunColor;
+uniform vec3 uSkyColor;
+uniform vec3 uHaze;
+uniform float uFogDensity;
+uniform float uTime;
+uniform vec2 uCloudWind;
+uniform float uCloudCover;
+// a map's flying area (meta.corridor): past its edge the world dissolves into a bank of cloud
+uniform sampler2D uWallTex; uniform vec4 uWallRect; uniform float uWallOn;
+// low sun gilds the air you look through toward it (uGold), and mist lies in the hollows: a map of how high
+// its surface stands (r) and how thick it is (g). 0 where a map has none
+uniform vec3 uGold; uniform vec3 uRose; uniform vec4 uRoseD; uniform sampler2D uMistTex; uniform vec4 uMistRect; uniform float uMistOn;
+
+float cloudShadow(vec2 xz){
+  vec2 p = (xz + uTime * uCloudWind) * 0.0011;
+  float n = fbm3(p);
+  return smoothstep(0.62 - uCloudCover * 0.25, 0.82 - uCloudCover * 0.2, n);
+}
+// the haze as four numbers (what it adds, and how much of the thing shines through): small things work it out at their corners
+vec4 hazeAt(vec3 wpos){ vec4 A = vec4(0.0, 0.0, 0.0, 1.0);
+  float dist = length(wpos - cameraPosition);
+  vec3 ray = (wpos - cameraPosition) / max(dist, 0.001); float toSun = max(dot(ray, uSunDir), 0.0), ph = toSun * toSun; ph = 0.12 + 0.55 * ph + 1.3 * ph * ph * ph * ph; vec3 hz = uHaze + uGold * ph; if (uRoseD.w > 0.5) { float ra = max(dot(ray.xz, uRoseD.xz) / max(length(ray.xz), 0.001), 0.0); hz += uRose * ra * ra * ra; }
+  if (uMistOn > 0.5) {
+    vec2 mu = (wpos.xz - uMistRect.xy) / uMistRect.zw;
+    if (mu.x > 0.0 && mu.y > 0.0 && mu.x < 1.0 && mu.y < 1.0) {
+      vec2 mm = texture2D(uMistTex, mu).rg;
+      if (mm.g > 0.004) {
+        vec2 np = wpos.xz + uTime * vec2(2.2, 1.3); float roll = vnoise(np * 0.0075) * 0.6 + vnoise(np * 0.021 + 5.0) * 0.4, top = mm.r + (roll - 0.5) * 44.0, h1 = top - wpos.y, h0 = top - cameraPosition.y;
+        // the length of the line of sight that runs through the mist, thinning upward to its surface
+        float len = h0 < 0.0 ? (h1 > 0.0 ? dist * h1 / (h1 - h0) : 0.0) : (h1 > 0.0 ? dist : dist * h0 / (h0 - h1)); float soft = clamp(h1 / 38.0 + 0.25, 0.0, 1.0);
+        float m = (1.0 - exp(-len * mm.g * 0.011)) * mix(0.55, 1.0, soft) * (0.55 + 0.75 * roll) * smoothstep(20.0, 260.0, dist);
+        A = mix(A, vec4(uHaze * vec3(0.8, 0.74, 0.62) + uGold * vec3(1.1, 1.0, 0.82) * (ph * 1.5 + 0.5), 0.0), clamp(m * 0.9, 0.0, 0.88));
+      }
+    }
+  }
+  float f = 1.0 - exp(-pow(dist * uFogDensity, 1.35));
+  float low = exp(-max(wpos.y, 0.0) / 300.0) * 0.08 * smoothstep(800.0, 2500.0, dist);
+  // fade fully into the haze before the view limit (camera far = 7500 m), so no terrain edge shows
+  float edge = smoothstep(6000.0, 7400.0, dist);
+  A = mix(A, vec4(hz, 0.0), clamp(max(f * (1.0 + 0.5 * min(1.0, uGold.r * 4.0) * ph) + low, edge), 0.0, mix(0.85, 1.0, edge)));
+  if (uWallOn > 0.5) {
+    // the edge of the flying area: soft, slowly drifting cloud, white where the sun is on it
+    float w = texture2D(uWallTex, (wpos.xz - uWallRect.xy) / uWallRect.zw).r;
+    if (w > 0.004) {
+    float wob = fbm3((wpos.xz + uTime * uCloudWind * 0.6) * 0.0016 + wpos.y * 0.002) - 0.5;
+    w = smoothstep(0.0, 1.0, clamp(w * 1.25 + wob * 0.35, 0.0, 1.0));
+    vec3 cloud = mix(mix(uHaze * 1.02, uSkyColor * 1.25, 0.45), mix(uHaze * 1.1, uSunColor * 0.27 + uSkyColor * 0.55, 0.78), 0.4 * smoothstep(0.045, 0.36, uSkyColor.g));
+    if (uRoseD.w > 0.5) cloud = hz;
+    A = mix(A, vec4(cloud, 0.0), w);
+    }
+  }
+  return A;
+}
+// what has gone fully into the edge cloud and stands against the sky is left out, so the bank itself shows there (not a flat cut-out)
+bool lostInCloud(vec3 w, vec2 fc){ if (uWallOn < 0.5) return false; vec3 e = w - cameraPosition; float el = e.y / max(length(e.xz), 1.0); if (el < -0.03) return false;
+  return texture2D(uWallTex, (w.xz - uWallRect.xy) / uWallRect.zw).r * smoothstep(-0.03, 0.02, el) > 0.55 + 0.42 * fract(52.9829189 * fract(dot(fc, vec2(0.06711056, 0.00583715)))); }
+vec3 applyHaze(vec3 col, vec3 wpos){ vec4 A = hazeAt(wpos); return col * A.a + A.rgb; }
+`;
+
+// sun shadows from the city's buildings (city.js renders the depth map around the camera; off elsewhere)
+export const SHADOW = /* glsl */ `
+uniform sampler2D uShadowMap; uniform mat4 uShadowMat; uniform float uShadowOn; uniform float uShadowTexel;
+float sunShadow(vec3 w, float bias) {
+  if (uShadowOn < 0.5) return 1.0;
+  vec4 p = uShadowMat * vec4(w, 1.0);
+  vec3 q = p.xyz / p.w;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0 || q.z > 1.0) return 1.0;
+  float e = uShadowTexel / 1.4, z = q.z - bias; vec2 t = q.xy / e - 0.5, f = fract(t), o = (floor(t) + 0.5) * e; f = f * f * (3.0 - 2.0 * f);
+  float s = mix(mix(step(z, texture2D(uShadowMap, o).r), step(z, texture2D(uShadowMap, o + vec2(e, 0.0)).r), f.x), mix(step(z, texture2D(uShadowMap, o + vec2(0.0, e)).r), step(z, texture2D(uShadowMap, o + vec2(e, e)).r), f.x), f.y);
+  // fade out toward the edge of the shadowed area
+  vec2 ed = min(q.xy, 1.0 - q.xy);
+  return mix(1.0, s, smoothstep(0.0, 0.06, min(ed.x, ed.y)) * uShadowOn);
+}`;
+
+// where the flock has lately been (Canyon of Wonders): living light wakes there, spreads outward and dies away
+export const TRAIL = 14;
+export const LIT = /* glsl */ `
+uniform vec4 uTrail[${TRAIL}]; uniform float uGlowK;
+float lit(vec3 p, float sd){ float a = 0.0; for (int i = 0; i < ${TRAIL}; i++) { vec4 q = uTrail[i]; float age = uTime - q.w; if (age > 26.0) continue; vec3 e = p - q.xyz; e.y *= 0.55; float d = length(e), front = age * 150.0 + 20.0; a = max(a, smoothstep(330.0, 60.0, d) * smoothstep(front + 30.0, front - 60.0, d) * (1.0 - smoothstep(9.0, 26.0, age + sd * 5.0))); } return a; }`;

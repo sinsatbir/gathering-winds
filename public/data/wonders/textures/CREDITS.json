@@ -1,0 +1,23 @@
+{
+ "detail_2k.jpg": {
+  "R": "rock_face",
+  "G": "aerial_rocks_02",
+  "B": "bark_brown_02",
+  "source": "Poly Haven (polyhaven.com), CC0; 2K diffuse maps turned into high-pass grain (0.5 = neutral)"
+ },
+ "plants.webp / plantsd.webp": {
+  "source": "trees, shrubs and ferns photographed from 24 directions from Poly Haven scanned models (polyhaven.com), CC0; made by tools/flora"
+ },
+ "sprays.webp / spraysd.webp": {
+  "source": "fir boughs and vines from Poly Haven scanned models (polyhaven.com), CC0; made by tools/flora"
+ },
+ "bark.webp / barkn.webp": {
+  "source": "Poly Haven bark (polyhaven.com), CC0; made by tools/flora"
+ },
+ "cliff.webp": {
+  "source": "Poly Haven cliff rock (polyhaven.com), CC0; made by tools/flora"
+ },
+ "floor.webp": {
+  "source": "Poly Haven forest floor (polyhaven.com), CC0; made by tools/flora"
+ }
+}

@@ -1,0 +1,163 @@
+// The sound of the Normandy map, made in Web Audio with no recordings.
+// An explosion is built the way it is heard in the field: the crack (a few milliseconds of
+// broadband noise), the blast (noise whose bright edge sweeps down), the roar (a ragged mid-band
+// noise rolling on behind), the rumble (deep brown noise with a flutter, lasting seconds) and the
+// debris (a spatter of clicks falling back; for water, the hiss of spray), through a soft saturator.
+// These are rendered once, at the start, into a bank of variations (an OfflineAudioContext), so a
+// battle with several bursts a second costs one buffer player each: no build-up of hundreds of
+// nodes that could choke the audio thread. Each event is then placed: distance takes the top off
+// (air absorbs the highs), quietens it, delays it by the speed of sound and adds more of the echo,
+// a synthetic outdoor reverb (early slaps off hedges and houses, then a long darkening tail).
+// Plus engine drones by the nearest aircraft, surf on Utah Beach, and far-off guns now and then.
+export class Sound44 {
+  constructor() { this.ctx = null; this.beach = []; this.nextFar = 0; this.bank = null; this.voices = 0; }
+  attach(ctx, fx, amb) {
+    if (this.ctx) return;
+    this.ctx = ctx; this.fx = fx; this.amb = amb;
+    try { this._build(ctx, fx, amb); this._bake().catch(() => {}); } catch (e) { this.broken = true; }
+  }
+  _build(ctx, fx, amb) {
+    const sr = ctx.sampleRate, N = sr * 3;
+    const white = ctx.createBuffer(1, N, sr), brown = ctx.createBuffer(1, N, sr);
+    const w = white.getChannelData(0), b = brown.getChannelData(0); let acc = 0, mx = 0;
+    for (let i = 0; i < N; i++) { w[i] = Math.random() * 2 - 1; acc = (acc + 0.02 * w[i]) * 0.998; b[i] = acc; mx = Math.max(mx, Math.abs(acc)); }
+    for (let i = 0; i < N; i++) b[i] /= mx;
+    this.white = white; this.brown = brown;
+    const L = Math.floor(sr * 4.2), ir = ctx.createBuffer(2, L, sr);
+    for (let c = 0; c < 2; c++) {
+      const d = ir.getChannelData(c); let lp = 0;
+      for (let i = 0; i < L; i++) { const t = i / sr, k = Math.min(0.99, 0.3 + t * 0.16); lp = lp * k + (Math.random() * 2 - 1) * (1 - k); d[i] = lp * Math.exp(-t / 1.05) * (t < 0.03 ? t / 0.03 : 1) * 2.2; }
+      for (const [tt, g] of [[0.07, 0.5], [0.16, 0.42], [0.29, 0.34], [0.47, 0.26], [0.71, 0.2], [1.05, 0.13]]) {
+        const i0 = Math.floor((tt + (c ? 0.013 : 0)) * sr); for (let j = 0; j < sr * 0.02; j++) d[i0 + j] += (Math.random() * 2 - 1) * g * (1 - j / (sr * 0.02));
+      }
+    }
+    this.verb = ctx.createConvolver(); this.verb.buffer = ir;
+    const vg = ctx.createGain(); vg.gain.value = 0.5; this.verb.connect(vg).connect(fx);
+    const loop = (buf, f, type = 'lowpass', q = 0.7) => {
+      const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.start(0, Math.random() * 2);
+      const flt = ctx.createBiquadFilter(); flt.type = type; flt.frequency.value = f; flt.Q.value = q;
+      const g = ctx.createGain(); g.gain.value = 0; s.connect(flt).connect(g); return { g, flt };
+    };
+    this.surf = loop(white, 700, 'bandpass', 0.5); this.surf.g.connect(amb);
+    const drone = (f0, f1, cut) => {
+      const g = ctx.createGain(); g.gain.value = 0; const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = cut;
+      for (const f of [f0, f1]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; const og = ctx.createGain(); og.gain.value = 0.45; o.connect(og).connect(lp); o.start(); }
+      const n = loop(white, cut * 1.5, 'bandpass', 0.8); n.g.gain.value = 0.35; n.g.connect(lp);
+      const pan = ctx.createStereoPanner(); lp.connect(g).connect(pan).connect(fx); return { g, pan };
+    };
+    this.heavy = drone(82, 84.7, 380); this.fighter = drone(118, 121, 700);
+    // a turbojet: a rushing roar with a high whine over it
+    { const g = ctx.createGain(); g.gain.value = 0; const pan = ctx.createStereoPanner();
+      const r = loop(white, 900, 'bandpass', 0.6); r.g.gain.value = 0.8; r.g.connect(g);
+      for (const [f, v] of [[1180, 0.05], [1770, 0.03]]) { const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f; const og = ctx.createGain(); og.gain.value = v; o.connect(og).connect(g); o.start(); }
+      g.connect(pan).connect(fx); this.jet = { g, pan }; }
+  }
+  // ---- the bank: each kind of blast rendered a few times, with its own randomness
+  async _bake() {
+    const sr = this.ctx.sampleRate, bank = { land: [], water: [], gun: [], flak: [], shot: [] };
+    const render = async (secs, fn) => {
+      const c = new OfflineAudioContext(1, Math.floor(sr * secs), sr);
+      const sh = c.createWaveShaper(), curve = new Float32Array(1024);
+      for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; curve[i] = Math.tanh(x * 2.4) / Math.tanh(2.4); }
+      sh.curve = curve; const pre = c.createGain(), post = c.createGain(); pre.gain.value = 1.8; post.gain.value = 0.6;
+      pre.connect(sh).connect(post).connect(c.destination);
+      fn(c, pre); return c.startRendering();
+    };
+    for (const s of [0.6, 1.0, 1.0, 1.5]) bank.land.push(await render(7.5, (c, o) => this._blast(c, o, s, false, false)));
+    for (const s of [0.7, 1.1]) bank.water.push(await render(6, (c, o) => this._blast(c, o, s, true, false)));
+    for (const s of [0.9, 1.3]) bank.gun.push(await render(5, (c, o) => this._blast(c, o, s, false, true)));
+    for (let k = 0; k < 2; k++) bank.flak.push(await render(1.2, (c, o) => this._flak(c, o)));
+    bank.shot.push(await render(0.12, (c, o) => this._shot(c, o)));
+    this.bank = bank;
+  }
+  _src(c, buf, t, dur, rate = 1) { const s = c.createBufferSource(); s.buffer = buf; s.playbackRate.value = rate; s.start(t, Math.random() * 2.2); s.stop(t + dur); return s; }
+  _blast(c, inp, size, water, gun) {
+    const t = 0.005;
+    const env = (node, a, peak, tail, end) => { const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); if (tail) g.gain.exponentialRampToValueAtTime(peak * tail[1], t + tail[0]); g.gain.exponentialRampToValueAtTime(0.0001, t + end); node.connect(g).connect(inp); return g; };
+    { const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1200; this._src(c, this.white, t, 0.05).connect(hp); env(hp, 0.0015, gun ? 1.0 : 0.7, null, gun ? 0.03 : 0.022); }
+    { const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.6; lp.frequency.setValueAtTime(gun ? 10000 : 9000, t); lp.frequency.exponentialRampToValueAtTime(gun ? 700 : 900, t + (gun ? 0.9 : 1.4));
+      this._src(c, this.white, t, 4, 0.85).connect(lp); env(lp, 0.004, 0.95, [0.25, 0.35], gun ? 1.8 : 2.4 + size * 0.8); }
+    { const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.5; bp.frequency.setValueAtTime(1600, t); bp.frequency.exponentialRampToValueAtTime(450, t + 3);
+      this._src(c, this.white, t, 5, 0.6).connect(bp); const g = env(bp, 0.06, 0.55, [0.8, 0.45], 3.2 + size * 1.2);
+      const lfo = c.createOscillator(); lfo.type = 'square'; lfo.frequency.value = 7 + Math.random() * 9; const lg = c.createGain(); lg.gain.value = 0.18; lfo.connect(lg).connect(g.gain); lfo.start(t); lfo.stop(t + 5); }
+    { const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 150 + size * 30;
+      this._src(c, this.brown, t, 6, 0.7 + Math.random() * 0.2).connect(lp); const g = env(lp, 0.03, 1.3, [0.5, 0.5], 2.6 + size * 2.4);
+      const lfo = c.createOscillator(); lfo.frequency.value = 3 + Math.random() * 5; const lg = c.createGain(); lg.gain.value = 0.25; lfo.connect(lg).connect(g.gain); lfo.start(t); lfo.stop(t + 7); }
+    if (water) { const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1400; this._src(c, this.white, t + 0.2, 3).connect(hp);
+      const g = c.createGain(); g.gain.setValueAtTime(0.0001, t + 0.2); g.gain.exponentialRampToValueAtTime(0.3 * size, t + 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.8); hp.connect(g).connect(inp); }
+    else if (!gun) {
+      const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3200; bp.Q.value = 0.9; bp.connect(inp);
+      const n = Math.floor(40 + 50 * size);
+      for (let i = 0; i < n; i++) { const u = Math.random(), tt = t + 0.15 + 3.0 * u * u, g = c.createGain(); g.gain.setValueAtTime(0.05 + 0.25 * Math.random() * (1 - u * 0.7), tt); g.gain.exponentialRampToValueAtTime(0.0001, tt + 0.004 + Math.random() * 0.01); this._src(c, this.white, tt, 0.02, 0.8 + Math.random()).connect(g).connect(bp); }
+    }
+  }
+  _flak(c, inp) {
+    const t = 0.003, lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(6000, t); lp.frequency.exponentialRampToValueAtTime(400, t + 0.18);
+    this._src(c, this.white, t, 1).connect(lp); const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(1, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6); lp.connect(g).connect(inp);
+    const lr = c.createBiquadFilter(); lr.type = 'lowpass'; lr.frequency.value = 180; this._src(c, this.brown, t, 1).connect(lr); const g2 = c.createGain(); g2.gain.setValueAtTime(0.0001, t); g2.gain.exponentialRampToValueAtTime(0.8, t + 0.01); g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.9); lr.connect(g2).connect(inp);
+  }
+  _shot(c, inp) {
+    const t = 0.002, lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3500;
+    this._src(c, this.white, t, 0.1, 0.7).connect(lp); const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.9, t + 0.001); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05); lp.connect(g).connect(inp);
+  }
+  listen(cam) {
+    this.cx = cam.position.x; this.cy = cam.position.y; this.cz = cam.position.z;
+    const e = cam.matrixWorld.elements; this.rx = e[0]; this.rz = e[2];
+  }
+  _place(x, y, z) {
+    const dx = x - this.cx, dy = y - this.cy, dz = z - this.cz, d = Math.hypot(dx, dy, dz) || 1;
+    return { d, pan: Math.max(-0.85, Math.min(0.85, (dx * this.rx + dz * this.rz) / d)) || 0 };
+  }
+  // play a sample of the bank at a place: delayed, dulled and echoed by distance
+  _play(buf, x, y, z, dry, wet, rate = 1, at = null) {
+    const c = this.ctx; if (!c || !buf || this.cx === undefined) return;
+    try {
+      const { d, pan } = this._place(x, y, z);
+      if (!Number.isFinite(d)) return;
+      dry = dry / (1 + d / 230); wet = wet / (1 + d / 2200);
+      if (dry + wet < 0.004) return;
+      if (this.voices > 18 && dry < 0.08) return;                 // a busy moment: drop the faint ones
+      const t = (at ?? c.currentTime) + Math.min(10, d / 343) + 0.01;
+      const s = c.createBufferSource(); s.buffer = buf; s.playbackRate.value = rate;
+      const air = c.createBiquadFilter(); air.type = 'lowpass'; air.frequency.value = Math.max(220, 15000 / (1 + d / 320)); air.Q.value = 0.5;
+      const p = c.createStereoPanner(); p.pan.value = pan;
+      const dg = c.createGain(); dg.gain.value = Math.min(1.5, dry); const wg = c.createGain(); wg.gain.value = Math.min(0.9, wet);
+      s.connect(air).connect(p); p.connect(dg).connect(this.fx); p.connect(wg).connect(this.verb);
+      this.voices++; s.onended = () => { this.voices--; s.disconnect(); p.disconnect(); };
+      s.start(t);
+    } catch (e) { /* never let a sound stop the game */ }
+  }
+  boom(x, y, z, size = 1, water = false, gun = false) {
+    if (!this.bank) return;
+    const L = gun ? this.bank.gun : water ? this.bank.water : this.bank.land;
+    const buf = L[Math.min(L.length - 1, Math.floor(Math.random() * L.length * (0.5 + 0.5 * Math.min(1.4, size) / 1.4)))];
+    this._play(buf, x, y, z, size * 1.3, size * 0.7 * (gun ? 1.5 : 1), (0.92 + Math.random() * 0.16) / Math.sqrt(Math.max(0.5, size)));
+  }
+  cannon(x, y, z, size = 1) { this.boom(x, y, z, size * 0.9, false, true); }
+  crack(x, y, z) { if (this.bank) this._play(this.bank.flak[Math.random() < 0.5 ? 0 : 1], x, y, z, 0.7, 0.35, 0.9 + Math.random() * 0.2); }
+  burst(x, y, z, n = 14, rate = 14) {
+    if (!this.bank || !this.ctx) return;
+    const t0 = this.ctx.currentTime;
+    for (let i = 0; i < n; i++) this._play(this.bank.shot[0], x, y, z, 0.55, 0.22, 0.85 + Math.random() * 0.3, t0 + i / rate + Math.random() * 0.008);
+  }
+  update(t, near) {
+    const c = this.ctx; if (!c || this.broken || this.cx === undefined) return;
+    try {
+      const now = c.currentTime, set = (param, v) => { if (Number.isFinite(v)) param.setTargetAtTime(v, now, 0.3); };
+      const eng = (D, n) => (n && n.d < 4000 ? D.max / (1 + (n.d / D.ref) ** 2) : 0);
+      if (near) {
+        set(this.heavy.g.gain, eng({ max: 0.32, ref: 260 }, near.heavy)); if (near.heavy) set(this.heavy.pan.pan, this._place(near.heavy.x, near.heavy.y, near.heavy.z).pan);
+        set(this.fighter.g.gain, eng({ max: 0.3, ref: 200 }, near.fighter)); if (near.fighter) set(this.fighter.pan.pan, this._place(near.fighter.x, near.fighter.y, near.fighter.z).pan);
+        set(this.jet.g.gain, eng({ max: 0.34, ref: 260 }, near.jet)); if (near.jet) set(this.jet.pan.pan, this._place(near.jet.x, near.jet.y, near.jet.z).pan);
+      }
+      let bd = 1e9; for (const [x, z] of this.beach) bd = Math.min(bd, Math.hypot(x - this.cx, z - this.cz));
+      set(this.surf.g.gain, 0.22 / (1 + (Math.max(0, bd - 60) / 250) ** 2) / (1 + Math.max(0, this.cy - 30) / 200));
+      set(this.surf.flt.frequency, 500 + 300 * Math.sin(t * 0.7));
+      if (now > this.nextFar) {
+        this.nextFar = now + 1.2 + Math.random() * 3.5;
+        const a = Math.random() * 6.28, R = 9000 + Math.random() * 7000;
+        this.boom(this.cx + Math.cos(a) * R, 0, this.cz + Math.sin(a) * R, 0.9 + Math.random() * 0.8, false, Math.random() < 0.4);
+      }
+    } catch (e) { /* keep flying */ }
+  }
+}

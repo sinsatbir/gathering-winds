@@ -1,0 +1,77 @@
+{
+ "world_m": 10000,
+ "cell_m": 8.0,
+ "sites": {
+  "gc": {
+   "centre_xz": [
+    0,
+    2600
+   ],
+   "p2": 741.8712768554688,
+   "p98": 2159.093994140625,
+   "band": [
+    0,
+    880
+   ],
+   "vertical_scale": 0.621
+  },
+  "verdon": {
+   "centre_xz": [
+    -320,
+    -2600
+   ],
+   "p2": 600.9237060546875,
+   "p98": 1358.6087646484375,
+   "band": [
+    -10,
+    760
+   ],
+   "vertical_scale": 1.016
+  },
+  "bryce": {
+   "centre_xz": [
+    -3400,
+    -1300
+   ],
+   "p2": 2130.839111328125,
+   "p98": 2528.31884765625,
+   "band": [
+    18,
+    290
+   ],
+   "vertical_scale": 0.684
+  },
+  "sequoia": {
+   "centre_xz": [
+    3400,
+    300
+   ],
+   "p2": 1045.2625732421875,
+   "p98": 2282.291748046875,
+   "band": [
+    220,
+    680
+   ],
+   "vertical_scale": 0.372
+  }
+ },
+ "feather": {
+  "north": "smoothstep(+750, -950, z)",
+  "west": "smoothstep(-550, -2100, x)",
+  "east": "smoothstep(+680, +2150, x)",
+  "edge_noise_m": 280
+ },
+ "river": {
+  "level": -36.0,
+  "bed": -58,
+  "spine_rows": 663
+ },
+ "rim": "r 3850-4950 m, +330..500 m, notch toward the north-west",
+ "tiers": {
+  "3": "8 m DEM, 2 m tiles (tiles/), 2048 px overview",
+  "2": "1 m tiles (tiles_hi/, 1024 px per km)",
+  "1": "no open 0.10 m ortho for these sites: 0.10 m detail is synthesized from CC0 photographic textures within 420 m",
+  "0": "sculpted pillars, floating mesas, arch and giant sequoias with triplanar 2K CC0 detail"
+ },
+ "route_km": 25.96
+}

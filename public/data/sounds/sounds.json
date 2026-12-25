@@ -1,0 +1,1859 @@
+{
+ "eagle": {
+  "file": "eagle.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    0.24
+   ],
+   [
+    0.54,
+    0.23
+   ],
+   [
+    1.07,
+    2.35
+   ],
+   [
+    3.72,
+    2.37
+   ],
+   [
+    6.39,
+    0.58
+   ],
+   [
+    7.27,
+    0.41
+   ],
+   [
+    7.98,
+    0.46
+   ],
+   [
+    8.74,
+    0.33
+   ]
+  ],
+  "sources": [
+   {
+    "src": "xc",
+    "id": "1145141",
+    "who": "Pascal Christe",
+    "lic": "by-sa/4.0",
+    "url": "https://xeno-canto.org/1145141",
+    "xc": "1145141"
+   },
+   {
+    "src": "inat",
+    "id": "526707",
+    "who": "(c) LJ Moore-McClelland, some rights reserved (CC BY)",
+    "lic": "by/4.0",
+    "url": "https://www.inaturalist.org/observations/132349138"
+   }
+  ]
+ },
+ "swallowkite": {
+  "file": "swallowkite.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    0.38
+   ],
+   [
+    0.68,
+    0.55
+   ],
+   [
+    1.53,
+    0.61
+   ],
+   [
+    2.44,
+    0.6
+   ],
+   [
+    3.34,
+    1.51
+   ]
+  ],
+  "sources": [
+   {
+    "src": "inat",
+    "id": "258924",
+    "who": "no rights reserved",
+    "lic": "cc0",
+    "url": "https://www.inaturalist.org/observations/83959320"
+   }
+  ]
+ },
+ "amurfalcon": {
+  "file": "amurfalcon.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    0.3
+   ],
+   [
+    0.6,
+    0.31
+   ],
+   [
+    1.21,
+    0.36
+   ],
+   [
+    1.87,
+    0.37
+   ],
+   [
+    2.54,
+    0.4
+   ],
+   [
+    3.24,
+    2.45
+   ],
+   [
+    5.99,
+    1.11
+   ]
+  ],
+  "sources": [
+   {
+    "src": "xc",
+    "id": "342709",
+    "who": "Mike Prince",
+    "lic": "by-sa/4.0",
+    "url": "https://xeno-canto.org/342709",
+    "xc": "342709"
+   },
+   {
+    "src": "xc",
+    "id": "342710",
+    "who": "Mike Prince",
+    "lic": "by-sa/4.0",
+    "url": "https://xeno-canto.org/342710",
+    "xc": "342710"
+   }
+  ]
+ },
+ "albatross": {
+  "file": "albatross.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    0.76
+   ],
+   [
+    1.06,
+    1.95
+   ],
+   [
+    3.31,
+    2.39
+   ],
+   [
+    6.0,
+    0.64
+   ]
+  ],
+  "sources": [
+   {
+    "src": "inat",
+    "id": "2242287",
+    "who": "(c) Jennifer Rycenga, some rights reserved (CC BY)",
+    "lic": "by/4.0",
+    "url": "https://www.inaturalist.org/observations/417176137",
+    "species": "white-capped albatross (Thalassarche cauta steadi), same genus"
+   },
+   {
+    "src": "inat",
+    "id": "1352334",
+    "who": "(c) Richard Littauer, some rights reserved (CC BY)",
+    "lic": "by/4.0",
+    "url": "https://www.inaturalist.org/observations/267397509",
+    "species": "white-capped albatross (Thalassarche cauta steadi), same genus"
+   }
+  ]
+ },
+ "greyalbatross": {
+  "file": "greyalbatross.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    0.76
+   ],
+   [
+    1.06,
+    1.95
+   ],
+   [
+    3.31,
+    2.39
+   ],
+   [
+    6.0,
+    0.64
+   ]
+  ],
+  "sources": [
+   {
+    "src": "inat",
+    "id": "2242287",
+    "who": "(c) Jennifer Rycenga, some rights reserved (CC BY)",
+    "lic": "by/4.0",
+    "url": "https://www.inaturalist.org/observations/417176137",
+    "species": "white-capped albatross (Thalassarche cauta steadi), same genus"
+   },
+   {
+    "src": "inat",
+    "id": "1352334",
+    "who": "(c) Richard Littauer, some rights reserved (CC BY)",
+    "lic": "by/4.0",
+    "url": "https://www.inaturalist.org/observations/267397509",
+    "species": "white-capped albatross (Thalassarche cauta steadi), same genus"
+   }
+  ]
+ },
+ "shorttailshearwater": {
+  "file": "shorttailshearwater.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    2.895
+   ],
+   [
+    3.195,
+    2.15
+   ],
+   [
+    5.645,
+    0.59
+   ],
+   [
+    6.535,
+    1.05
+   ],
+   [
+    7.885,
+    0.97
+   ]
+  ],
+  "sources": [
+   {
+    "src": "inat",
+    "id": "840263",
+    "who": "(c) Paul J. Morris, some rights reserved (CC BY-SA)",
+    "lic": "by-sa/4.0",
+    "url": "https://www.inaturalist.org/observations/189746204"
+   }
+  ]
+ },
+ "arctictern": {
+  "file": "arctictern.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    0.37
+   ],
+   [
+    0.67,
+    0.36
+   ],
+   [
+    1.33,
+    0.37
+   ],
+   [
+    2.0,
+    1.83
+   ],
+   [
+    4.13,
+    0.53
+   ],
+   [
+    4.96,
+    0.91
+   ],
+   [
+    6.17,
+    0.57
+   ],
+   [
+    7.04,
+    2.64
+   ],
+   [
+    9.98,
+    0.5
+   ],
+   [
+    10.78,
+    2.42
+   ],
+   [
+    13.5,
+    0.27
+   ],
+   [
+    14.07,
+    2.03
+   ]
+  ],
+  "sources": [
+   {
+    "src": "xc",
+    "id": "564600",
+    "who": "Doug Hynes",
+    "lic": "by-sa/4.0",
+    "url": "https://xeno-canto.org/564600",
+    "xc": "564600"
+   },
+   {
+    "src": "xc",
+    "id": "898690",
+    "who": "Jochem verweij",
+    "lic": "by-sa/4.0",
+    "url": "https://xeno-canto.org/898690",
+    "xc": "898690"
+   },
+   {
+    "src": "inat",
+    "id": "1141092",
+    "who": "no rights reserved",
+    "lic": "cc0",
+    "url": "https://www.inaturalist.org/observations/231149062"
+   }
+  ]
+ },
+ "tropicbird": {
+  "file": "tropicbird.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    0.56
+   ],
+   [
+    0.86,
+    0.78
+   ],
+   [
+    1.94,
+    1.73
+   ],
+   [
+    3.97,
+    0.59
+   ],
+   [
+    4.86,
+    0.58
+   ],
+   [
+    5.74,
+    0.52
+   ],
+   [
+    6.56,
+    0.91
+   ],
+   [
+    7.77,
+    0.27
+   ],
+   [
+    8.34,
+    1.25
+   ],
+   [
+    9.89,
+    0.96
+   ],
+   [
+    11.15,
+    1.32
+   ],
+   [
+    12.77,
+    1.6
+   ]
+  ],
+  "sources": [
+   {
+    "src": "inat",
+    "id": "2007238",
+    "who": "no rights reserved",
+    "lic": "cc0",
+    "url": "https://www.inaturalist.org/observations/369228025",
+    "species": "red-tailed tropicbird (Phaethon rubricauda), same genus"
+   },
+   {
+    "src": "inat",
+    "id": "2004585",
+    "who": "no rights reserved",
+    "lic": "cc0",
+    "url": "https://www.inaturalist.org/observations/368866956",
+    "species": "red-tailed tropicbird (Phaethon rubricauda), same genus"
+   },
+   {
+    "src": "inat",
+    "id": "1372574",
+    "who": "no rights reserved",
+    "lic": "cc0",
+    "url": "https://www.inaturalist.org/observations/270098336",
+    "species": "red-tailed tropicbird (Phaethon rubricauda), same genus"
+   }
+  ]
+ },
+ "stork": {
+  "file": "stork.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    0.22
+   ],
+   [
+    0.47,
+    0.24
+   ],
+   [
+    0.96,
+    0.26
+   ],
+   [
+    1.47,
+    0.26
+   ]
+  ],
+  "sources": [
+   {
+    "xc": "922887",
+    "who": "Sonoth\u00e8que ADVL",
+    "lic": "cc0"
+   }
+  ],
+  "inFlight": false
+ },
+ "crane": {
+  "file": "crane.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    1.26
+   ],
+   [
+    1.56,
+    0.47
+   ],
+   [
+    2.33,
+    0.67
+   ],
+   [
+    3.3,
+    0.55
+   ],
+   [
+    4.15,
+    1.24
+   ],
+   [
+    5.69,
+    1.57
+   ],
+   [
+    7.56,
+    0.46
+   ],
+   [
+    8.32,
+    0.25
+   ],
+   [
+    8.87,
+    0.79
+   ]
+  ],
+  "sources": [
+   {
+    "src": "xc",
+    "id": "594758",
+    "who": "P\u00e1los L\u0151rinc",
+    "lic": "by-sa/4.0",
+    "url": "https://xeno-canto.org/594758",
+    "xc": "594758"
+   },
+   {
+    "src": "xc",
+    "id": "596509",
+    "who": "Beno\u00eet Van Hecke",
+    "lic": "by-sa/4.0",
+    "url": "https://xeno-canto.org/596509",
+    "xc": "596509"
+   },
+   {
+    "src": "xc",
+    "id": "992735",
+    "who": "steve",
+    "lic": "by-sa/4.0",
+    "url": "https://xeno-canto.org/992735",
+    "xc": "992735"
+   }
+  ]
+ },
+ "goose": {
+  "file": "goose.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    0.32
+   ],
+   [
+    0.62,
+    0.29
+   ],
+   [
+    1.21,
+    0.29
+   ],
+   [
+    1.8,
+    1.3
+   ],
+   [
+    3.4,
+    0.87
+   ],
+   [
+    4.57,
+    0.31
+   ],
+   [
+    5.18,
+    0.48
+   ],
+   [
+    5.96,
+    0.32
+   ],
+   [
+    6.58,
+    0.77
+   ],
+   [
+    7.65,
+    0.65
+   ]
+  ],
+  "sources": [
+   {
+    "src": "xc",
+    "id": "723229",
+    "who": "Pascal Christe",
+    "lic": "by-sa/4.0",
+    "url": "https://xeno-canto.org/723229",
+    "xc": "723229"
+   },
+   {
+    "src": "xc",
+    "id": "721732",
+    "who": "Pascal Christe",
+    "lic": "by-sa/4.0",
+    "url": "https://xeno-canto.org/721732",
+    "xc": "721732"
+   }
+  ]
+ },
+ "flamingo": {
+  "file": "flamingo.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    0.41
+   ],
+   [
+    0.71,
+    0.35
+   ],
+   [
+    1.36,
+    1.67
+   ],
+   [
+    3.33,
+    1.6
+   ]
+  ],
+  "sources": [
+   {
+    "src": "xc",
+    "id": "432217",
+    "who": "Joost van Bruggen",
+    "lic": "by-sa/4.0",
+    "url": "https://xeno-canto.org/432217",
+    "xc": "432217"
+   },
+   {
+    "src": "inat",
+    "id": "1067507",
+    "who": "no rights reserved",
+    "lic": "cc0",
+    "url": "https://www.inaturalist.org/observations/219143299"
+   }
+  ]
+ },
+ "siberiancrane": {
+  "file": "siberiancrane.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    0.85
+   ],
+   [
+    1.15,
+    0.32
+   ],
+   [
+    1.77,
+    0.32
+   ],
+   [
+    2.39,
+    0.42
+   ],
+   [
+    3.11,
+    0.68
+   ]
+  ],
+  "sources": [
+   {
+    "src": "xc",
+    "id": "933638",
+    "who": "Jochem Verweij",
+    "lic": "by-sa/4.0",
+    "url": "https://xeno-canto.org/933638",
+    "xc": "933638"
+   }
+  ]
+ },
+ "snowgoose": {
+  "file": "snowgoose.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    0.73
+   ],
+   [
+    1.03,
+    0.23
+   ],
+   [
+    1.56,
+    0.24
+   ],
+   [
+    2.1,
+    0.24
+   ],
+   [
+    2.64,
+    1.5
+   ],
+   [
+    4.44,
+    0.23
+   ],
+   [
+    4.97,
+    0.25
+   ],
+   [
+    5.52,
+    0.38
+   ],
+   [
+    6.2,
+    0.55
+   ],
+   [
+    7.05,
+    0.27
+   ],
+   [
+    7.62,
+    0.77
+   ]
+  ],
+  "sources": [
+   {
+    "src": "inat",
+    "id": "1257742",
+    "who": "no rights reserved",
+    "lic": "cc0",
+    "url": "https://www.inaturalist.org/observations/253217653"
+   },
+   {
+    "src": "inat",
+    "id": "1259428",
+    "who": "(c) ashleyrsteel, some rights reserved (CC BY)",
+    "lic": "by/4.0",
+    "url": "https://www.inaturalist.org/observations/253571331"
+   },
+   {
+    "src": "inat",
+    "id": "1318489",
+    "who": "no rights reserved",
+    "lic": "cc0",
+    "url": "https://www.inaturalist.org/observations/263184172"
+   }
+  ]
+ },
+ "starling": {
+  "file": "starling.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    0.6
+   ],
+   [
+    0.9,
+    1.115
+   ],
+   [
+    2.315,
+    0.77
+   ],
+   [
+    3.385,
+    0.445
+   ],
+   [
+    4.13,
+    0.64
+   ],
+   [
+    5.07,
+    0.37
+   ],
+   [
+    5.74,
+    0.38
+   ],
+   [
+    6.42,
+    1.54
+   ],
+   [
+    8.26,
+    0.36
+   ],
+   [
+    8.92,
+    1.47
+   ],
+   [
+    10.69,
+    1.05
+   ],
+   [
+    12.04,
+    2.93
+   ]
+  ],
+  "sources": [
+   {
+    "src": "xc",
+    "id": "474427",
+    "who": "Marie-Lan Ta\u00ff Pamart",
+    "lic": "by-sa/4.0",
+    "url": "https://xeno-canto.org/474427",
+    "xc": "474427"
+   },
+   {
+    "src": "xc",
+    "id": "483803",
+    "who": "Marie-Lan Ta\u00ff Pamart",
+    "lic": "by-sa/4.0",
+    "url": "https://xeno-canto.org/483803",
+    "xc": "483803"
+   },
+   {
+    "src": "xc",
+    "id": "527723",
+    "who": "Beno\u00eet Van Hecke",
+    "lic": "by-sa/4.0",
+    "url": "https://xeno-canto.org/527723",
+    "xc": "527723"
+   },
+   {
+    "src": "xc",
+    "id": "721206",
+    "who": "Camille Vacher",
+    "lic": "by/4.0",
+    "url": "https://xeno-canto.org/721206",
+    "xc": "721206"
+   }
+  ]
+ },
+ "quelea": {
+  "file": "quelea.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    1.59
+   ],
+   [
+    1.89,
+    0.61
+   ],
+   [
+    2.8,
+    1.2
+   ],
+   [
+    4.3,
+    0.39
+   ],
+   [
+    4.99,
+    0.54
+   ],
+   [
+    5.83,
+    0.83
+   ],
+   [
+    6.96,
+    1.77
+   ],
+   [
+    9.03,
+    0.32
+   ],
+   [
+    9.65,
+    2.5
+   ],
+   [
+    12.45,
+    2.515
+   ]
+  ],
+  "sources": [
+   {
+    "src": "xc",
+    "id": "129139",
+    "who": "Sudipto Roy",
+    "lic": "by-sa/3.0",
+    "url": "https://xeno-canto.org/129139",
+    "xc": "129139",
+    "species": "weavers (Ploceus), same family"
+   },
+   {
+    "src": "xc",
+    "id": "364568",
+    "who": "Anne Ndung'u",
+    "lic": "by-sa/4.0",
+    "url": "https://xeno-canto.org/364568",
+    "xc": "364568",
+    "species": "weavers (Ploceus), same family"
+   }
+  ]
+ },
+ "wheatear": {
+  "file": "wheatear.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    0.37
+   ],
+   [
+    0.67,
+    0.27
+   ],
+   [
+    1.24,
+    0.24
+   ],
+   [
+    1.78,
+    0.55
+   ],
+   [
+    2.63,
+    0.26
+   ],
+   [
+    3.19,
+    0.56
+   ],
+   [
+    4.05,
+    2.5
+   ],
+   [
+    6.85,
+    1.68
+   ],
+   [
+    8.83,
+    2.76
+   ],
+   [
+    11.89,
+    2.43
+   ],
+   [
+    14.62,
+    1.71
+   ],
+   [
+    16.63,
+    0.6
+   ]
+  ],
+  "sources": [
+   {
+    "src": "xc",
+    "id": "900706",
+    "who": "Jochem verweij",
+    "lic": "by-sa/4.0",
+    "url": "https://xeno-canto.org/900706",
+    "xc": "900706"
+   },
+   {
+    "src": "xc",
+    "id": "670093",
+    "who": "Hugo Leclerc",
+    "lic": "by/4.0",
+    "url": "https://xeno-canto.org/670093",
+    "xc": "670093"
+   },
+   {
+    "src": "xc",
+    "id": "898202",
+    "who": "Jochem verweij",
+    "lic": "by-sa/4.0",
+    "url": "https://xeno-canto.org/898202",
+    "xc": "898202"
+   },
+   {
+    "src": "xc",
+    "id": "900127",
+    "who": "Jochem verweij",
+    "lic": "by-sa/4.0",
+    "url": "https://xeno-canto.org/900127",
+    "xc": "900127"
+   }
+  ]
+ },
+ "swift": {
+  "file": "swift.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    0.63
+   ],
+   [
+    0.93,
+    0.47
+   ],
+   [
+    1.7,
+    0.44
+   ],
+   [
+    2.44,
+    0.57
+   ],
+   [
+    3.31,
+    1.9
+   ],
+   [
+    5.51,
+    0.68
+   ],
+   [
+    6.49,
+    3.07
+   ],
+   [
+    9.86,
+    1.09
+   ],
+   [
+    11.25,
+    0.61
+   ],
+   [
+    12.16,
+    0.44
+   ],
+   [
+    12.9,
+    0.35
+   ],
+   [
+    13.55,
+    0.45
+   ]
+  ],
+  "sources": [
+   {
+    "src": "xc",
+    "id": "816518",
+    "who": "Pascal Christe",
+    "lic": "by-sa/4.0",
+    "url": "https://xeno-canto.org/816518",
+    "xc": "816518"
+   },
+   {
+    "src": "xc",
+    "id": "723501",
+    "who": "Camille Vacher",
+    "lic": "by/4.0",
+    "url": "https://xeno-canto.org/723501",
+    "xc": "723501"
+   },
+   {
+    "src": "inat",
+    "id": "1013012",
+    "who": "no rights reserved",
+    "lic": "cc0",
+    "url": "https://www.inaturalist.org/observations/212962701"
+   }
+  ]
+ },
+ "beeeater": {
+  "file": "beeeater.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    0.26
+   ],
+   [
+    0.56,
+    0.26
+   ],
+   [
+    1.12,
+    0.29
+   ],
+   [
+    1.71,
+    1.01
+   ],
+   [
+    3.02,
+    1.56
+   ],
+   [
+    4.88,
+    0.27
+   ],
+   [
+    5.45,
+    0.44
+   ]
+  ],
+  "sources": [
+   {
+    "src": "xc",
+    "id": "1157531",
+    "who": "Pascal Christe",
+    "lic": "by-sa/4.0",
+    "url": "https://xeno-canto.org/1157531",
+    "xc": "1157531"
+   },
+   {
+    "src": "xc",
+    "id": "938008",
+    "who": "Thomas SIGNEAU",
+    "lic": "by-sa/4.0",
+    "url": "https://xeno-canto.org/938008",
+    "xc": "938008"
+   },
+   {
+    "src": "xc",
+    "id": "733050",
+    "who": "Camille Vacher",
+    "lic": "by/4.0",
+    "url": "https://xeno-canto.org/733050",
+    "xc": "733050"
+   }
+  ]
+ },
+ "dunlin": {
+  "file": "dunlin.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    0.78
+   ],
+   [
+    1.08,
+    3.58
+   ],
+   [
+    4.96,
+    0.26
+   ],
+   [
+    5.52,
+    0.39
+   ],
+   [
+    6.21,
+    0.43
+   ],
+   [
+    6.94,
+    0.59
+   ]
+  ],
+  "sources": [
+   {
+    "src": "xc",
+    "id": "566009",
+    "who": "Doug Hynes",
+    "lic": "by-sa/4.0",
+    "url": "https://xeno-canto.org/566009",
+    "xc": "566009"
+   },
+   {
+    "src": "xc",
+    "id": "1192597",
+    "who": "No\u00e9 Ferrari",
+    "lic": "by/4.0",
+    "url": "https://xeno-canto.org/1192597",
+    "xc": "1192597"
+   }
+  ]
+ },
+ "redknot": {
+  "file": "redknot.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    0.35
+   ],
+   [
+    0.65,
+    0.35
+   ],
+   [
+    1.3,
+    0.34
+   ],
+   [
+    1.94,
+    0.25
+   ],
+   [
+    2.49,
+    0.32
+   ],
+   [
+    3.11,
+    2.1
+   ]
+  ],
+  "sources": [
+   {
+    "src": "xc",
+    "id": "1177334",
+    "who": "No\u00e9 Ferrari",
+    "lic": "by/4.0",
+    "url": "https://xeno-canto.org/1177334",
+    "xc": "1177334"
+   },
+   {
+    "src": "inat",
+    "id": "432787",
+    "who": "(c) Dan MacNeal, some rights reserved (CC BY)",
+    "lic": "by/4.0",
+    "url": "https://www.inaturalist.org/observations/116402934"
+   }
+  ]
+ },
+ "godwit": {
+  "file": "godwit.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    0.73
+   ],
+   [
+    1.03,
+    0.35
+   ],
+   [
+    1.68,
+    0.47
+   ],
+   [
+    2.45,
+    0.46
+   ],
+   [
+    3.21,
+    2.955
+   ],
+   [
+    6.465,
+    0.48
+   ],
+   [
+    7.245,
+    0.45
+   ],
+   [
+    7.995,
+    1.84
+   ]
+  ],
+  "sources": [
+   {
+    "src": "xc",
+    "id": "1157631",
+    "who": "Teet Sirotkin",
+    "lic": "by-sa/4.0",
+    "url": "https://xeno-canto.org/1157631",
+    "xc": "1157631"
+   },
+   {
+    "src": "inat",
+    "id": "1106317",
+    "who": "(c) Maija Mehto, some rights reserved (CC BY)",
+    "lic": "by/4.0",
+    "url": "https://www.inaturalist.org/observations/224571753"
+   }
+  ]
+ },
+ "pectoral": {
+  "file": "pectoral.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    0.95
+   ],
+   [
+    1.25,
+    0.63
+   ],
+   [
+    2.18,
+    0.26
+   ],
+   [
+    2.74,
+    0.3
+   ],
+   [
+    3.34,
+    0.27
+   ],
+   [
+    3.91,
+    0.31
+   ],
+   [
+    4.52,
+    2.44
+   ],
+   [
+    7.26,
+    0.46
+   ],
+   [
+    8.02,
+    0.44
+   ],
+   [
+    8.76,
+    0.31
+   ]
+  ],
+  "sources": [
+   {
+    "src": "xc",
+    "id": "250563",
+    "who": "Niels Krabbe",
+    "lic": "by-sa/4.0",
+    "url": "https://xeno-canto.org/250563",
+    "xc": "250563"
+   },
+   {
+    "src": "inat",
+    "id": "440663",
+    "who": "(c) Dan MacNeal, some rights reserved (CC BY)",
+    "lic": "by/4.0",
+    "url": "https://www.inaturalist.org/observations/117292561"
+   }
+  ]
+ },
+ "greatsnipe": {
+  "file": "greatsnipe.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    1.66
+   ]
+  ],
+  "sources": [
+   {
+    "src": "xc",
+    "id": "994704",
+    "who": "Robert Petersen",
+    "lic": "by-sa/4.0",
+    "url": "https://xeno-canto.org/994704",
+    "xc": "994704"
+   }
+  ]
+ },
+ "quetzal": {
+  "file": "quetzal.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    0.34
+   ],
+   [
+    0.64,
+    0.36
+   ],
+   [
+    1.3,
+    0.36
+   ],
+   [
+    1.96,
+    0.34
+   ],
+   [
+    2.6,
+    0.26
+   ],
+   [
+    3.16,
+    0.41
+   ],
+   [
+    3.87,
+    0.76
+   ]
+  ],
+  "sources": [
+   {
+    "src": "inat",
+    "id": "378650",
+    "who": "(c) anasacuta, some rights reserved (CC BY)",
+    "lic": "by/4.0",
+    "url": "https://www.inaturalist.org/observations/109486616"
+   },
+   {
+    "src": "inat",
+    "id": "922681",
+    "who": "no rights reserved",
+    "lic": "cc0",
+    "url": "https://www.inaturalist.org/observations/201760916"
+   }
+  ]
+ },
+ "macaw": {
+  "file": "macaw.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    1.19
+   ],
+   [
+    1.49,
+    1.045
+   ],
+   [
+    2.835,
+    0.61
+   ],
+   [
+    3.745,
+    1.26
+   ],
+   [
+    5.305,
+    1.71
+   ],
+   [
+    7.315,
+    0.45
+   ],
+   [
+    8.065,
+    0.3
+   ],
+   [
+    8.665,
+    0.89
+   ],
+   [
+    9.855,
+    1.12
+   ],
+   [
+    11.275,
+    0.85
+   ],
+   [
+    12.425,
+    1.55
+   ]
+  ],
+  "sources": [
+   {
+    "src": "xc",
+    "id": "1005554",
+    "who": "Richard Borrmann",
+    "lic": "by/4.0",
+    "url": "https://xeno-canto.org/1005554",
+    "xc": "1005554"
+   },
+   {
+    "src": "inat",
+    "id": "1292400",
+    "who": "(c) Eric Knight, some rights reserved (CC BY)",
+    "lic": "by/4.0",
+    "url": "https://www.inaturalist.org/observations/259493557"
+   },
+   {
+    "src": "inat",
+    "id": "2214653",
+    "who": "(c) keesgroenendijk, some rights reserved (CC BY)",
+    "lic": "by/4.0",
+    "url": "https://www.inaturalist.org/observations/411846948"
+   }
+  ]
+ },
+ "peregrine": {
+  "file": "peregrine.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    0.26
+   ],
+   [
+    0.56,
+    0.28
+   ],
+   [
+    1.14,
+    0.41
+   ],
+   [
+    1.85,
+    2.15
+   ],
+   [
+    4.3,
+    1.5
+   ],
+   [
+    6.1,
+    1.08
+   ],
+   [
+    7.48,
+    1.95
+   ]
+  ],
+  "sources": [
+   {
+    "src": "xc",
+    "id": "750854",
+    "who": "Mirko Tomasi",
+    "lic": "by-sa/4.0",
+    "url": "https://xeno-canto.org/750854",
+    "xc": "750854"
+   },
+   {
+    "src": "inat",
+    "id": "1084504",
+    "who": "(c) Alaina Krakowiak, some rights reserved (CC BY)",
+    "lic": "by/4.0",
+    "url": "https://www.inaturalist.org/observations/221464359"
+   },
+   {
+    "src": "inat",
+    "id": "1105157",
+    "who": "(c) Rhonda Ridley, some rights reserved (CC BY-SA)",
+    "lic": "by-sa/4.0",
+    "url": "https://www.inaturalist.org/observations/224503375"
+   }
+  ]
+ },
+ "peacock": {
+  "file": "peacock.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    0.84
+   ],
+   [
+    1.14,
+    1.19
+   ],
+   [
+    2.63,
+    0.68
+   ],
+   [
+    3.61,
+    0.62
+   ],
+   [
+    4.53,
+    1.36
+   ],
+   [
+    6.19,
+    0.67
+   ],
+   [
+    7.16,
+    0.75
+   ],
+   [
+    8.21,
+    0.74
+   ],
+   [
+    9.25,
+    0.72
+   ],
+   [
+    10.27,
+    3.24
+   ],
+   [
+    13.81,
+    0.81
+   ],
+   [
+    14.92,
+    0.72
+   ]
+  ],
+  "sources": [
+   {
+    "src": "inat",
+    "id": "1694674",
+    "who": "(c) Ram Dayal Vaishnav, some rights reserved (CC BY)",
+    "lic": "by/4.0",
+    "url": "https://www.inaturalist.org/observations/326637676"
+   },
+   {
+    "src": "inat",
+    "id": "311061",
+    "who": "(c) Manoj Karingamadathil, some rights reserved (CC BY-SA)",
+    "lic": "by-sa/4.0",
+    "url": "https://www.inaturalist.org/observations/96595514"
+   },
+   {
+    "src": "inat",
+    "id": "311062",
+    "who": "(c) Manoj Karingamadathil, some rights reserved (CC BY-SA)",
+    "lic": "by-sa/4.0",
+    "url": "https://www.inaturalist.org/observations/96595514"
+   },
+   {
+    "src": "inat",
+    "id": "1979792",
+    "who": "Damien Wallace",
+    "lic": "cc0",
+    "url": "https://www.inaturalist.org/observations/365289781"
+   }
+  ]
+ },
+ "vulture": {
+  "file": "vulture.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    0.58
+   ],
+   [
+    0.88,
+    1.29
+   ],
+   [
+    2.47,
+    0.87
+   ],
+   [
+    3.64,
+    1.51
+   ],
+   [
+    5.45,
+    0.62
+   ]
+  ],
+  "sources": [
+   {
+    "src": "xc",
+    "id": "917400",
+    "who": "Thomas SIGNEAU",
+    "lic": "by-sa/4.0",
+    "url": "https://xeno-canto.org/917400"
+   }
+  ]
+ },
+ "toucan": {
+  "file": "toucan.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    0.3
+   ],
+   [
+    0.6,
+    0.31
+   ],
+   [
+    1.21,
+    0.46
+   ],
+   [
+    1.97,
+    0.39
+   ],
+   [
+    2.66,
+    0.31
+   ],
+   [
+    3.27,
+    0.85
+   ],
+   [
+    4.42,
+    0.33
+   ],
+   [
+    5.05,
+    1.05
+   ],
+   [
+    6.4,
+    0.33
+   ],
+   [
+    7.03,
+    0.85
+   ],
+   [
+    8.18,
+    0.35
+   ],
+   [
+    8.83,
+    0.31
+   ]
+  ],
+  "sources": [
+   {
+    "src": "inat",
+    "id": "1756628",
+    "who": "(c) keesgroenendijk, some rights reserved (CC BY)",
+    "lic": "by/4.0",
+    "url": "https://www.inaturalist.org/observations/337111146"
+   },
+   {
+    "src": "inat",
+    "id": "55154",
+    "who": "(c) Arthur de Jes\u00fas Chavarr\u00eda P\u00e9rez, some rights reserved (CC BY)",
+    "lic": "by/4.0",
+    "url": "https://www.inaturalist.org/observations/37710777"
+   },
+   {
+    "src": "inat",
+    "id": "27606",
+    "who": "Manuel Vargas",
+    "lic": "cc0",
+    "url": "https://www.inaturalist.org/observations/18077130"
+   }
+  ]
+ },
+ "magpie": {
+  "file": "magpie.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    0.49
+   ],
+   [
+    0.79,
+    1.87
+   ],
+   [
+    2.96,
+    0.54
+   ],
+   [
+    3.8,
+    0.49
+   ],
+   [
+    4.59,
+    0.89
+   ],
+   [
+    5.78,
+    0.91
+   ],
+   [
+    6.99,
+    0.46
+   ],
+   [
+    7.75,
+    1.21
+   ],
+   [
+    9.26,
+    1.17
+   ],
+   [
+    10.73,
+    0.7
+   ],
+   [
+    11.73,
+    0.71
+   ],
+   [
+    12.74,
+    0.4
+   ]
+  ],
+  "sources": [
+   {
+    "src": "inat",
+    "id": "1811276",
+    "who": "(c) \u53e4\u570b\u9806, some rights reserved (CC BY)",
+    "lic": "by/4.0",
+    "url": "https://www.inaturalist.org/observations/343598785"
+   },
+   {
+    "src": "inat",
+    "id": "2247846",
+    "who": "(c) \u53e4\u570b\u9806, some rights reserved (CC BY)",
+    "lic": "by/4.0",
+    "url": "https://www.inaturalist.org/observations/418154357"
+   },
+   {
+    "src": "inat",
+    "id": "1236236",
+    "who": "(c) \u80e1\u6b63\u6046(Jackson Hu), some rights reserved (CC BY)",
+    "lic": "by/4.0",
+    "url": "https://www.inaturalist.org/observations/248715891"
+   },
+   {
+    "src": "inat",
+    "id": "1777947",
+    "who": "(c) \u53e4\u570b\u9806, some rights reserved (CC BY)",
+    "lic": "by/4.0",
+    "url": "https://www.inaturalist.org/observations/340139371"
+   },
+   {
+    "src": "inat",
+    "id": "852988",
+    "who": "(c) chiuluan, some rights reserved (CC BY)",
+    "lic": "by/4.0",
+    "url": "https://www.inaturalist.org/observations/192453723"
+   }
+  ]
+ },
+ "pelican": {
+  "file": "pelican.mp3",
+  "gain": 1.0,
+  "segs": [
+   [
+    0.0,
+    0.71
+   ],
+   [
+    1.01,
+    0.94
+   ],
+   [
+    2.25,
+    0.5
+   ],
+   [
+    3.05,
+    1.01
+   ]
+  ],
+  "sources": [
+   {
+    "src": "inat",
+    "id": "1741822",
+    "who": "orionid",
+    "lic": "cc0",
+    "url": "https://www.inaturalist.org/observations/334846112"
+   },
+   {
+    "src": "xc",
+    "id": "175257",
+    "who": "Jonathon Jongsma",
+    "lic": "by-sa/4.0",
+    "url": "https://xeno-canto.org/175257",
+    "species": "American White Pelican"
+   },
+   {
+    "src": "xc",
+    "id": "175255",
+    "who": "Jonathon Jongsma",
+    "lic": "by-sa/4.0",
+    "url": "https://xeno-canto.org/175255",
+    "species": "American White Pelican"
+   }
+  ],
+  "inFlight": false
+ }
+}

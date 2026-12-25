@@ -1,0 +1,112 @@
+[
+ {
+  "map": "kander",
+  "load": {
+   "geometries": 61,
+   "textures": 26,
+   "programs": 34,
+   "calls": 52,
+   "tris": 546252
+  },
+  "flight": {
+   "samples": 120,
+   "anchorInside": 0,
+   "birdInsideShare": 0,
+   "flapShare": 0.2,
+   "climbMax": 8.6,
+   "speedAvg": 45.7,
+   "minClearance": 63.2,
+   "progressGain": 2.7,
+   "calls": 89,
+   "tris": 633556,
+   "geometries": 195,
+   "textures": 49
+  },
+  "stream": null,
+  "errs": [],
+  "warns": []
+ },
+ {
+  "map": "crater",
+  "load": {
+   "geometries": 62,
+   "textures": 27,
+   "programs": 24,
+   "calls": 50,
+   "tris": 1553060
+  },
+  "flight": {
+   "samples": 120,
+   "anchorInside": 0,
+   "birdInsideShare": 0,
+   "flapShare": 0.21,
+   "climbMax": 0,
+   "speedAvg": 43.7,
+   "minClearance": 75.2,
+   "progressGain": 2.5,
+   "calls": 115,
+   "tris": 1685453,
+   "geometries": 178,
+   "textures": 43
+  },
+  "stream": null,
+  "errs": [],
+  "warns": []
+ },
+ {
+  "map": "normandy",
+  "load": {
+   "geometries": 78,
+   "textures": 23,
+   "programs": 37,
+   "calls": 74,
+   "tris": 997758
+  },
+  "flight": {
+   "samples": 120,
+   "anchorInside": 0,
+   "birdInsideShare": 0,
+   "flapShare": 0.49,
+   "climbMax": 5.1,
+   "speedAvg": 42.8,
+   "minClearance": 89,
+   "progressGain": 3.5,
+   "calls": 140,
+   "tris": 1299422,
+   "geometries": 161,
+   "textures": 41
+  },
+  "stream": null,
+  "errs": [],
+  "warns": []
+ },
+ {
+  "map": "wonders",
+  "load": {
+   "geometries": 56,
+   "textures": 41,
+   "programs": 40,
+   "calls": 54,
+   "tris": 803547
+  },
+  "flight": {
+   "samples": 120,
+   "anchorInside": 0,
+   "birdInsideShare": 0,
+   "flapShare": 0.38,
+   "climbMax": 22.8,
+   "speedAvg": 42.9,
+   "minClearance": 89,
+   "progressGain": 2.6,
+   "calls": 149,
+   "tris": 1116478,
+   "geometries": 211,
+   "textures": 65
+  },
+  "stream": null,
+  "errs": [],
+  "warns": [
+   "THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed."
+  ]
+ }
+]

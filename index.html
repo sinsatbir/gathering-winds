@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#a9bccb" />
+  <title>Gathering Winds</title>
+  <meta name="description" content="Lead a flock of birds on the wind, over real landscapes: the Alps, Crater Lake, Normandy, a canyon of wonders and Lapland on Christmas Eve." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Gathering Winds" />
+  <meta property="og:description" content="Gather the flock. Ride the wind home. A quiet bird-flight game in your browser, by Satbir Singh." />
+  <meta property="og:url" content="https://sinsatbir.github.io/gathering-winds/" />
+  <meta property="og:image" content="https://sinsatbir.github.io/gathering-winds/ui/share.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="stylesheet" href="./src/style.css" />
+  <script>
+    // the loading bar: stages report where they are (__gwProgress(fraction, what)); between reports it
+    // creeps on slowly so it never looks stuck
+    document.documentElement.classList.add('gw-loading');
+    (function () {
+      var target = 0.04, shown = 0, done = false, err = '';
+      window.__gwProgress = function (p) { target = Math.max(target, p); if (p >= 1) done = true; };
+      // a fault while loading is shown under the bar (so a stuck load says why)
+      window.addEventListener('error', function (e) { if (!done) err = (e.message || 'error') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : ''); });
+      window.addEventListener('unhandledrejection', function (e) { if (!done) err = String((e.reason && (e.reason.message || e.reason)) || 'error'); });
+      function tick() {
+        var el = document.getElementById('loadbar');
+        if (el) {
+          var cap = done ? 1 : Math.min(0.97, target + 0.12);
+          shown += ((shown < target ? target : cap) - shown) * (shown < target ? 0.12 : 0.004);
+          el.firstChild.style.width = (shown * 100).toFixed(1) + '%';
+          el.setAttribute('aria-valuenow', Math.round(shown * 100));
+          el.lastChild.textContent = 'Loading… ' + Math.round(shown * 100) + '%';
+          var st = document.getElementById('loadstage');
+          if (st) st.textContent = err ? 'Problem: ' + err : '';
+          // the title screen appears only once everything is in
+          if (done && shown > 0.995) { document.documentElement.classList.remove('gw-loading'); return; }
+        }
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    })();
+    // opened straight from disk: browsers block the game's data, so say how to start it instead
+    if (location.protocol === 'file:') document.addEventListener('DOMContentLoaded', function () {
+      var el = document.getElementById('loadbar'); if (!el) return;
+      el.style.height = 'auto'; el.style.borderRadius = '10px'; el.style.width = 'min(460px, 90%)';
+      el.innerHTML = '<span style="line-height:1.45;padding:10px 14px;white-space:normal">Browsers can\'t load the game from a file. Double-click <b>Play Gathering Winds.bat</b> in the game folder instead; it opens the game in your browser.</span>';
+    });
+  </script>
+</head>
+<body>
+  <div id="threat" aria-hidden="true"></div>
+  <canvas id="c"></canvas>
+
+  <div id="loading" aria-live="polite">
+    <div class="ld-sun"></div>
+    <div class="ld-cloud ld-cloud-a" style="background-image:url(ui/cloud-billow.webp)"></div>
+    <svg class="ld-ridges" viewBox="0 0 1600 600" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <path class="ld-r1" d="M0 600 L0 318.7 Q0.0 318.7 20.0 339.7 Q40.0 360.7 60.0 361.9 Q80.0 363.2 100.0 377.1 Q120.0 391.0 140.0 375.7 Q160.0 360.4 180.0 390.4 Q200.0 420.3 220.0 433.4 Q240.0 446.5 260.0 460.0 Q280.0 473.4 300.0 445.1 Q320.0 416.9 340.0 407.9 Q360.0 398.9 380.0 385.0 Q400.0 371.2 420.0 383.5 Q440.0 395.8 460.0 371.3 Q480.0 346.8 500.0 342.3 Q520.0 337.7 540.0 337.0 Q560.0 336.2 580.0 370.0 Q600.0 403.9 620.0 419.8 Q640.0 435.6 660.0 432.7 Q680.0 429.8 700.0 419.2 Q720.0 408.5 740.0 424.8 Q760.0 441.0 780.0 444.5 Q800.0 447.9 820.0 430.6 Q840.0 413.3 860.0 379.3 Q880.0 345.4 900.0 337.4 Q920.0 329.5 940.0 343.1 Q960.0 356.8 980.0 368.9 Q1000.0 381.1 1020.0 382.3 Q1040.0 383.5 1060.0 380.1 Q1080.0 376.7 1100.0 396.9 Q1120.0 417.0 1140.0 438.1 Q1160.0 459.1 1180.0 464.9 Q1200.0 470.6 1220.0 443.2 Q1240.0 415.7 1260.0 402.5 Q1280.0 389.2 1300.0 383.0 Q1320.0 376.8 1340.0 384.9 Q1360.0 393.0 1380.0 372.6 Q1400.0 352.2 1420.0 340.7 Q1440.0 329.2 1460.0 333.8 Q1480.0 338.3 1500.0 376.1 Q1520.0 413.8 1540.0 424.3 Q1560.0 434.8 1580.0 434.6 L1600 434.4 L1600 600 Z"/><path class="ld-r2" d="M0 600 L0 430.8 Q0.0 430.8 16.7 447.4 Q33.3 464.0 50.0 454.2 Q66.7 444.5 83.3 459.0 Q100.0 473.6 116.7 476.2 Q133.3 478.8 150.0 500.8 Q166.7 522.9 183.3 503.3 Q200.0 483.7 216.7 478.0 Q233.3 472.2 250.0 452.5 Q266.7 432.8 283.3 447.1 Q300.0 461.4 316.7 447.9 Q333.3 434.5 350.0 436.0 Q366.7 437.5 383.3 422.2 Q400.0 407.0 416.7 433.8 Q433.3 460.6 450.0 467.8 Q466.7 475.1 483.3 489.5 Q500.0 503.8 516.7 485.6 Q533.3 467.4 550.0 477.8 Q566.7 488.2 583.3 483.7 Q600.0 479.2 616.7 487.4 Q633.3 495.7 650.0 468.1 Q666.7 440.4 683.3 434.4 Q700.0 428.3 716.7 419.2 Q733.3 410.1 750.0 433.9 Q766.7 457.7 783.3 453.7 Q800.0 449.8 816.7 454.5 Q833.3 459.2 850.0 456.5 Q866.7 453.8 883.3 478.5 Q900.0 503.2 916.7 505.3 Q933.3 507.4 950.0 505.8 Q966.7 504.1 983.3 477.0 Q1000.0 449.9 1016.7 451.5 Q1033.3 453.2 1050.0 448.2 Q1066.7 443.2 1083.3 445.3 Q1100.0 447.4 1116.7 431.4 Q1133.3 415.3 1150.0 421.6 Q1166.7 427.9 1183.3 436.4 Q1200.0 444.9 1216.7 469.4 Q1233.3 493.8 1250.0 492.2 Q1266.7 490.6 1283.3 486.3 Q1300.0 481.9 1316.7 477.0 Q1333.3 472.1 1350.0 480.9 Q1366.7 489.7 1383.3 484.1 Q1400.0 478.6 1416.7 460.2 Q1433.3 441.7 1450.0 424.7 Q1466.7 407.6 1483.3 416.4 Q1500.0 425.3 1516.7 435.8 Q1533.3 446.3 1550.0 452.4 Q1566.7 458.5 1583.3 456.5 L1600 454.6 L1600 600 Z"/><path class="ld-r3" d="M0 600 L0 523.2 Q0.0 523.2 14.3 522.6 Q28.6 522.0 42.9 526.8 Q57.1 531.7 71.4 541.9 Q85.7 552.1 100.0 550.4 Q114.3 548.6 128.6 541.6 Q142.9 534.5 157.1 522.5 Q171.4 510.6 185.7 511.1 Q200.0 511.5 214.3 512.1 Q228.6 512.7 242.9 512.4 Q257.1 512.2 271.4 501.9 Q285.7 491.6 300.0 500.8 Q314.3 510.0 328.6 517.8 Q342.9 525.7 357.1 538.9 Q371.4 552.1 385.7 544.5 Q400.0 537.0 414.3 537.5 Q428.6 538.0 442.9 532.9 Q457.1 527.7 471.4 534.0 Q485.7 540.3 500.0 529.3 Q514.3 518.3 528.6 511.3 Q542.9 504.4 557.1 494.8 Q571.4 485.1 585.7 499.5 Q600.0 513.8 614.3 514.4 Q628.6 515.0 642.9 522.2 Q657.1 529.3 671.4 523.0 Q685.7 516.7 700.0 529.8 Q714.3 542.9 728.6 543.2 Q742.9 543.5 757.1 550.0 Q771.4 556.5 785.7 538.2 Q800.0 520.0 814.3 517.2 Q828.6 514.3 842.9 508.2 Q857.1 502.1 871.4 510.6 Q885.7 519.2 900.0 509.9 Q914.3 500.5 928.6 501.9 Q942.9 503.4 957.1 502.6 Q971.4 501.7 985.7 520.3 Q1000.0 538.8 1014.3 539.4 Q1028.6 540.0 1042.9 545.1 Q1057.1 550.2 1071.4 538.1 Q1085.7 526.0 1100.0 533.5 Q1114.3 541.0 1128.6 533.9 Q1142.9 526.9 1157.1 527.5 Q1171.4 528.1 1185.7 509.6 Q1200.0 491.0 1214.3 495.1 Q1228.6 499.2 1242.9 500.3 Q1257.1 501.5 1271.4 515.9 Q1285.7 530.3 1300.0 524.6 Q1314.3 519.0 1328.6 523.8 Q1342.9 528.7 1357.1 529.4 Q1371.4 530.0 1385.7 543.0 Q1400.0 556.0 1414.3 549.0 Q1428.6 541.9 1442.9 535.1 Q1457.1 528.3 1471.4 514.8 Q1485.7 501.2 1500.0 506.7 Q1514.3 512.2 1528.6 510.3 Q1542.9 508.5 1557.1 510.4 Q1571.4 512.3 1585.7 502.4 L1600 492.6 L1600 600 Z"/>
+    </svg>
+    <div class="ld-cloud ld-cloud-b" style="background-image:url(ui/cloud-wisp.webp)"></div>
+    <svg class="ld-flock" viewBox="40 20 110 44" aria-hidden="true"><path class="lb lb0" d="M93 28 q4 -3 7 1 q3 -4 7 -1" /><path class="lb lb1" d="M77 36 q4 -3 7 1 q3 -4 7 -1" /><path class="lb lb2" d="M109 36 q4 -3 7 1 q3 -4 7 -1" /><path class="lb lb3" d="M61 44 q4 -3 7 1 q3 -4 7 -1" /><path class="lb lb4" d="M125 44 q4 -3 7 1 q3 -4 7 -1" /><path class="lb lb5" d="M45 52 q4 -3 7 1 q3 -4 7 -1" /></svg>
+    <div class="ld-center">
+      <h1>Gathering Winds</h1>
+      <div id="loadbar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"><i></i><span>Loading…</span></div>
+      <div id="loadstage" aria-live="polite"></div>
+    </div>
+  </div>
+  <div id="title" class="overlay">
+    <button id="title-settings" class="icon-btn" aria-label="Settings (O)" title="Settings (O)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8Zm8.2 4.6-.1-2.4 2-1.6-2-3.4-2.4.9a8 8 0 0 0-2-1.2L15.3 3h-4l-.4 2.5a8 8 0 0 0-2 1.2l-2.4-.9-2 3.4 2 1.6-.1 1.2.1 1.2-2 1.6 2 3.4 2.4-.9c.6.5 1.3.9 2 1.2l.4 2.5h4l.4-2.5c.7-.3 1.4-.7 2-1.2l2.4.9 2-3.4-2-1.6Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
+    <div class="card title-card">
+      <div class="title-top">
+        <svg class="title-flock" viewBox="40 20 120 44" aria-hidden="true"><path class="tb tb0" d="M93 28 q4 -3 7 1 q3 -4 7 -1" /><path class="tb tb1" d="M77 36 q4 -3 7 1 q3 -4 7 -1" /><path class="tb tb2" d="M109 36 q4 -3 7 1 q3 -4 7 -1" /><path class="tb tb3" d="M61 44 q4 -3 7 1 q3 -4 7 -1" /><path class="tb tb4" d="M125 44 q4 -3 7 1 q3 -4 7 -1" /><path class="tb tb5" d="M45 52 q4 -3 7 1 q3 -4 7 -1" /><path class="tb tb6" d="M141 52 q4 -3 7 1 q3 -4 7 -1" /></svg>
+        <h1>Gathering Winds</h1>
+        <p class="sub" id="chap-name"></p>
+        <p class="tagline">Gather the flock. Ride the wind home.</p>
+      </div>
+      <div class="title-actions">
+        <button id="start" aria-label="Begin (Enter)" title="Begin (Enter)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.5v13l10.5-6.5z" fill="currentColor"/></svg></button>
+      </div>
+      <div class="title-bottom">
+      <button type="button" id="title-summary" class="summary-card" aria-label="Your flight. Change in Settings">
+        <canvas id="sum-bird" width="224" height="142" aria-hidden="true"></canvas>
+        <span class="sum-text"><span class="sum-bird" id="sum-bird-name"></span><span class="sum-line" id="sum-map"></span><span class="sum-line" id="sum-cond"></span></span>
+        <span class="sum-change">Change ›</span>
+      </button>
+      </div>
+    </div>
+  </div>
+  <!-- how to play and credits: shown in the Help tab of Settings -->
+  <div id="help-src" hidden>
+    <h3 class="help-h">How to play</h3>
+    <p class="help-p">Gather the lone birds along the route into your flock, ride the thermals, and lead them to the landmark at the end of the map. Press and hold to call the flock; let go and the rivers of air carry you along the route, up and down with the land. Stay lost for a while, and a wind will rise that knows the way back.</p>
+    <ul class="help-keys">
+      <li><b>Keys and mouse</b> ← / → or A / D turn · ↑ / ↓, W / S, Space / Shift or the mouse wheel climb and dive · E or Ctrl boost · press and hold where you want the flock to go · Q call something</li>
+      <li><b>Touch</b> left thumb: the stick turns, climbs and dives · right thumb: » boost, ✦ call something · or drag anywhere on the picture. Settings › Controls has a second layout with ▲ » ▼ buttons, sizes and sides</li>
+      <li><b>Game controller</b> left stick turn, climb and dive · A boost · X call something (choose with the cross) · Y camera · View map · Menu pause</li>
+      <li><b>First time?</b> <button type="button" class="link" id="play-school">Fly the short tutorial</button></li>
+      <li><b>Camera view</b> round button at the top-left, or C: auto (the best view for each place), overhead, top, horizon, bird's-eye (first person)</li>
+      <li><b>Begin</b> Enter · <b>Settings</b> O (1–8 switch its tabs)</li>
+      <li><b>In flight</b> P pause (or move the mouse to the top right) · H help (when paused) · M map · C camera view · Z / X zoom · V sound · T tone · F stats · G meteor shower</li>
+      <li id="help-testing"><b>Testing</b> Shift+1 glider · Shift+2 passenger aircraft · Shift+3 military jets · Shift+4 helicopter · Shift+J jump to near the end of the map · K benchmark</li>
+    </ul>
+    <h3 class="help-h">Credits</h3>
+    <div class="help-credits">
+      <div class="credits-made">
+        <h3 class="help-h">Made by</h3>
+        <dl class="credits-roles">
+          <dt>Satbir Singh</dt><dd>Creator and director: the idea, game design, choice of places, birds and feel, art direction, and playtesting every build</dd>
+          <dt>Claude (Anthropic)</dt><dd>Programming, rendering and shaders, map and imagery processing, bird model pipeline, sound integration and performance work, built together in conversation with Satbir</dd>
+        </dl>
+        <h3 class="help-h">Inspired by</h3>
+        <p class="credits-insp"><b>Gathering Sky</b> by A Stranger Gravity (2015), a meditative game about guiding a flock of birds across the sky, with music by Dren McDonald. Gathering Winds is an independent tribute and is not affiliated with its makers. <a href="https://gathering-sky.com/" target="_blank" rel="noopener">gathering-sky.com</a></p>
+        <h3 class="help-h">Sources</h3>
+      </div>
+      <p class="credit" id="credit"></p>
+      <details class="credit sound-credits"><summary>Maps: data sources for every map</summary><ul id="map-credits"></ul></details>
+      <details class="credit sound-credits"><summary>Bird photos: Wikimedia Commons and iNaturalist</summary><ul id="photo-credits"></ul></details>
+      <p class="credit">Indian peacock, griffon vulture, rainbow-billed toucan, Formosan blue magpie, great white pelican and the spirit orb: modelled feather by feather by Claude in our own kit (tools/birds). Their plumage, heads and bills come from photographs on iNaturalist by Adam Jackson, Jason Alexander, linkie, Antoine Thivolle, Attila Oláh, Людмила Алимова, Dr. Sven Gippner, John Matthew Erickson, Anthony Batista, 葉子, Peter Chen 2.0, 胡正恆 (Jackson Hu), marsyd and Christoph Moning (CC0 and CC BY 4.0, cut out, relit and rearranged)</p>
+      <p class="credit">Other 3D birds (golden eagle, Amur falcon, white stork, resplendent quetzal, scarlet macaw, common crane, greater flamingo, swallow-tailed kite, snow goose, bar-headed goose, black-browed and grey-headed albatross, Arctic tern, white-tailed tropicbird, European bee-eater, Siberian crane, common starling, sooty and short-tailed shearwater, common swift, dunlin, red knot, bar-tailed godwit, pectoral sandpiper, great snipe, northern wheatear, red-billed quelea): generated with Meshy AI (CC BY 4.0) and reposed for flight (the Siberian crane, starling, sooty shearwater, dunlin, wheatear, tropicbird, quetzal, scarlet macaw and bee-eater from Meshy-generated reference images; red knot, godwit, pectoral sandpiper, great snipe and quelea textured from iNaturalist photos by Gannu03 (CC BY-SA), Justin Flint (CC BY), Jan Ebr &amp; Ivana Ebrová (CC BY) and two CC0 contributors); from photos by Pierre-Marie Epiney (CC BY-SA 2.0), ChanduBandi (CC BY 2.0), Jakub Hałun (CC BY 4.0), Robert01 (CC BY-SA 3.0 de), Phadke09 (CC BY-SA 4.0), tatogra (CC BY-SA 2.0), Andrea Westmoreland (CC BY-SA 2.0), John Brighenti (CC BY 2.0), Ed Dunens (CC BY 2.0), Liam Quinn (CC BY-SA 2.0), Ekaterina Chernetsova (CC BY 2.0), Brandon Trentler (CC BY 2.0) and Ken Billington (CC BY-SA 3.0)</p>
+      <p class="credit">Music: the scores of all five maps and the jingles at the homes in Lapland are original pieces made with an AI music generator (Google Flow Music) to Satbir Singh's direction, cut and joined to follow the flight by Claude. The carols at the homes in Lapland are old public-domain tunes (Jingle Bells, Deck the Halls, We Wish You a Merry Christmas, Joy to the World, God Rest Ye Merry Gentlemen, Good King Wenceslas, The First Noel), arranged by Claude and played on the FluidR3 sampled instruments by Frank Wen (MIT licence). Firework sounds are our own.</p>
+      <p class="credit">Sounds (Wikimedia Commons): church bells of Biel by Matutinho, Bern Minster bells and St. Georgen (St. Gallen) hour strike by Martin Thurnherr (CC BY-SA 4.0); thunder by stephan (public domain), Jonathan Hunt, Ryan Sains and Subhashish Panigrahi (CC BY-SA 4.0) and Delorean76 (CC BY-SA 3.0); rain by Fiver, der Hellseher (CC BY-SA 3.0); mountain stream by jackthemurray (CC0); waterfall by Benzband (CC BY-SA 3.0); cowbells by Wittylama (CC BY-SA 4.0)</p>
+      <details class="credit sound-credits"><summary>Bird sounds: recordings from xeno-canto.org and iNaturalist (CC0, CC BY, CC BY-SA)</summary><ul id="sound-credits"></ul></details>
+    </div>
+  </div>
+
+  <div id="summary" class="overlay hidden">
+    <div class="card">
+      <h2 id="s-title">Glacial lake reached</h2>
+      <p class="credit" id="credit2"></p>
+      <dl>
+        <dt>Birds gathered</dt><dd id="s-birds">0</dd>
+        <dt>Thermals ridden</dt><dd id="s-thermals">0</dd>
+        <dt>Lost to predators</dt><dd id="s-lost">0</dd>
+        <dt>Flight time</dt><dd id="s-time">0:00</dd>
+      </dl>
+      <button id="next-stage" type="button"></button>
+      <p class="end-links"><button id="stay" class="link" type="button">Keep flying here</button><button id="again" class="link" type="button">Fly this stage again</button></p>
+    </div>
+  </div>
+
+  <div id="stick" aria-label="Steer: left and right to turn, up to climb, down to dive"><i></i></div>
+  <button id="call-btn" class="hud-btn" aria-label="Call something" title="Call something (Q)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 6.1L20 11l-6.1 1.9L12 19l-1.9-6.1L4 11l6.1-1.9zM18.5 16.5l.7 2.3 2.3.7-2.3.7-.7 2.3-.7-2.3-2.3-.7 2.3-.7z"/></svg></button>
+  <div id="calls" class="hidden" role="menu" aria-label="Call something"></div>
+  <div id="alt" aria-label="Climb, boost and dive">
+    <button id="alt-up" aria-label="Climb" title="Climb (W / Space)">▲</button>
+    <button id="boost" aria-label="Boost" title="Boost (E / Ctrl)">»</button>
+    <button id="alt-down" aria-label="Dive" title="Dive (S / Shift)">▼</button>
+  </div>
+  <button id="cam-btn" class="hud-btn" aria-label="Camera view" title="Camera view (C)"></button>
+  <button id="pause-btn" class="hud-btn" aria-label="Pause" title="Pause (P / Esc)">❚❚</button>
+  <div id="map" class="hidden"><div class="map-head"><span class="map-title">Map</span><span id="map-info" class="map-info"></span><button id="map-close" class="link">Close (M)</button></div><canvas id="map-cv"></canvas><div class="map-legend"><span><i class="lg lg-you"></i>Your flock</span><span><i class="lg lg-bird"></i>Bird still to gather</span><span><i class="lg lg-hunt"></i>Hunting ground</span><span><i class="lg lg-th"></i>Thermal</span><span><i class="lg lg-fall"></i>Waterfall</span><span><i class="lg lg-castle"></i>Castle</span><span><i class="lg lg-peak"></i>Peak</span><span><i class="lg lg-goal"></i>Goal</span><span><i class="lg lg-route"></i>Route</span></div></div>
+    <div id="pause" class="overlay hidden">
+    <button id="pause-settings" class="icon-btn" aria-label="Settings (O)" title="Settings (O)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8Zm8.2 4.6-.1-2.4 2-1.6-2-3.4-2.4.9a8 8 0 0 0-2-1.2L15.3 3h-4l-.4 2.5a8 8 0 0 0-2 1.2l-2.4-.9-2 3.4 2 1.6-.1 1.2.1 1.2-2 1.6 2 3.4 2.4-.9c.6.5 1.3.9 2 1.2l.4 2.5h4l.4-2.5c.7-.3 1.4-.7 2-1.2l2.4.9 2-3.4-2-1.6Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>
+    <div class="card">
+      <h2>Paused</h2>
+      <p class="credit" id="pause-info"></p>
+      <button type="button" id="pause-summary" class="summary-card compact" aria-label="Your flight. Change in Settings">
+        <canvas id="sum-bird2" width="224" height="142" aria-hidden="true"></canvas>
+        <span class="sum-text"><span class="sum-bird" id="sum-bird-name2"></span><span class="sum-line" id="sum-cond2"></span></span>
+        <span class="sum-change">Change ›</span>
+      </button>
+      <p class="pause-actions">
+        <button id="resume">Resume</button><button id="open-map" class="link">Map <kbd>M</kbd></button>
+        <button id="pause-help" class="link">Help <kbd>H</kbd></button>
+        <button id="restart" class="link">Restart stage</button>
+        <button id="to-title" class="link">Back to title</button>
+      </p>
+    </div>
+  </div>
+  <div id="settings" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Settings">
+    <div class="card set-card">
+      <div class="field" id="zoom-field"><span class="field-label">Zoom on bird <span id="p-zoom-val" class="slider-val">100%</span></span>
+        <span class="zoom-row"><button type="button" id="p-zoom-out" class="zoom-btn" aria-label="Zoom out">&minus;</button><input type="range" id="p-zoom" min="0" max="100" step="1" aria-label="Zoom on bird"><button type="button" id="p-zoom-in" class="zoom-btn" aria-label="Zoom in">+</button></span></div>
+    </div>
+  </div>
+  <div id="hud" aria-label="Radar">
+    <canvas id="radar" width="150" height="150"></canvas>
+    <div id="goal"></div>
+  </div>
+  <div id="stats" class="hidden"></div>
+  <div id="toast"></div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
