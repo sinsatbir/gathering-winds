@@ -279,8 +279,12 @@ export function buildSettings(o) {
           (v) => kmLabel(Math.round((400 + v * 3600) / 100) * 100)))] : [])])));
 
   // ---- Audio
+  const SPACE = { stereo: 'Left and right only, the lightest for the computer.', cinema: 'Wider than your speakers stand apart, with a hall around the music.', phones: 'With headphones on: gunfire, explosions and aircraft come from where they are, also from behind you.', five: 'Uses every speaker of a 5.1 system. It also suits headsets and soundbars that Windows shows as 5.1 or 7.1.' };
+  const spaceTip = el('p', { class: 'sw-hint', 'aria-live': 'polite' }, SPACE[o.audio.space.get()]);
+  const walkBtn = el('button', { type: 'button', class: 'chip walk-btn', onclick: () => { if (walkBtn.disabled) return; walkBtn.disabled = true; o.audio.space.walk((w) => { walkBtn.textContent = w || 'Try it: a sound walks round you'; walkBtn.disabled = !!w; }).catch(() => { walkBtn.disabled = false; }); } }, 'Try it: a sound walks round you');
   const aud = el('section', { class: 'tab-panel', id: 'tab-audio', role: 'tabpanel', hidden: true },
     add(switchRow('Sound', 'V in flight', () => !o.audio.muted(), (v) => o.audio.setMuted(!v))),
+    add(choiceRow('Surround', [['stereo', 'Off (plain stereo)'], ['cinema', 'Cinema, for speakers'], ['phones', '3D, for headphones'], ['five', '5.1 surround system']], () => o.audio.space.get(), (v) => { const no = o.audio.space.set(v); spaceTip.textContent = no || SPACE[o.audio.space.get()]; })), spaceTip, walkBtn,
     el('p', { class: 'sw-hint' }, 'The recommended mix lets the music lead, with birds, wind, effects and carols under it.'),
     el('button', { type: 'button', class: 'chip', onclick: () => { o.audio.reset(); syncs.forEach((f) => f()); } }, 'Reset to the recommended mix'),
     ...o.audio.buses.map((b) => add(sliderRow(b.label, () => o.audio.vol[b.key], (v) => o.audio.setVol(b.key, v), b.disabled))));

@@ -560,3 +560,5 @@ body:not(.can-full) .full-btn { display: none; }
 body.le-on :is(#settings, #pause, #title, #summary, #toast, #calls, #school, #stats, #goal) { visibility: hidden !important; }
 body.le-on :is(#stick, #alt, #alt button, #call-btn, #hud, #pause-btn, #cam-btn) { visibility: visible !important; opacity: 1 !important; }
 body.le-on #hud, body.le-on #alt, body.le-on #call-btn, body.le-on #cam-btn { display: flex; } body.le-on #stick, body.le-on #pause-btn { display: block; } body.le-on #radar { border-radius: 50%; background: rgba(14, 22, 30, 0.42); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4); }
+
+.walk-btn { justify-self: start; min-width: 230px; } .walk-btn:disabled { opacity: 1; border-color: rgba(255, 212, 107, 0.8); }

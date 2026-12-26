@@ -3,6 +3,7 @@
 // glider. They cross between the camera and the flock (or below it), so a plane passing over
 // covers the birds on screen until it has gone. They never hit the flock; close behind a jet
 // the air is rough for a moment (wake turbulence).
+import { bearing } from './space.js';
 import * as THREE from 'three';
 import { groundAt } from './world.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -425,11 +426,11 @@ export class Aircraft {
     // sound: rises and falls with distance, pitch shifts as it passes
     const p = c.grp.position, dx = p.x - cam.position.x, dy = p.y - cam.position.y, dz = p.z - cam.position.z, d = Math.hypot(dx, dy, dz);
     if (audio && audio.ctx && !audio.muted) {
-      if (!c.snd) c.snd = engineSound(audio.ctx, audio.fx, c.T.sound);
+      if (!c.snd) c.snd = engineSound(audio.ctx, audio.fx, c.T.sound, audio.fxRing);
       const closing = -(dx * c.dx + dz * c.dz) / Math.max(1, Math.hypot(dx, dz));          // +1 coming, -1 going
       const loud = c.T.sound === 'glider' ? 0.015 : c.T.sound === 'fighter' ? 0.5 : c.T.sound === 'heli' ? 0.12 : 0.18;
       c.snd.set(Math.min(1, 400 / Math.max(60, d)) ** 1.3 * loud * Math.min(1, c.t / 2, (c.life - c.t) / 2), 1 + closing * c.sp / 340 * 0.5,
-        Math.max(-1, Math.min(1, ((p.x - cam.position.x) * Math.cos(-c.grp.rotation.y) + (p.z - cam.position.z) * Math.sin(-c.grp.rotation.y)) / 600)));
+        Math.max(-1, Math.min(1, ((p.x - cam.position.x) * Math.cos(-c.grp.rotation.y) + (p.z - cam.position.z) * Math.sin(-c.grp.rotation.y)) / 600)), audio.fxRing && bearing(cam, p.x, p.y, p.z));
     }
     // a bird flying into the aircraft (a wing, the fuselage, the glider's long wing): the aircraft
     // flies on unmoved; the bird is knocked out of its line, stalls and flaps to recover
@@ -491,14 +492,15 @@ export class Aircraft {
 }
 
 // engines, synthesised: a jet's broadband roar and whine, the helicopter's rotor chop, a glider's hiss
-export function engineSound(ctx, out, kind) {
+// (ring: the six places round the listener, for a map or a machine that says which way it is; see space.js)
+export function engineSound(ctx, out, kind, ring = null) {
   const len = ctx.sampleRate * 2, b = ctx.createBuffer(1, len, ctx.sampleRate), d = b.getChannelData(0);
   let lp = 0; for (let i = 0; i < len; i++) { lp = lp * 0.9 + (Math.random() * 2 - 1) * 0.1; d[i] = kind === 'glider' ? Math.random() * 2 - 1 : lp * 6; }
   const src = ctx.createBufferSource(); src.buffer = b; src.loop = true;
   const f = ctx.createBiquadFilter(); f.type = kind === 'glider' ? 'bandpass' : 'lowpass'; f.frequency.value = kind === 'fighter' ? 1800 : kind === 'heli' ? 500 : kind === 'glider' ? 900 : 900;
   const g = ctx.createGain(); g.gain.value = 0;
-  const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-  let node = src.connect(f).connect(g); if (pan) node = node.connect(pan); node.connect(out);
+  const pan = !ring && ctx.createStereoPanner ? ctx.createStereoPanner() : null, to = ring && ring.map((r) => { const k = ctx.createGain(); k.gain.value = 0; g.connect(k).connect(r); return k; });
+  let node = src.connect(f).connect(g); if (pan) node = node.connect(pan); if (!ring) node.connect(out);
   let whine = null, chop = null;
   if (kind === 'jet' || kind === 'fighter') {
     whine = ctx.createOscillator(); whine.type = 'sawtooth'; whine.frequency.value = kind === 'fighter' ? 1400 : 2200;
@@ -512,7 +514,7 @@ export function engineSound(ctx, out, kind) {
   }
   src.start();
   return {
-    set(v, rate, p) { const t = ctx.currentTime; g.gain.setTargetAtTime(v, t, 0.15); src.playbackRate.setTargetAtTime(Math.max(0.5, rate), t, 0.2); if (whine) whine.detune.setTargetAtTime((rate - 1) * 1200, t, 0.2); if (pan) pan.pan.setTargetAtTime(p, t, 0.2); },
+    set(v, rate, p, S) { if (to && S) for (let i = 0; i < 6; i++) to[i].gain.setTargetAtTime(S[i], ctx.currentTime, 0.15); const t = ctx.currentTime; g.gain.setTargetAtTime(v, t, 0.15); src.playbackRate.setTargetAtTime(Math.max(0.5, rate), t, 0.2); if (whine) whine.detune.setTargetAtTime((rate - 1) * 1200, t, 0.2); if (pan) pan.pan.setTargetAtTime(p, t, 0.2); },
     stop() { const t = ctx.currentTime; g.gain.setTargetAtTime(0, t, 0.2); setTimeout(() => { try { src.stop(); whine && whine.stop(); chop && chop.stop(); } catch (e) { /* already stopped */ } }, 900); },
   };
 }

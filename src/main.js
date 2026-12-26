@@ -42,6 +42,7 @@ import { Lakes, rexSites } from './valley.js';
 import { Air44 } from './air44.js';
 import { Fx44 } from './fx44.js';
 import { Sound44 } from './sound44.js';
+import { Space, Care, MODES, roomFor51, walkRound } from './space.js';
 import { Ground44 } from './ground44.js';
 import { Battle44 } from './battle44.js';
 import { Clouds } from './clouds.js';
@@ -480,7 +481,7 @@ if (air44) window.__air44 = air44;   // (test hook)
 if (FEATURES.wonders) { const li = document.getElementById('help-testing'); if (li) li.innerHTML = '<b>Summon</b> Shift+1 scout ships · Shift+2 cruiser · Shift+3 the Ark · Shift+4 Archaeopteryx · Shift+5 pterodactyls · Shift+6 fly through the Ark · Shift+7 lightning storm · G meteor shower · Shift+J jump to near the end of the map</li><li><b>Look out for</b> herds at the lakes · Tyrannosaurus on open ground · meteorites far off, and a great one near the end · nests on the finger mountains (hide in cloud or canyon if a parent hunts you) · the slipstream behind a pterodactyl, which carries you faster'; }
 if (air44) { const li = document.getElementById('help-testing'); if (li) li.innerHTML = '<b>Call aircraft</b> Shift+1 C-47s towing gliders · Shift+2 paratroop drop · Shift+3 fighters · Shift+4 bombers · Shift+5 a German jet · Shift+J jump to near the end of the map · K benchmark'; }
 // the battle's fire, smoke and sound (Normandy): naval gunfire and shell bursts, burning wrecks
-const sound44 = FEATURES.fx44 ? new Sound44() : null;
+const sound44 = FEATURES.fx44 ? new Sound44(isMobile) : null;
 const fx44 = FEATURES.fx44 && PHOTO ? new Fx44(scene, uniforms, groundAt, { sceneUrl: PHOTO.sceneUrl, seaLevel: WATERS[0].level, sound: sound44, waterMask, waterLevelAt }) : null;
 if (fx44) window.__fx44 = fx44;   // (test hook)
 if (ww2) window.__ww2 = ww2;
@@ -547,9 +548,15 @@ const audio = { ctx: null, muted: false };
 // the recommended mix: the music leads, everything else sits under it (Settings > Audio can always go back to this)
 const MIX = { master: 0.8, music: 1, birds: 0.75, amb: 0.7, fx: 0.8, tunes: 0.6 }, vol = { ...MIX };
 try { Object.assign(vol, JSON.parse(localStorage.getItem('gw-mix') || '{}')); audio.muted = localStorage.getItem('gw-muted') === '1'; } catch (e) { /* storage unavailable */ }
+// how it goes out (Settings > Audio > Surround): on a phone plain stereo until the player says there are headphones
+let spaceMode = isMobile ? 'stereo' : 'cinema'; { const v = readStore('gw-space', ''); if (MODES.includes(v)) spaceMode = v; }
+function setSpace(m) {
+  if (m === 'five') { let c = audio.ctx, own = null; try { if (!c) c = own = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { /* no sound here */ } const ok = roomFor51(c); if (own) own.close().catch(() => {}); if (!ok) return 'No 5.1 output found on this device. If you have one, choose 5.1 or 7.1 for it in the Windows sound settings, then reload the page.'; }
+  spaceMode = m; store('gw-space', m); if (audio.space) audio.space.set(m); return '';
+}
 function applyVolumes() {
   if (!audio.master) return;
-  audio.master.gain.value = audio.muted ? 0 : 0.875 * vol.master;
+  audio.space.volume(audio.muted ? 0 : 0.875 * vol.master); audio.space.level(audio.fxRing, vol.fx);
   audio.birds.gain.value = vol.birds; audio.amb.gain.value = vol.amb; audio.fx.gain.value = vol.fx; audio.tunes.gain.value = vol.tunes;
   if (audio.music) { audio.music.setLevel(audio.muted ? 0 : vol.music, 0.6); if (audio.muted || !vol.music) audio.music.stop(); else audio.music.start(vol.music); }
 }
@@ -563,9 +570,10 @@ function initAudio() {
   const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
   const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.6; bp.frequency.value = 400;
   const g = ctx.createGain(); g.gain.value = 0;
-  const master = ctx.createGain(); master.gain.value = 0.7;
-  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
-  master.connect(comp).connect(ctx.destination);
+  // everything meets in space.js, which sends it to the loudspeakers, headphones or surround system; `master` is its stereo way in
+  const space = new Space(ctx, spaceMode, isMobile), master = space.bed; audio.space = space; audio.fxRing = space.group();
+  // the sound's health: if this computer cannot keep up, ask for less before it breaks up
+  if (!(ctx instanceof (window.OfflineAudioContext || class {}))) { const care = audio.care = new Care(space, (k) => { console.info('sound: load step ' + k); space.hall(k < 1); if (sound44) sound44.strain(k); const m = k > 2 ? 'stereo' : spaceMode; if (space.mode !== m) space.set(m); }); setInterval(() => care.check(), 1000); }
   // volume channels (Settings > Audio): bird calls, nature & ambience, effects
   const birds = ctx.createGain(), amb = ctx.createGain(), fx = ctx.createGain(), tunes = ctx.createGain();       // (tunes: the bands at the homes in Lapland)
   for (const b of [birds, amb, fx, tunes]) b.connect(master);
@@ -1375,6 +1383,7 @@ settings = buildSettings({
   },
   audio: {
     vol, muted: () => audio.muted, setMuted: (m) => setMuted(m),
+    space: { get: () => spaceMode, set: setSpace, walk: (say) => walkRound(spaceMode, 0.875 * vol.master, say) },
     setVol: (k, v) => { vol[k] = v; applyVolumes(); store('gw-mix', JSON.stringify(vol)); },
     reset: () => { Object.assign(vol, MIX); applyVolumes(); store('gw-mix', JSON.stringify(vol)); },
     buses: [
@@ -1698,7 +1707,7 @@ function frameInner(ts) {
   if (fx44) fx44.update(uniforms.uTime.value, dt, camera.position, focus);
   if (ground44) ground44.update(uniforms.uTime.value, dt, camera.position);
   if (battle44 && calm < 0.3) battle44.update(uniforms.uTime.value, dt, camera.position, focus);
-  if (sound44 && audio.ctx) { if (!audio.battle) { audio.battle = audio.ctx.createGain(); audio.battle.gain.value = 1; audio.battle.connect(audio.fx); } audio.battle.gain.value = damp(audio.battle.gain.value, ending.on ? 0.05 : scoreFiles && vol.music && !audio.muted ? 0.6 : 1, ending.on ? 0.5 : 1, dt); /* the battle stays behind the music */ sound44.attach(audio.ctx, audio.battle, audio.amb); sound44.listen(camera); sound44.update(uniforms.uTime.value, air44 && air44.near); }
+  if (sound44 && audio.ctx) { if (!audio.battle) { audio.battle = audio.ctx.createGain(); audio.battle.gain.value = 1; audio.battle.connect(audio.fx); audio.battleRing = audio.space.group(audio.fxRing); } audio.battle.gain.value = damp(audio.battle.gain.value, ending.on ? 0.05 : scoreFiles && vol.music && !audio.muted ? 0.6 : 1, ending.on ? 0.5 : 1, dt); /* the battle stays behind the music */ audio.space.level(audio.battleRing, audio.battle.gain.value); sound44.attach(audio.ctx, audio.battle, audio.amb, audio.battleRing); sound44.listen(camera); sound44.update(uniforms.uTime.value, air44 && air44.near); }
   sky.snowMat.uniforms.uScale.value = ptScale;
   if (game.mode === 'fly' && (frame.n || 0) % 2 === 0) {
     radar.draw(A, rig.yaw, flock.birds, uniforms.uTime.value, {
