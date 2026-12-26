@@ -65,7 +65,7 @@ uniform vec3 uGold; uniform vec3 uRose; uniform vec4 uRoseD; uniform sampler2D u
 
 // how much a mountain keeps the sun from a place (lightfx.js): 1 full sun .. 0 in its shadow, and what is left of the light there (the blue of the sky)
 uniform sampler2D uLandTex; uniform vec4 uLandRect; uniform float uLandOn;
-float landSun(vec2 xz){ return uLandOn > 0.01 ? 1.0 - uLandOn * texture2D(uLandTex, (xz - uLandRect.xy) / uLandRect.zw).r : 1.0; }
+float landSun(vec2 xz){ return uLandOn > 0.01 ? 1.0 - uLandOn * textureLod(uLandTex, (xz - uLandRect.xy) / uLandRect.zw, 0.0).r : 1.0; }
 vec3 inShade(float s){ return mix(vec3(0.47, 0.54, 0.69), vec3(1.0), s); }
 float cloudShadow(vec2 xz){
   vec2 p = (xz + uTime * uCloudWind) * 0.0011;

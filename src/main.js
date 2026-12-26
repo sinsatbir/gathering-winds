@@ -1374,10 +1374,13 @@ for (const k of ['trees', 'bldg', 'river', 'traffic', 'boats']) try { show3D[k] 
 // light (lightfx.js): what this device starts with, until the player says otherwise
 const LIGHT = { film: true, rays: !isMobile, mirror: true, shade: !isMobile, ao: !isMobile && (!FAST || ['kander', 'crater', 'school'].includes(CHAPTER)) }, ownLight = {};
 for (const k in LIGHT) { let v = null; try { v = localStorage.getItem('gw-' + k); } catch (e) { /* storage unavailable */ } ownLight[k] = !!v; show3D[k] = v ? v !== 'off' : LIGHT[k]; }
-// a computer that stays slow even with the picture at its softest: the light it started with goes, one part at a time (never what the player chose)
-let strainSecs = 0; function easeLight(slow) {
-  strainSecs = slow && game.mode === 'fly' ? strainSecs + 1 : Math.max(0, strainSecs - 1); if (strainSecs < 7) return; strainSecs = 0;
-  const k = ['ao', 'shade', 'rays'].find((x) => show3D[x] && !ownLight[x]); if (!k) return; show3D[k] = false; apply3D(); if (settings) settings.sync(); console.info('light: ' + k + ' switched off, this device is short of time');
+// a computer that stays below 25 fps even with the picture at its softest: the light it started with goes, one part at a time (never what the
+// player chose). A part whose going makes no difference comes back: then something else is the brake, a 30 fps power saver for one
+let strainSecs = 0, easing = null; const easeTried = new Set(); function easeLight(mean, softest) {
+  const set = (k, v) => { show3D[k] = v; apply3D(); if (settings) settings.sync(); };
+  if (easing) { if (game.mode !== 'fly' || ++easing.t < 8) return; if (mean > easing.mean * 0.9 && !ownLight[easing.k]) set(easing.k, true); else console.info('light: ' + easing.k + ' stays off, this device is short of time'); easing = null; strainSecs = 0; return; }
+  strainSecs = softest && mean > 40 && game.mode === 'fly' ? strainSecs + 1 : Math.max(0, strainSecs - 1); if (strainSecs < 8) return; strainSecs = 0;
+  const k = ['ao', 'shade', 'rays'].find((x) => show3D[x] && !ownLight[x] && !easeTried.has(x)); if (!k) return; easeTried.add(k); easing = { k, mean, t: 0 }; set(k, false);
 }
 const apply3D = () => {
   uniforms.uMirror.value = show3D.mirror ? (FAST || isMobile ? 14 : 22) : 0;
@@ -1477,7 +1480,7 @@ function perf(dtMs) {
   // the screen's refresh interval, from the quickest frames seen (8.3 ms at 120 Hz, 6.9 at 144)
   const quick = s[Math.floor(s.length * 0.1)] || 16.7;
   refreshMs = Math.min(refreshMs * 1.002 + 0.0001, Math.max(5.5, quick));
-  easeLight(mean > 27 && renderScale <= (gfxMode === 'ultra' ? 0.81 : gfxMode === 'sharp' && !TAA ? 0.61 : 0.51));
+  easeLight(mean, renderScale <= (gfxMode === 'ultra' ? 0.81 : gfxMode === 'sharp' && !TAA ? 0.61 : 0.51));
   // persistently slow even at the lowest resolution: say so once, with what to try
   if (mean > 45 && renderScale <= (gfxMode === 'ultra' ? 0.81 : gfxMode === 'sharp' ? 0.61 : gfxMode === 'smooth' ? 0.51 : 0.51)) slowSecs++; else slowSecs = Math.max(0, slowSecs - 1);
   if (slowSecs >= 8 && !slowTold && game.mode === 'fly') {
@@ -1609,7 +1612,8 @@ function loadingTick() {
   // the 3D city (Melbourne, Chicago): what the first seconds of the flight will show is loaded,
   // built and its textures uploaded before the title screen goes, so the start is sharp and smooth
   const city = !buildings || !buildings.warm || !show3D.bldg || (pre && cityWarm() === 0);
-  if (((photos || !PHOTO) && bird && forest && city && (!scoreFiles || scoreFiles.first) && (birdPhotosReady() || performance.now() > 20000)) || (late && (!scoreFiles || scoreFiles.first || performance.now() > 120000))) { loadDone = true; globalThis.__gwProgress(1); }
+  const light = !HALF_OK || !finish.waiting(show3D) || performance.now() > 25000;
+  if (((photos || !PHOTO) && bird && forest && city && light && (!scoreFiles || scoreFiles.first) && (birdPhotosReady() || performance.now() > 20000)) || (late && (!scoreFiles || scoreFiles.first || performance.now() > 120000))) { loadDone = true; globalThis.__gwProgress(1); }
   else if (photos && bird && forest && !city) globalThis.__gwProgress(0.95);
   else if (photos && bird) globalThis.__gwProgress(0.93);
   else if (photos) globalThis.__gwProgress(0.88);

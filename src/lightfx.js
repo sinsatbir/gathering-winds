@@ -21,7 +21,7 @@ export class LandShade {
     this.tmp = this.rt[0].clone(); this.soft = full({ tS: { value: null }, uD: { value: new THREE.Vector2() } }, `uniform sampler2D tS; uniform vec2 uD; varying vec2 vUv; void main(){ vec3 c = texture2D(tS, vUv).rgb * 0.227; for (int i = 1; i < 3; i++) { float o = i == 1 ? 1.385 : 3.231, w = i == 1 ? 0.316 : 0.0703; c += (texture2D(tS, vUv + uD * o).rgb + texture2D(tS, vUv - uD * o).rgb) * w; } gl_FragColor = vec4(c, 1.0); }`);
     const x0 = Math.min(MAP.x0, MAP.x1), z0 = Math.min(MAP.z0, MAP.z1); u.uLandRect.value.set(x0, z0, W, L); this.on = true;
     this.mat = full({ uH: u.uWaterTex, uMin: u.uWaterMin, uSize: u.uWaterSize, uS: { value: new THREE.Vector3() }, uR: u.uLandRect }, `uniform sampler2D uH; uniform vec2 uMin, uSize; uniform vec3 uS; uniform vec4 uR; varying vec2 vUv;
-      float h(vec2 p){ return texture2D(uH, (p - uMin) / uSize).r; }
+      float h(vec2 p){ return textureLod(uH, (p - uMin) / uSize, 0.0).r; }
       void main(){ vec2 p = uR.xy + vUv * uR.zw, d = normalize(uS.xz); float up = uS.y / max(length(uS.xz), 0.05), y = h(p) + 6.0, t = 45.0, open = 1.0;
         // along the way to the sun: how far the ray clears the ground, against how far it has come (the sun is half a degree wide, and the air blurs more)
         for (int i = 0; i < 46; i++) { vec2 q = p + d * t; vec2 e = abs((q - uR.xy) / uR.zw - 0.5); if (max(e.x, e.y) > 0.5) break; open = min(open, (y + up * t - h(q)) / t); t *= 1.115; if (t > 9000.0) break; }
@@ -88,7 +88,7 @@ export class Finish {
   constructor(P, half) {
     this.P = P; this.half = half; this.n = 0; this.sun = new THREE.Vector3(); this.rayK = 0;
     this.ao = full({ tDepth: { value: null }, uPx: { value: new THREE.Vector2() }, uPj: { value: new THREE.Vector4() }, uT: { value: 0 } }, `uniform sampler2D tDepth; uniform vec2 uPx; uniform vec4 uPj; uniform float uT; varying vec2 vUv;
-      float zAt(vec2 uv){ float d = texture2D(tDepth, uv).r; return uPj.z / (uPj.w - d); }
+      float zAt(vec2 uv){ float d = textureLod(tDepth, uv, 0.0).r; return uPj.z / (uPj.w - d); }
       vec3 at(vec2 uv, float z){ return vec3((uv * 2.0 - 1.0) * uPj.xy * z, z); }
       void main(){ float z = zAt(vUv); if (z > 1700.0) { gl_FragColor = vec4(1.0, 1.0, 0.0, 1.0); return; } vec3 p = at(vUv, z);
         // which way the surface faces, from its nearer neighbours
@@ -97,25 +97,32 @@ export class Finish {
         for (int i = 0; i < 9; i++) { float q = (float(i) + 0.5) / 9.0; a += 2.39996; vec2 v2 = vUv + vec2(cos(a) * uPj.y / uPj.x, sin(a)) * s * q; vec3 v = at(v2, zAt(v2)) - p; float vv = dot(v, v), f = max(0.0, 1.0 - vv / (R * R)); o += f * max(0.0, dot(v, n) - 0.02 * R - 0.0012 * z) / (sqrt(vv) + 0.05 * R); }
         gl_FragColor = vec4(mix(1.0 - min(0.72, o * 0.30), 1.0, smoothstep(650.0, 1600.0, z)), min(1.0, z / 1700.0), 0.0, 1.0); }`);
     this.blur = full({ tS: { value: null }, uPx: { value: new THREE.Vector2() } }, `uniform sampler2D tS; uniform vec2 uPx; varying vec2 vUv;
-      void main(){ vec2 c = texture2D(tS, vUv).rg; float s = c.r * 2.0, w = 2.0; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { if (i == 0 && j == 0) continue; vec2 q = texture2D(tS, vUv + vec2(float(i), float(j)) * uPx * 1.5).rg; float k = max(0.0, 1.0 - abs(q.g - c.g) * 14.0 / (c.g + 0.02)); s += q.r * k; w += k; } gl_FragColor = vec4(vec3(s / w), 1.0); }`);
+      void main(){ vec2 c = textureLod(tS, vUv, 0.0).rg; float s = c.r * 2.0, w = 2.0; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { if (i == 0 && j == 0) continue; vec2 q = textureLod(tS, vUv + vec2(float(i), float(j)) * uPx * 1.5, 0.0).rg; float k = max(0.0, 1.0 - abs(q.g - c.g) * 14.0 / (c.g + 0.02)); s += q.r * k; w += k; } gl_FragColor = vec4(vec3(s / w), 1.0); }`);
     this.mask = full({ tSrc: { value: null }, tDepth: { value: null }, uSun: { value: new THREE.Vector3() }, uA: { value: 1 } }, `uniform sampler2D tSrc, tDepth; uniform vec3 uSun; uniform float uA; varying vec2 vUv;
-      void main(){ float sky = step(0.99995, texture2D(tDepth, vUv).r); vec3 c = min(texture2D(tSrc, vUv).rgb, 3.0); vec2 d = (vUv - uSun.xy) * vec2(uA, 1.0); float g = exp(-dot(d, d) * 9.0); gl_FragColor = vec4(vec3(sky * g * smoothstep(0.25, 1.1, max(c.r, max(c.g, c.b)))), 1.0); }`);
+      void main(){ float sky = step(0.99995, textureLod(tDepth, vUv, 0.0).r); vec3 c = min(textureLod(tSrc, vUv, 0.0).rgb, 3.0); vec2 d = (vUv - uSun.xy) * vec2(uA, 1.0); float g = exp(-dot(d, d) * 9.0); gl_FragColor = vec4(vec3(sky * g * smoothstep(0.25, 1.1, max(c.r, max(c.g, c.b)))), 1.0); }`);
     this.ray = full({ tS: { value: null }, uSun: { value: new THREE.Vector3() }, uL: { value: 1 }, uT: { value: 0 }, tDepth: { value: null }, uSkyK: { value: 1 } }, `uniform sampler2D tS, tDepth; uniform float uSkyK; uniform vec3 uSun; uniform float uL, uT; varying vec2 vUv;
-      void main(){ vec2 d = (uSun.xy - vUv) * uL / 12.0, p = vUv + d * fract(52.9829189 * fract(dot(gl_FragCoord.xy + uT, vec2(0.06711056, 0.00583715)))); float s = 0.0, w = 0.0, k = 1.0; for (int i = 0; i < 12; i++) { if (p.x > 0.0 && p.y > 0.0 && p.x < 1.0 && p.y < 1.0) s += texture2D(tS, p).r * k; w += k; k *= 0.95; p += d; } if (uSkyK < 1.0) s *= mix(1.0, uSkyK, step(0.99995, texture2D(tDepth, vUv).r));      // (the sky has its own glow already: the shafts show against the land)
+      void main(){ vec2 d = (uSun.xy - vUv) * uL / 12.0, p = vUv + d * fract(52.9829189 * fract(dot(gl_FragCoord.xy + uT, vec2(0.06711056, 0.00583715)))); float s = 0.0, w = 0.0, k = 1.0; for (int i = 0; i < 12; i++) { if (p.x > 0.0 && p.y > 0.0 && p.x < 1.0 && p.y < 1.0) s += textureLod(tS, p, 0.0).r * k; w += k; k *= 0.95; p += d; } if (uSkyK < 1.0) s *= mix(1.0, uSkyK, step(0.99995, textureLod(tDepth, vUv, 0.0).r));      // (the sky has its own glow already: the shafts show against the land)
         gl_FragColor = vec4(vec3(s / w), 1.0); }`);
   }
   _rt(name, w, h) { let t = this[name]; if (!t || t.width !== w || t.height !== h) { if (t) t.dispose(); t = this[name] = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, type: this.half ? THREE.HalfFloatType : THREE.UnsignedByteType }); t.texture.generateMipmaps = false; } return t; }
+  // Building these programs can take Windows a second or more the first time, and the graphics driver again at the first use (hence one drawing out of sight). They are built beside the game, and a part joins the picture once it is ready
+  waiting(on) { const S = this.built || {}; return !!((on.ao && S.ao !== 2) || (on.rays && S.rays !== 2)); }      // the loading screen waits for the parts this map starts with
+  _ready(r, name, list) {
+    const S = this.built || (this.built = {}); if (S[name]) return S[name] === 2; S[name] = 1; const rt = r.getRenderTarget(), sc = new THREE.Scene(); for (const m of list) { const q = new THREE.Mesh(quad.geometry, m); q.frustumCulled = false; sc.add(q); }
+    r.setRenderTarget(this._rt('r0', 8, 8)); const done = () => { const o = r.getRenderTarget(), t = this._rt('r0', 8, 8); for (const m of list) draw(r, m, t); r.setRenderTarget(o); S[name] = 2; }; try { r.compileAsync(sc, cam2).then(done, done); } catch (e) { done(); } r.setRenderTarget(rt); return false;
+  }
   // src: the drawn picture with its depth; on: { ao, rays, film }; st: { golden, night, grey } from the sky
   run(r, src, cam, on, st, sunCol, sunDir) {
     const P = this.P, w = src.width, h = src.height, D = src.depthTexture, T = Math.tan(cam.fov * Math.PI / 360) / cam.zoom; this.n = (this.n + 1) % 64;
     P.uShadeK.value = 0; P.uRayC.value.set(0, 0, 0);
-    if (on.ao && D) {
+    const canRay = on.rays && D && this._ready(r, 'rays', [this.mask, this.ray]);
+    if (on.ao && D && this._ready(r, 'ao', [this.ao, this.blur])) {
       const a = w >> 1, b = h >> 1, A = this._rt('r1', a, b), B = this._rt('r2', a, b), U = this.ao.uniforms, N = cam.near, F = cam.far; U.tDepth.value = D; U.uPx.value.set(1 / a, 1 / b); U.uPj.value.set(T * cam.aspect, T, N * F / (F - N), F / (F - N)); U.uT.value = this.n * 5.588;
       draw(r, this.ao, A); this.blur.uniforms.tS.value = A.texture; this.blur.uniforms.uPx.value.set(1 / a, 1 / b); draw(r, this.blur, B); P.tShade.value = B.texture; P.uShadeK.value = 1;
     }
     // the sun has to be ahead, up, and not behind an overcast
     const s = this.sun.copy(sunDir).multiplyScalar(1000).add(cam.position).project(cam), f = cam.getWorldDirection(this._f || (this._f = new THREE.Vector3())).dot(sunDir), off = Math.max(Math.abs(s.x), Math.abs(s.y));
-    const k = on.rays && D && f > 0.15 ? st.rays * step(1.9, 0.9, off) : 0; this.rayK += (k - this.rayK) * 0.08;
+    const k = canRay && f > 0.15 ? st.rays * step(1.9, 0.9, off) : 0; this.rayK += (k - this.rayK) * 0.08;
     if (this.rayK > 0.012) {
       const a = Math.max(8, w >> 2), b = Math.max(8, h >> 2), A = this._rt('q1', a, b), B = this._rt('q2', a, b), M = this.mask.uniforms, U = this.ray.uniforms; M.tSrc.value = src.texture; M.tDepth.value = D; M.uSun.value.set(s.x * 0.5 + 0.5, s.y * 0.5 + 0.5, 0); M.uA.value = cam.aspect; U.uSun.value.copy(M.uSun.value); U.uT.value = this.n * 5.588;
       draw(r, this.mask, A); U.tS.value = A.texture; U.tDepth.value = D; U.uSkyK.value = 1; U.uL.value = 0.9; draw(r, this.ray, B); U.tS.value = B.texture; U.uL.value = 0.9 / 12; U.uSkyK.value = 0.4; draw(r, this.ray, A); P.tRays.value = A.texture; const m = Math.max(sunCol.x, sunCol.y, sunCol.z, 0.01), q = this.rayK * 0.55; P.uRayC.value.set(sunCol.x / m * q, sunCol.y / m * q, sunCol.z / m * q);

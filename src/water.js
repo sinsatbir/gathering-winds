@@ -87,7 +87,7 @@ export function buildWater(uniforms, heightTex, photoTex, water, rowsFromNorth =
       ${SHADOW}
       // the hills across the lake, as the water mirrors them: along the mirrored line of sight until it runs into the ground, coloured from the map's photograph
       uniform float uMirror; uniform vec3 uPhotoLight; uniform vec4 uSeason; uniform float uSnowLine;
-      float landH(vec2 p){ return texture2D(uHeight, (p - uMapMin) / uMapSize).r; }
+      float landH(vec2 p){ return textureLod(uHeight, (p - uMapMin) / uMapSize, 0.0).r; }
       vec4 mirrored(vec3 p, vec3 d, float camD){
         float t = 14.0, a = 0.0, hit = 0.0; vec2 q;
         for (int i = 0; i < 22; i++) { if (float(i) >= uMirror) break; q = p.xz + d.xz * t; vec2 e = abs((q - uMapMin) / uMapSize - 0.5); if (max(e.x, e.y) > 0.497) break; if (landH(q) > p.y + d.y * t + 1.0) { hit = 1.0; break; } a = t; t *= uMirror > 16.0 ? 1.32 : 1.55; if (t > 6500.0) break; }
