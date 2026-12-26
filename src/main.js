@@ -27,6 +27,7 @@ import { AutoCam } from './autocam.js';
 import { Programme } from './programme.js';
 import { fullscreen } from './fullscreen.js';
 import { School } from './school.js';
+import { progressStore } from './progress.js';
 import { learn } from './chapter.js';
 import { Ending } from './ending.js';
 import { titlesHTML } from './titles.js';
@@ -1096,6 +1097,39 @@ const game = { mode: 'title', t: 0, arrived: false, arriveT: 0, orbit: 0 };
 // connection the Fly button waits for it (up to 60 s), showing how much is left, instead of starting
 // over grey, untextured blocks that sharpen as the flock flies
 let cityWait = null;
+// ---- a flight goes on where it was left (progress.js): after a refresh the birds, the land being loaded and the title are already there
+const KEEPS = CHAPTER !== 'school';
+let resume = KEEPS ? progressStore.flight(CHAPTER, flock.total) : null;
+if (resume && !(Number.isFinite(groundAt(resume.at[0], resume.at[2])) && (!progress || progress(resume.at[0], resume.at[2]) < 0.995))) resume = null;
+if (resume) flock.restore(resume);
+// where the flight will begin: the land and the houses there are loaded first
+const beginAt = () => (resume ? { x: resume.at[0], z: resume.at[2], heading: resume.at[3] } : START);
+function snapshot() {
+  return { ...flock.snapshot(), t: +game.t.toFixed(1), u: progress ? +progress(flock.anchor.pos.x, flock.anchor.pos.z).toFixed(4) : 0, q: game.q || 0, hunt: [predators.lost, predators.scattered, predators.zones.map((z) => (z.found ? 1 : 0))],
+    rest: programme ? programme.rest : [], sky: [sky.timeMode || 'cycle', +sky.tod.toFixed(4)] };
+}
+function saveFlight() {
+  if (!KEEPS || game.mode !== 'fly' || game.arrived || game.free || game.testGate || game.t < 4) return false;
+  return progressStore.save(CHAPTER, snapshot());
+}
+// the rest of a saved flight, once everything stands at its beginning
+function takeUp(s) {
+  flock.restore(s); game.t = s.t; game.q = s.q || 0; if (programme && Array.isArray(s.rest)) programme.rest = s.rest;
+  if (Array.isArray(s.hunt)) { [predators.lost, predators.scattered] = [s.hunt[0] || 0, s.hunt[1] || 0]; (s.hunt[2] || []).forEach((k, i) => { if (k && predators.zones[i]) predators.zones[i].found = true; }); }
+  if (Array.isArray(s.sky) && s.sky[0] === 'cycle' && (sky.timeMode || 'cycle') === 'cycle' && Number.isFinite(s.sky[1]) && !params.get('time')) sky.tod = ((s.sky[1] % 1) + 1) % 1;
+  if (KEEPS && !resumeTold) { resumeTold = true; toast('Welcome back. Your flight goes on'); }
+}
+let resumeTold = false;
+if (KEEPS) { setInterval(saveFlight, 3000); addEventListener('pagehide', saveFlight); document.addEventListener('visibilitychange', () => { if (document.hidden) saveFlight(); }); }
+// the title: what the big button will do, and the other choice
+const goOn = document.createElement('div'); goOn.className = 'go-on'; goOn.hidden = true; document.getElementById('start').insertAdjacentElement('afterend', goOn);
+function paintStart() {
+  const b = document.getElementById('start'), d = KEEPS && !resume && progressStore.done(CHAPTER), n = d && MAPS[MAPS.findIndex((m) => m.id === CHAPTER) + 1], word = resume ? 'Continue' : 'Begin'; b.setAttribute('aria-label', `${word} (Enter)`); b.title = `${word} (Enter)`;
+  goOn.hidden = !resume && !(n && !n.disabled); goOn.replaceChildren(); if (goOn.hidden) return;
+  const p = document.createElement('p'), k = document.createElement('button'); k.type = 'button'; k.className = 'link'; goOn.append(p, k);
+  if (resume) { p.innerHTML = `<b>Continue your flight</b><span>${Math.round((resume.u || 0) * 100)}% of the way · ${resume.flock.length + 1} of ${flock.total + 1} birds · ${fmt(resume.t)}</span>`; k.textContent = 'Start from the beginning'; k.addEventListener('click', () => { resume = null; progressStore.drop(CHAPTER); paintStart(); filled(); startFlight(); }); }
+  else { p.innerHTML = `<span>✓ Flown · best ${d.birds} of ${d.of} birds</span>`; k.textContent = `Next stage: ${n.name} ›`; k.addEventListener('click', () => goTo(n.id)); }
+}
 function startFlight(force) {
   if (force !== true && buildings && buildings.warm && show3D.bldg && cityWarm() > 0) {
     if (cityWait) return;
@@ -1123,6 +1157,7 @@ function startFlight(force) {
   if (buildings && buildings.release) setTimeout(() => buildings.release(), 40000);
   initAudio();
   if (audio.music && audio.music.reset) audio.music.reset();
+  const back = resume; resume = null; if (KEEPS) { if (back) progressStore.began(CHAPTER); else progressStore.drop(CHAPTER); }
   flock.reset();
   predators.reset(flock.speciesName); balloons.list = []; aircraft._end();
   rig.init = false;
@@ -1139,6 +1174,7 @@ function startFlight(force) {
   if (PERIOD && rig.view !== 'auto' && rig.view !== 'horizon') { rig.keep = rig.view; rig.view = rig.now = 'horizon'; paintCamBtn(); }
   game.paused = false; pauseEl.classList.add('hidden');
   if (!params.get('time')) sky.setTime(sky.timeMode); // a day cycle starts mid-morning
+  if (back) takeUp(back); else if (KEEPS) progressStore.began(CHAPTER);
   updateBirdBtn();
 }
 const filled = fullscreen(() => inputMode === 'touch');
@@ -1148,6 +1184,7 @@ const pauseEl = document.getElementById('pause'), pauseBtn = document.getElement
 function setPaused(on) {
   if (game.mode !== 'fly' && on) return;
   if (game.cityHold) { game.cityHold = false; on = true; }
+  if (on) saveFlight();
   game.paused = on; if (on) { game.pauses = (game.pauses || 0) + 1; showCalls(false); }
   pauseEl.classList.toggle('hidden', !on);
   if (on) syncOptions();
@@ -1198,7 +1235,7 @@ document.getElementById('restart').addEventListener('click', () => {
   }
 });
 document.getElementById('to-title').addEventListener('click', () => {
-  setPaused(false); game.mode = 'title';
+  const kept = saveFlight(); setPaused(false); game.mode = 'title'; resume = kept ? progressStore.flight(CHAPTER, flock.total) : null; paintStart();
   titleEl.classList.remove('hidden'); summaryEl.classList.add('hidden');
   for (const id of ['alt', 'hud']) document.getElementById(id).classList.remove('show');
   pauseBtn.classList.remove('show'); camBtn.classList.remove('show');
@@ -1340,6 +1377,7 @@ settings = buildSettings({
   weathers: Object.entries(WEATHER_OPTS),
   get: () => ({ bird: flock.speciesName, season: sky.season, time: sky.timeMode || 'cycle', weather: sky.weatherMode || 'auto', map: curMap }),
   inFlight: () => game.mode === 'fly',
+  progress: { line: progressStore.line, any: progressStore.any, keeps: KEEPS, forget: () => { progressStore.forget(); if (game.mode === 'title') { const had = !!resume; resume = null; if (had) { flock.reset(); rig.init = false; } } paintStart(); } },
   on: {
     bird: (k) => chooseBird(k, game.mode === 'fly'), season: chooseSeason, time: (k) => pickTime(k, true), weather: chooseWeather,
     map: (id) => goTo(id),
@@ -1510,6 +1548,7 @@ const laplandState = {};
 const timer = new THREE.Timer();
 timer.connect(document); // Page Visibility: no physics jump after a tab switch
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+paintStart();
 
 // sky reflections on the aircraft follow the sky (refreshed while one is about)
 let envAt = -1e9;
@@ -1529,7 +1568,7 @@ function loadingTick() {
   if (loadDone || !globalThis.__gwProgress) return;
   // the photos: the packs are in, the whole-map overview is decoded (until then the ground far off is
   // black), and every tile around the start is on the chip (given up on after 40 s)
-  const photos = !!built.photosReady && (!PHOTO || overviewReady) && (!built.nearReady || performance.now() > 40000 || built.nearReady(START.x, START.z, 2200));
+  const photos = !!built.photosReady && (!PHOTO || overviewReady) && (!built.nearReady || performance.now() > 40000 || built.nearReady(beginAt().x, beginAt().z, 2200));
   const bird = !flock.P || !flock.P.waiting;
   // the forest around the start is grown before the game is shown (given up on after 30 s)
   const forest = (!trees || !show3D.trees || trees.readyNear(camera.position) || performance.now() > 30000) && (!hedges || hedges.readyNear(camera.position) || performance.now() > 30000) && (!ww2 || ww2.ready || performance.now() > 30000) && (!lapland || lapland.ready || performance.now() > 30000);
@@ -1556,7 +1595,7 @@ function loadingTick() {
 // (what is waited for: the near part of the view at the start, ~20 MB; with more=true, also the wider
 // area and the first 800 m, loaded behind the title screen without holding anything up)
 function cityWarm(more = false) {
-  const x = START.x, z = START.z, fx = Math.sin(START.heading), fz = -Math.cos(START.heading);
+  const { x, z, heading } = beginAt(), fx = Math.sin(heading), fz = -Math.cos(heading);
   const y = groundAt(x, z) + 160;
   const n = buildings.warm([0, 250].map((d) => ({ x: x + fx * d, y, z: z + fz * d })), 0.6);
   // (a map with a flying area has all of it on hand already: nothing more to build ahead of time,
@@ -1632,6 +1671,7 @@ function frameInner(ts) {
     if (dl < 320) {
       if (audio.music) audio.music.finale();
       game.arrived = true; game.orbit = Math.atan2(A.pos.z - GOAL.z, A.pos.x - GOAL.x); chime((audio.music && audio.music.home) || (lapland ? [293.66, 369.99, 440, 587.33] : [392, 493.88, 587.33, 783.99]), 0.04, 3);
+      if (KEEPS && !game.testGate) progressStore.finished(CHAPTER, { birds: flock.gathered + 1, of: flock.total + 1, time: +game.t.toFixed(1) });
       ending.start();
     }
   }

@@ -4,7 +4,10 @@
 export class Programme {
   // items: { id, at (share of the way), run() -> true when it is on its way, gap (seconds of quiet before it) }
   constructor(items, { busy = () => false, slow = 80 } = {}) { this.items = items; this.busy = busy; this.slow = slow; this.reset(); }
-  reset() { this.left = this.items.map((q) => ({ ...q, tries: 0 })); this.since = 0; this.retry = 0; this.seen = []; }
+  reset() { this.left = this.items.map((q, i) => ({ ...q, i, tries: 0 })); this.since = 0; this.retry = 0; this.seen = []; }
+  // for a flight that is saved and taken up again: which are still to come
+  get rest() { return this.left.map((q) => q.i); }
+  set rest(L) { this.left = this.left.filter((q) => L.includes(q.i)); }
   get done() { return !this.left.length; }
   // called in by the player: seen, so it need not come again
   saw(id) { const i = this.left.findIndex((q) => q.id === id); if (i >= 0) { this.seen.push(id); this.left.splice(i, 1); this.since = 0; } }

@@ -116,6 +116,24 @@ export class Flock {
     b.freq = this.hunterSpec.flight.freq * (0.9 + this.rng() * 0.2);
     return b;
   }
+  // ---- a flight to be taken up again later (progress.js): where the flock is, who is in it (in their order), who was scattered and
+  // waits somewhere new, and who is gone
+  snapshot() {
+    const A = this.anchor, r = (v) => +v.toFixed(1), own = this.birds.filter((b) => b.n !== undefined), here = new Set(own.filter((b) => b.kind !== 'caught').map((b) => b.n)); let n = 0; for (const b of own) n = Math.max(n, b.n + 1); n = Math.max(n, LONE_SPOTS.length);
+    return { at: [r(A.pos.x), r(A.pos.y), r(A.pos.z), +A.heading.toFixed(4)], total: this.total, flock: own.filter((b) => b.kind === 'flock').sort((a, b) => a.slot - b.slot).map((b) => b.n),
+      moved: own.filter((b) => b.kind === 'scatter' || (b.kind === 'lone' && b.spot !== LONE_SPOTS[b.n])).map((b) => { const p = b.kind === 'lone' ? b.spot : b.pos; return [b.n, r(p.x), r(p.z)]; }), gone: Array.from({ length: n }, (_, i) => i).filter((i) => !here.has(i)), lost: this.lost || 0, thermals: this.thermalsRidden };
+  }
+  // (right after reset)
+  restore(s) {
+    const [x, y, z, h] = s.at, A = this.anchor, vx = Math.sin(h), vz = -Math.cos(h), by = new Map(this.birds.filter((b) => b.n !== undefined).map((b) => [b.n, b]));
+    A.pos.set(x, Math.max(y, flightFloor(x, z) + 45), z); A.vel.set(vx * 28, 0, vz * 28); A.heading = h;
+    const put = (b, k) => { const row = Math.ceil(k / 2), side = k % 2 ? 1 : -1; b.pos.set(A.pos.x - vx * row * 9 - vz * side * row * 8, A.pos.y + (this.rng() - 0.5) * 5, A.pos.z - vz * row * 9 + vx * side * row * 8); b.vel.copy(A.vel); b.heading = h; this._resetTrail(b); };
+    put(this.birds[0], 0);
+    for (const n of s.flock) { const b = by.get(n); if (!b || b.kind !== 'lone') continue; b.kind = 'flock'; b.slot = this.flockCount++; this.gathered++; put(b, b.slot); }
+    for (const [n, mx, mz] of s.moved || []) { const b = by.get(n); if (b && b.kind === 'lone') { this.makeLone(b, { x: mx, z: mz }); this._resetTrail(b); } }
+    for (const n of s.gone || []) { const b = by.get(n); if (b && b.kind === 'lone') this.removeBird(b); }
+    this.lost = s.lost || 0; this.thermalsRidden = s.thermals || 0;
+  }
   removeBird(b) { const i = this.birds.indexOf(b); if (i >= 0) this.birds.splice(i, 1); }
   // a bird leaves the flock (caught or scattered): the others close up the gaps
   dropFromFlock(b, newKind) {
@@ -260,10 +278,10 @@ export class Flock {
     lead.pos.copy(this.anchor.pos); lead.vel.copy(this.anchor.vel);
     this.flockCount = 1;
     // lone birds to gather
-    for (const s of LONE_SPOTS) {
-      const b = mk('lone', { spot: s, ang: rng() * 6.28, rad: 28 + rng() * 14 });
+    LONE_SPOTS.forEach((s, n) => {
+      const b = mk('lone', { n, spot: s, ang: rng() * 6.28, rad: 28 + rng() * 14 });
       b.pos.set(s.x, flightFloor(s.x, s.z) + 75, s.z);
-    }
+    });
     // raptors circling in each thermal (diegetic thermal markers)
     for (const t of THERMALS) {
       for (let k = 0; k < 3; k++) {

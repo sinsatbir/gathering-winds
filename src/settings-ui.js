@@ -236,15 +236,18 @@ export function buildSettings(o) {
     group = g; birdCar.build(g === 'All' ? birdItems : birdItems.filter((b) => b.group === g), false);
   }, true);
   const mapNote = el('p', { class: 'bird-note map-note' });
+  const mapNotes = [], mapLine = (m) => { const n = el('span', { class: 'cgroup cnote' }); mapNotes.push([n, m]); return n; };
+  const FORGET = 'Forget my saved flights and finished stages', forget = el('button', { type: 'button', class: 'link forget', onclick: () => { if (!forget.sure) { forget.sure = true; forget.textContent = 'Tap again to forget them for good'; return; } o.progress.forget(); syncAll(); } }, FORGET);
   const mapCar = carousel('Map', o.maps, () => o.get().map, (v) => {
     const m = o.maps.find((x) => x.id === v);
     if (v === o.get().map) return;
     if (o.inFlight()) {
-      mapNote.replaceChildren(`Switching to ${m.name} starts a new flight. `, el('button', { type: 'button', class: 'link', onclick: () => o.on.map(v) }, 'Switch map'), ' · ', el('button', { type: 'button', class: 'link', onclick: () => { mapNote.textContent = ''; mapCar.sync(true); } }, 'Stay'));
+      mapNote.replaceChildren(o.progress.keeps ? `Your flight here is saved, and you can come back to it. Go to ${m.name}? ` : `Switching to ${m.name} ends this one. `, el('button', { type: 'button', class: 'link', onclick: () => o.on.map(v) }, 'Switch map'), ' · ', el('button', { type: 'button', class: 'link', onclick: () => { mapNote.textContent = ''; mapCar.sync(true); } }, 'Stay'));
     } else o.on.map(v);
-  }, (m) => el('button', { type: 'button', class: 'map-card' + (m.disabled ? ' soon' : '') }, el('span', { class: 'map-thumb', style: m.thumb }), el('span', { class: 'cname' }, m.name), el('span', { class: 'cgroup' }, m.sub)));
+  }, (m) => el('button', { type: 'button', class: 'map-card' + (m.disabled ? ' soon' : '') }, el('span', { class: 'map-thumb', style: m.thumb }), el('span', { class: 'cname' }, m.name), el('span', { class: 'cgroup' }, m.sub), mapLine(m)));
+  syncs.push(() => { for (const [n, m] of mapNotes) n.textContent = o.progress.line(m.id); forget.hidden = !o.progress.any(); forget.textContent = FORGET; forget.sure = false; });
   const mapP = el('section', { class: 'tab-panel', id: 'tab-map', role: 'tabpanel' },
-    el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Map'), mapCar.node, mapNote));
+    el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Map'), mapCar.node, mapNote, el('p', { class: 'sw-hint' }, 'Your flight is saved in this browser as you fly, one for each map.'), forget));
   const birdP = el('section', { class: 'tab-panel', id: 'tab-bird', role: 'tabpanel', hidden: true },
     el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Bird'), groupRow.node, birdCar.node, birdNote));
   const world = el('section', { class: 'tab-panel', id: 'tab-world', role: 'tabpanel', hidden: true },
