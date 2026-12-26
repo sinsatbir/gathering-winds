@@ -63,6 +63,10 @@ uniform sampler2D uWallTex; uniform vec4 uWallRect; uniform float uWallOn;
 // its surface stands (r) and how thick it is (g). 0 where a map has none
 uniform vec3 uGold; uniform vec3 uRose; uniform vec4 uRoseD; uniform sampler2D uMistTex; uniform vec4 uMistRect; uniform float uMistOn;
 
+// how much a mountain keeps the sun from a place (lightfx.js): 1 full sun .. 0 in its shadow, and what is left of the light there (the blue of the sky)
+uniform sampler2D uLandTex; uniform vec4 uLandRect; uniform float uLandOn;
+float landSun(vec2 xz){ return uLandOn > 0.01 ? 1.0 - uLandOn * texture2D(uLandTex, (xz - uLandRect.xy) / uLandRect.zw).r : 1.0; }
+vec3 inShade(float s){ return mix(vec3(0.47, 0.54, 0.69), vec3(1.0), s); }
 float cloudShadow(vec2 xz){
   vec2 p = (xz + uTime * uCloudWind) * 0.0011;
   float n = fbm3(p);
@@ -113,7 +117,7 @@ vec3 applyHaze(vec3 col, vec3 wpos){ vec4 A = hazeAt(wpos); return col * A.a + A
 export const SHADOW = /* glsl */ `
 uniform sampler2D uShadowMap; uniform mat4 uShadowMat; uniform float uShadowOn; uniform float uShadowTexel;
 float sunShadow(vec3 w, float bias) {
-  if (uShadowOn < 0.5) return 1.0;
+  if (uShadowOn < 0.02) return 1.0;
   vec4 p = uShadowMat * vec4(w, 1.0);
   vec3 q = p.xyz / p.w;
   if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0 || q.z > 1.0) return 1.0;

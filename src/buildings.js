@@ -211,7 +211,7 @@ export class Buildings {
     return new THREE.ShaderMaterial({
       side: THREE.DoubleSide,
       uniforms: {
-        uSunDir: u.uSunDir, uSunColor: u.uSunColor, uSkyColor: u.uSkyColor, uHaze: u.uHaze, uWallTex: u.uWallTex, uWallRect: u.uWallRect, uWallOn: u.uWallOn, uGold: u.uGold, uMistTex: u.uMistTex, uMistRect: u.uMistRect, uMistOn: u.uMistOn, uFogDensity: u.uFogDensity,
+        uSunDir: u.uSunDir, uSunColor: u.uSunColor, uSkyColor: u.uSkyColor, uHaze: u.uHaze, uWallTex: u.uWallTex, uWallRect: u.uWallRect, uWallOn: u.uWallOn, uGold: u.uGold, uMistTex: u.uMistTex, uMistRect: u.uMistRect, uMistOn: u.uMistOn, uFogDensity: u.uFogDensity, uLandTex: u.uLandTex, uLandRect: u.uLandRect, uLandOn: u.uLandOn,
         uTime: u.uTime, uNoiseTex: u.uNoiseTex, uCloudWind: u.uCloudWind, uCloudCover: u.uCloudCover, uPhotoLight: u.uPhotoLight, uNight: u.uNight,
         uSeason: u.uSeason, uWet: u.uWet, uSnowLine: u.uSnowLine, uFlash: u.uFlash,
         uDraw: { value: this.R },
@@ -344,9 +344,9 @@ export class Buildings {
           }
           col *= 1.0 - 0.2 * uWet;
           float sun = max(dot(n, uSunDir), 0.0);
-          float cs = cloudShadow(vW.xz);
+          float cs = cloudShadow(vW.xz), lnd = landSun(vW.xz);
           float sky = 0.5 + 0.5 * n.y;
-          vec3 light = uPhotoLight * (0.3 + 0.16 * sky + 0.78 * sun * (1.0 - 0.6 * cs)) * (1.0 - 0.15 * cs);
+          vec3 light = uPhotoLight * (0.3 + 0.16 * sky + 0.78 * sun * lnd * (1.0 - 0.6 * cs)) * (1.0 - 0.15 * cs) * mix(vec3(0.72, 0.8, 0.95), vec3(1.0), lnd);
           // darker where walls meet the ground (contact shadow), and in the shade under the eaves
           if (mat > 0.5) light *= mix(0.62, 1.0, smoothstep(-0.5, 1.6, uv.y));
           if (mat > 0.5 && (mat < 6.5 || mat > 10.5) && vCol.r > 0.5) light *= mix(0.55, 1.0, smoothstep(0.0, 1.6, vCol.r - uv.y));

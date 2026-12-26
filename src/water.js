@@ -85,6 +85,18 @@ export function buildWater(uniforms, heightTex, photoTex, water, rowsFromNorth =
       ${ATMOS}
       ${VALLEY}
       ${SHADOW}
+      // the hills across the lake, as the water mirrors them: along the mirrored line of sight until it runs into the ground, coloured from the map's photograph
+      uniform float uMirror; uniform vec3 uPhotoLight; uniform vec4 uSeason; uniform float uSnowLine;
+      float landH(vec2 p){ return texture2D(uHeight, (p - uMapMin) / uMapSize).r; }
+      vec4 mirrored(vec3 p, vec3 d, float camD){
+        float t = 14.0, a = 0.0, hit = 0.0; vec2 q;
+        for (int i = 0; i < 22; i++) { if (float(i) >= uMirror) break; q = p.xz + d.xz * t; vec2 e = abs((q - uMapMin) / uMapSize - 0.5); if (max(e.x, e.y) > 0.497) break; if (landH(q) > p.y + d.y * t + 1.0) { hit = 1.0; break; } a = t; t *= uMirror > 16.0 ? 1.32 : 1.55; if (t > 6500.0) break; }
+        if (hit < 0.5) return vec4(0.0);
+        for (int i = 0; i < 5; i++) { float m = 0.5 * (a + t); q = p.xz + d.xz * m; if (landH(q) > p.y + d.y * m + 1.0) t = m; else a = m; }
+        q = p.xz + d.xz * t; float y = p.y + d.y * t; vec3 c = pow(texture2D(uPhoto, (q - uPhotoRect.xy) / uPhotoRect.zw).rgb, vec3(2.2)), N = normalize(vec3(landH(q - vec2(24.0, 0.0)) - landH(q + vec2(24.0, 0.0)), 48.0, landH(q - vec2(0.0, 24.0)) - landH(q + vec2(0.0, 24.0))));
+        float snow = max(uSeason.y * 0.7, uSeason.w * smoothstep(uSnowLine - 120.0, uSnowLine + 120.0, y)); c = mix(c, vec3(0.5, 0.54, 0.62), snow * smoothstep(0.35, 0.7, N.y));
+        c *= uPhotoLight * (0.68 + 0.5 * max(dot(N, uSunDir), 0.0)) * inShade(landSun(q));
+        float f = 1.0 - exp(-pow((camD + t) * uFogDensity, 1.35)); return vec4(mix(c, uHaze, clamp(f, 0.0, 0.85)), 1.0 - smoothstep(4800.0, 6400.0, t)); }
       float ripple(vec2 p, vec2 flow){
         return fbm3(p * 0.09 - flow * uTime * 0.09) * 0.6 + vnoise(p * 0.31 + flow.yx * uTime * 0.25) * 0.4;
       }
@@ -183,10 +195,13 @@ export function buildWater(uniforms, heightTex, photoTex, water, rowsFromNorth =
         base *= mix(1.12, 0.8, gust) * (0.93 + 0.14 * streak);
 
         float wsh = sunShadow(vW + vec3(0.0, 0.5, 0.0), 0.0002);                        // in a tower's shadow the water goes dark
-        base *= mix(0.35, 1.0, wsh);
+        float lnd = landSun(vW.xz); wsh *= lnd; base *= mix(0.35, 1.0, wsh);
         float fres = 0.02 + 0.98 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
         vec3 rd = reflect(-v, n);
         vec3 skyR = mix(mix(uHaze, uSkyColor * 1.2, 0.35) + vec3(0.03), uSkyColor * 0.72, pow(clamp(rd.y, 0.0, 1.0), 0.6));
+        if (uMirror > 0.5) {      // (calm water shows the hills whole; wind breaks them up into upright streaks)
+          vec3 nm = normalize(vec3(sl.x * 0.30, 1.0, sl.y * 0.30)), rm = reflect(-v, nm); rm.y = max(rm.y, 0.012); vec4 m = mirrored(vW, normalize(rm), camD); skyR = mix(skyR, m.rgb, m.a * 0.94);
+        }
         vec3 col = mix(base, skyR, fres * 0.85);
         // sun: a broad sheen plus sparkling glitter on the wave crests
         vec3 h = normalize(uSunDir + v);

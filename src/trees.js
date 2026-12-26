@@ -565,6 +565,15 @@ export class Trees {
       far.geometry.instanceCount = m.geometry.instanceCount = Math.max(1, Math.min(m.userData.n, Math.ceil(m.userData.n * (dens + 0.08))));
     }
   }
+  // the same trees as the sun sees them (lightfx.js): the plain shapes, the crowns' gaps cut out
+  shades(x, z, R) {
+    if (this.src.flora) return []; const L = [];
+    if (!this.dark) this.dark = new THREE.ShaderMaterial({ side: THREE.DoubleSide, colorWrite: false, uniforms: { uAtlas: { value: this.atlas } },
+      vertexShader: 'attribute vec4 iPos, iCol; attribute float aTrunk; varying vec2 vUv; varying float vT; void main(){ float h = iPos.w, s = iCol.w, a = s * 6.2831; mat2 R = mat2(cos(a), -sin(a), sin(a), cos(a)); vec3 p = position; p.xz = R * p.xz; p *= vec3(h * (0.88 + 0.24 * s), h, h * (0.88 + 0.24 * fract(s * 7.0))); vUv = uv; vT = aTrunk; gl_Position = projectionMatrix * viewMatrix * vec4(iPos.xyz + p, 1.0); }',
+      fragmentShader: 'uniform sampler2D uAtlas; varying vec2 vUv; varying float vT; void main(){ if (vT < 0.5 && texture2D(uAtlas, vUv).a < 0.35) discard; gl_FragColor = vec4(1.0); }' });
+    for (const t of this.tiles.values()) for (const m of t.blocks) { const u = m.userData; if (!u.far || Math.abs(u.c[0] - x) > R + u.B * 0.5 || Math.abs(u.c[1] - z) > R + u.B * 0.5 || (this.cam && Math.hypot(u.c[0] - this.cam.x, u.c[1] - this.cam.z) > this.draw)) continue; const q = u.dark || (u.dark = new THREE.Mesh(u.far.geometry, this.dark)); q.frustumCulled = false; L.push(q); }
+    return L;
+  }
   // are the trees within the drawing distance all found? (the loading screen waits for this)
   readyNear(cam) {
     if (!this.hiKeys) return false;
@@ -585,7 +594,7 @@ export class Trees {
     const v3 = (a) => `vec3(${a.map((x) => x.toFixed(3)).join(', ')})`;
     return new THREE.ShaderMaterial({
       uniforms: {
-        uSunDir: u.uSunDir, uSunColor: u.uSunColor, uSkyColor: u.uSkyColor, uHaze: u.uHaze, uWallTex: u.uWallTex, uWallRect: u.uWallRect, uWallOn: u.uWallOn, uGold: u.uGold, uMistTex: u.uMistTex, uMistRect: u.uMistRect, uMistOn: u.uMistOn, uFogDensity: u.uFogDensity,
+        uSunDir: u.uSunDir, uSunColor: u.uSunColor, uSkyColor: u.uSkyColor, uHaze: u.uHaze, uWallTex: u.uWallTex, uWallRect: u.uWallRect, uWallOn: u.uWallOn, uGold: u.uGold, uMistTex: u.uMistTex, uMistRect: u.uMistRect, uMistOn: u.uMistOn, uFogDensity: u.uFogDensity, uLandTex: u.uLandTex, uLandRect: u.uLandRect, uLandOn: u.uLandOn,
         uNoiseTex: u.uNoiseTex, uTime: u.uTime, uCloudWind: u.uCloudWind, uCloudCover: u.uCloudCover, uPhotoLight: u.uPhotoLight,
         uSeason: u.uSeason, uWet: u.uWet, uSnowLine: u.uSnowLine, uFlash: u.uFlash, uDraw: this.uDraw, uAtlas: { value: this.atlas },
       },
@@ -596,7 +605,7 @@ export class Trees {
         uniform float uDraw;
         ${NOISE}
         ${ATMOS}
-        varying vec3 vW; varying vec3 vN; varying vec4 vCol; varying float vTrunk; varying float vY; varying vec2 vUv; varying float vFade; varying float vCs;
+        varying vec3 vW; varying vec3 vN; varying vec4 vCol; varying float vTrunk; varying float vY; varying vec2 vUv; varying float vFade; varying float vCs; varying float vLs;
         void main() {
           float h = iPos.w, seed = iCol.w;
           float d = length(iPos.xz - cameraPosition.xz);
@@ -611,6 +620,7 @@ export class Trees {
           // drawing the whole tree and dissolving every pixel of it
           if (vFade <= 0.001) { gl_Position = vec4(0.0, 0.0, -2.0, 1.0); return; }
           vCs = cloudShadow(iPos.xz);                         // cloud shadows are hundreds of metres across: once per tree
+          vLs = landSun(iPos.xz);
           float ang = seed * 6.2831;
           mat2 R = mat2(cos(ang), -sin(ang), sin(ang), cos(ang));
           vec3 p = position; p.xz = R * p.xz;
@@ -626,7 +636,7 @@ export class Trees {
         ${NOISE}
         ${ATMOS}
         uniform vec3 uPhotoLight; uniform vec4 uSeason; uniform float uWet; uniform float uSnowLine; uniform float uFlash; uniform sampler2D uAtlas;
-        varying vec3 vW; varying vec3 vN; varying vec4 vCol; varying float vTrunk; varying float vY; varying vec2 vUv; varying float vFade; varying float vCs;
+        varying vec3 vW; varying vec3 vN; varying vec4 vCol; varying float vTrunk; varying float vY; varying vec2 vUv; varying float vFade; varying float vCs; varying float vLs;
         float dither(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
         void main() {
           if (vFade < 0.999 && dither(gl_FragCoord.xy) > vFade) discard;
@@ -672,7 +682,7 @@ export class Trees {
           col *= 1.0 - 0.15 * uWet;
           float sun = max(dot(n, uSunDir), 0.0);
           float cs = vCs;
-          vec3 light = uPhotoLight * (0.32 + 0.12 * n.y + 0.6 * sun * (1.0 - 0.6 * cs)) * (1.0 - 0.15 * cs);
+          vec3 light = uPhotoLight * (0.32 + 0.12 * n.y + 0.6 * sun * vLs * (1.0 - 0.6 * cs)) * (1.0 - 0.15 * cs) * mix(vec3(0.72, 0.8, 0.95), vec3(1.0), vLs);
           light += vec3(1.5, 1.6, 2.0) * uFlash;
           vec3 c = applyHaze(col * light, vW);
           gl_FragColor = vec4(c, 1.0);

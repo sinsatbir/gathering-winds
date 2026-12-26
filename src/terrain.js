@@ -450,6 +450,7 @@ function makeMaterial(uniforms, photoTex) {
         // close by, leaf shadows get soft edges (the shadow picture is only a metre or two fine)
         if (camD < 620.0) { vec3 a1 = normalize(cross(n, vec3(0.31, 0.2, 0.93))) * 2.3, a2 = cross(n, a1); float s4 = 0.25 * (sunShadow(vW + a1, 0.0004) + sunShadow(vW - a1, 0.0004) + sunShadow(vW + a2, 0.0004) + sunShadow(vW - a2, 0.0004)); shG = mix(0.28 * shG + 0.72 * s4, shG, smoothstep(320.0, 620.0, camD)); }
         #endif
+        light *= inShade(landSun(vW.xz));
         light *= mix(0.42, 1.0, shG);   // only buildings cast into this map: a small bias, no lit strip at their feet
         #endif
         light += vec3(1.5, 1.6, 2.0) * uFlash;

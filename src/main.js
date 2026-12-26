@@ -42,6 +42,7 @@ import { Marvels } from './marvels.js';
 import { Lakes, rexSites } from './valley.js';
 import { Air44 } from './air44.js';
 import { Fx44 } from './fx44.js';
+import { LandShade, CastShade, Finish, POST_PARS, postUniforms } from './lightfx.js';
 import { Sound44 } from './sound44.js';
 import { Space, Care, MODES, roomFor51, walkRound } from './space.js';
 import { Ground44 } from './ground44.js';
@@ -114,12 +115,14 @@ let COMP = true;
 try { COMP = localStorage.getItem('gw-comp') !== 'off'; } catch (e) { /* storage unavailable */ }
 if (params.get('nocomp')) COMP = false;
 const SHARPEN = params.get('sharpen') !== null ? +params.get('sharpen') : 1;
+const POST = postUniforms();       // the finish both ways of ending the picture share (lightfx.js)
 const blitMat = new THREE.ShaderMaterial({
-  uniforms: { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uSharp: { value: 0.3 }, tBloom: { value: null }, uBloom: { value: 0 }, uT: { value: 0 }, uAA: { value: SAMPLES ? 0 : 1 } },
+  uniforms: { ...POST, tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uSharp: { value: 0.3 }, tBloom: { value: null }, uBloom: { value: 0 }, uT: { value: 0 }, uAA: { value: SAMPLES ? 0 : 1 } },
   depthTest: false, depthWrite: false,
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
   fragmentShader: `
     uniform sampler2D tSrc; uniform sampler2D tBloom; uniform vec2 uTexel; uniform float uSharp, uBloom, uT, uAA; varying vec2 vUv;
+    ${POST_PARS}
     float lq(vec3 c) { float l = dot(c, vec3(0.3, 0.59, 0.11)); return sqrt(l / (0.6 + l)); }
     vec3 tm(vec3 c) { return clamp(toneMapping(c), 0.0, 1.0); }
     void main() {
@@ -144,6 +147,7 @@ const blitMat = new THREE.ShaderMaterial({
       // light spilling from bright things (added after tone mapping, as a screen, so nothing clips), a
       // little darkening to the corners, and fine grain that hides banding in dark skies
       if (uBloom > 0.0) { vec3 b = tm(texture2D(tBloom, vUv).rgb) * uBloom; o = 1.0 - (1.0 - o) * (1.0 - b); }
+      o = post(o, vUv);
       vec2 q = vUv - 0.5; o *= 1.0 - 0.32 * dot(q, q);
       gl_FragColor = vec4(o, 1.0);
       #include <colorspace_fragment>
@@ -154,13 +158,15 @@ const blitMat = new THREE.ShaderMaterial({
 // ordinary 8-bit colour, with a grain that hides the steps), then a pass over the screen that only smooths edges, sharpens and scales up (5 plain reads a pixel)
 const SPLIT = !SAMPLES && HALF_OK; let toneRT = null;
 const VUV = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
-const toneMat = new THREE.ShaderMaterial({ uniforms: { tSrc: { value: null }, tBloom: { value: null }, uBloom: { value: 0 }, uAgx: { value: 0 } }, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: VUV,
+const toneMat = new THREE.ShaderMaterial({ uniforms: { ...POST, tSrc: { value: null }, tBloom: { value: null }, uBloom: { value: 0 }, uAgx: { value: 0 } }, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: VUV,
   fragmentShader: `#include <tonemapping_pars_fragment>
     uniform sampler2D tSrc, tBloom; uniform float uBloom, uAgx; varying vec2 vUv;
+    ${POST_PARS}
     vec3 tm(vec3 c) { return clamp(uAgx > 0.5 ? AgXToneMapping(c) : ACESFilmicToneMapping(c), 0.0, 1.0); }
     void main() {
       vec3 o = tm(texture2D(tSrc, vUv).rgb);
       if (uBloom > 0.0) o = 1.0 - (1.0 - o) * (1.0 - tm(texture2D(tBloom, vUv).rgb) * uBloom);
+      o = post(o, vUv);
       vec2 q = vUv - 0.5; o *= 1.0 - 0.32 * dot(q, q);
       gl_FragColor = vec4(mix(pow(o, vec3(0.41666)) * 1.055 - 0.055, o * 12.92, vec3(lessThanEqual(o, vec3(0.0031308)))) + (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0, 1.0);
     }` });
@@ -231,7 +237,7 @@ const bloomMat = new THREE.ShaderMaterial({
       } else c = texture2D(tSrc, vUv).rgb * 0.227 + (texture2D(tSrc, vUv + uD * 1.385).rgb + texture2D(tSrc, vUv - uD * 1.385).rgb) * 0.316 + (texture2D(tSrc, vUv + uD * 3.231).rgb + texture2D(tSrc, vUv - uD * 3.231).rgb) * 0.0703;
       gl_FragColor = vec4(c, 1.0); }`,
 });
-let preRender = null;
+let preRender = null, landShade = null, castShade = null; const finish = new Finish(POST, HALF_OK);
 function present() {
   renderer.info.reset();
   const c = renderer.domElement;
@@ -239,10 +245,11 @@ function present() {
   if (!sceneRT || sceneRT.width !== w || sceneRT.height !== h) {
     if (sceneRT) sceneRT.dispose();
     sceneRT = new THREE.WebGLRenderTarget(w, h, { type: HALF_OK ? THREE.HalfFloatType : THREE.UnsignedByteType, depthBuffer: true, stencilBuffer: true, samples: SAMPLES, ...(EL11 ? { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat } : {}) });   // (built-in graphics: two samples; the difference is hard to see, the time is not)
-    if (TAA) { sceneRT.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedInt248Type); sceneRT.depthTexture.format = THREE.DepthStencilFormat; }
+    if (HALF_OK) { sceneRT.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedInt248Type); sceneRT.depthTexture.format = THREE.DepthStencilFormat; }
     sceneRT.texture.minFilter = sceneRT.texture.magFilter = THREE.LinearFilter; sceneRT.texture.generateMipmaps = false;
   }
-  if (preRender) preRender();    // city: sun shadows, glass reflections
+  if (landShade) landShade.update(renderer, show3D.shade, sky.sunK); if (castShade) castShade.update(renderer, camera, show3D.shade, sky.sunK);
+  if (preRender && show3D.shade) preRender(); else if (preRender) { uniforms.uShadowOn.value = 0; const q = wonders || lapland; if (q && q.shAt) q.shAt.x = 1e9; }    // city: sun shadows, glass reflections
   renderer.setRenderTarget(sceneRT);
   let jx = 0, jy = 0;
   if (TAA) {      // a different sixteenth of a pixel each frame
@@ -263,6 +270,7 @@ function present() {
     for (const r of [1.0, 2.4]) { pass(bloomRT[0].texture, bloomRT[1], r / bw, 0, 1); pass(bloomRT[1].texture, bloomRT[0], 0, r / bh, 1); }
     blitQuad.material = blitMat; renderer.setRenderTarget(null); blitMat.uniforms.tBloom.value = bloomRT[0].texture;
   }
+  if (HALF_OK) finish.run(renderer, sceneRT, camera, show3D, sky.mood, uniforms.uSunColor.value, uniforms.uSunDir.value); blitQuad.material = blitMat;
   blitMat.uniforms.uBloom.value = glow ? BLOOM.k : 0; blitMat.uniforms.uT.value = (blitMat.uniforms.uT.value + 5.588) % 64;
   blitMat.uniforms.tSrc.value = sceneRT.texture;
   blitMat.uniforms.uTexel.value.set(1 / w, 1 / h);
@@ -324,6 +332,8 @@ const uniforms = {
   uRiver: { value: null }, uHasRiver: { value: 0 },
   u3DRiver: { value: 0 },        // 1 while the 3D river surface draws the flowing water
   // sun shadows (city maps): the depth map, world -> shadow-map matrix, on/off, texel size
+  // the mountains' own shadow over the whole map (lightfx.js), and how many steps a lake looks for the hills it mirrors
+  uLandTex: { value: null }, uLandRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uLandOn: { value: 0 }, uMirror: { value: 0 },
   uShadowMap: { value: null }, uShadowMat: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 }, uShadowTexel: { value: 1 / 2048 },
   // the flying area's cloud wall (maps with a corridor): fog amount per 25 m cell, its rectangle, on/off
   uWallTex: { value: null }, uWallRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uWallOn: { value: 0 }, uGold: { value: new THREE.Vector3() }, uRose: { value: new THREE.Vector3() }, uRoseD: { value: new THREE.Vector4(0, 0, 1, 0) }, uMistTex: { value: null }, uMistRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uMistOn: { value: 0 },
@@ -1361,7 +1371,16 @@ if (FAST) renderScale = 0.7; else if (INTEGRATED && !ULTRA) renderScale = TAA ? 
 // rail traffic and boats on or off. Off skips drawing (and building) them entirely, for frame rate. Remembered between visits.
 const show3D = { trees: true, bldg: true, river: true, traffic: true, boats: true };
 for (const k of ['trees', 'bldg', 'river', 'traffic', 'boats']) try { show3D[k] = localStorage.getItem('gw-' + k) !== 'off'; } catch (e) { /* storage unavailable */ }
+// light (lightfx.js): what this device starts with, until the player says otherwise
+const LIGHT = { film: true, rays: !isMobile, mirror: true, shade: !isMobile, ao: !isMobile && (!FAST || ['kander', 'crater', 'school'].includes(CHAPTER)) }, ownLight = {};
+for (const k in LIGHT) { let v = null; try { v = localStorage.getItem('gw-' + k); } catch (e) { /* storage unavailable */ } ownLight[k] = !!v; show3D[k] = v ? v !== 'off' : LIGHT[k]; }
+// a computer that stays slow even with the picture at its softest: the light it started with goes, one part at a time (never what the player chose)
+let strainSecs = 0; function easeLight(slow) {
+  strainSecs = slow && game.mode === 'fly' ? strainSecs + 1 : Math.max(0, strainSecs - 1); if (strainSecs < 7) return; strainSecs = 0;
+  const k = ['ao', 'shade', 'rays'].find((x) => show3D[x] && !ownLight[x]); if (!k) return; show3D[k] = false; apply3D(); if (settings) settings.sync(); console.info('light: ' + k + ' switched off, this device is short of time');
+}
 const apply3D = () => {
+  uniforms.uMirror.value = show3D.mirror ? (FAST || isMobile ? 14 : 22) : 0;
   if (trees) trees.group.visible = show3D.trees;
   if (buildings) buildings.group.visible = show3D.bldg;
   if (river3d) river3d.setEnabled(show3D.river);
@@ -1369,6 +1388,9 @@ const apply3D = () => {
   if (boats) boats.setEnabled(show3D.boats);
 };
 apply3D();
+// the mountains' shadow where there are mountains, and what trees and houses cast (the Canyon and Lapland have shadows of their own)
+if (HALF_OK && ['kander', 'crater', 'school'].includes(CHAPTER)) landShade = new LandShade(uniforms);
+if (HALF_OK && !wonders && !lapland && !isMobile && (trees || buildings)) castShade = new CastShade(uniforms, trees, buildings);
 // ---- the Settings panel
 settings = buildSettings({
   species: SPECIES, groups: GROUPS, maps: MAPS,
@@ -1408,9 +1430,10 @@ settings = buildSettings({
   cam: { get: () => rig.view, set: (v) => setView(v) },
   treeDist: trees ? { get: () => treeDist, set: (m) => { treeDist = m; store('gw-treedist', String(m)); } } : null,
   bldgDist: buildings ? { get: () => bldgDist, set: (m) => { bldgDist = m; store('gw-bldgdist', String(m)); } } : null,
-  show3D, set3D: (k, v) => { show3D[k] = v; store('gw-' + k, v ? 'on' : 'off'); apply3D(); if (game.paused) present(); },
+  show3D, set3D: (k, v) => { show3D[k] = v; if (k in ownLight) ownLight[k] = true; store('gw-' + k, v ? 'on' : 'off'); apply3D(); if (game.paused) present(); },
   toggles: [
     { key: 'river', label: '3D river', hint: 'Moving water surface' }, { key: 'trees', label: '3D trees' }, { key: 'bldg', label: '3D buildings' },
+    { key: 'film', label: 'Film colours', hint: 'Each map has its own mood' }, { key: 'rays', label: 'Rays of sun', hint: 'When the sun is low and ahead of you' }, ...(landShade ? [{ key: 'mirror', label: 'Mountains mirrored in the lakes' }] : []), { key: 'shade', label: 'Shadows', hint: 'Of mountains, trees and houses' }, { key: 'ao', label: 'Soft shade in corners', hint: 'Under trees, between houses, in cracks' },
     { key: 'traffic', label: 'Road and rail traffic' }, { key: 'boats', label: 'Boats on the lakes' },
   ],
   controls: { api: controls, actions: ACTIONS, keyName, fixed: FIXED_KEYS, isTouch: isMobile, edit: () => layoutEd.open() },
@@ -1454,6 +1477,7 @@ function perf(dtMs) {
   // the screen's refresh interval, from the quickest frames seen (8.3 ms at 120 Hz, 6.9 at 144)
   const quick = s[Math.floor(s.length * 0.1)] || 16.7;
   refreshMs = Math.min(refreshMs * 1.002 + 0.0001, Math.max(5.5, quick));
+  easeLight(mean > 27 && renderScale <= (gfxMode === 'ultra' ? 0.81 : gfxMode === 'sharp' && !TAA ? 0.61 : 0.51));
   // persistently slow even at the lowest resolution: say so once, with what to try
   if (mean > 45 && renderScale <= (gfxMode === 'ultra' ? 0.81 : gfxMode === 'sharp' ? 0.61 : gfxMode === 'smooth' ? 0.51 : 0.51)) slowSecs++; else slowSecs = Math.max(0, slowSecs - 1);
   if (slowSecs >= 8 && !slowTold && game.mode === 'fly') {
@@ -1873,6 +1897,6 @@ function jumpNearEnd(back = 1500) {
 }
 
 // exposed for automated tests
-window.__game = { programme, school, CALLS, callUp, aircraft, balloons, currents, ending, autocam, rig, frame, AT, ROUTE_LENGTH, lapland, visitors, BLOOM, terrain, sceneRT: () => sceneRT, ROUTE, underAt, WATERS, waterMask, isWater, get audio() { return audio; }, jumpNearEnd, THREE, solidAt, layoutEd, forceEnv: () => { const c = aircraft.cur; aircraft.cur = aircraft.cur || {}; envAt = -1e9; aircraftEnv(1e9); aircraft.cur = c; }, balloons, aircraft, predators, river3d, get village() { return village; }, trees, groundAt, clouds, boats, buildings, live, flock, game, input, camera, startFlight: () => startFlight(true), renderer, sky, living, uniforms, rig, scene, progress, ROUTE_LENGTH, AT, DRAFTS, draftAt };
+window.__game = { programme, school, CALLS, callUp, aircraft, balloons, currents, ending, autocam, rig, frame, AT, ROUTE_LENGTH, lapland, visitors, BLOOM, terrain, sceneRT: () => sceneRT, ROUTE, underAt, WATERS, waterMask, isWater, get audio() { return audio; }, jumpNearEnd, THREE, solidAt, layoutEd, show3D, apply3D, present, finish, get landShade() { return landShade; }, get castShade() { return castShade; }, forceEnv: () => { const c = aircraft.cur; aircraft.cur = aircraft.cur || {}; envAt = -1e9; aircraftEnv(1e9); aircraft.cur = c; }, balloons, aircraft, predators, river3d, get village() { return village; }, trees, groundAt, clouds, boats, buildings, live, flock, game, input, camera, startFlight: () => startFlight(true), renderer, sky, living, uniforms, rig, scene, progress, ROUTE_LENGTH, AT, DRAFTS, draftAt };
 // download the other birds' models in the background, so switching to one shows it fully textured at once
 { const pf = () => (loadDone ? setTimeout(() => prefetchBirdModels(flock.speciesName), 5000) : setTimeout(pf, 1000)); setTimeout(pf, 3000); }   // all bird models, once the map is in

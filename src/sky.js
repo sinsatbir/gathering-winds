@@ -56,6 +56,7 @@ export class Sky {
     Object.assign(this, { scene, u: uniforms, renderer, rng });
     const b = new THREE.Vector3(...baseSun).normalize();
     this.noonAz = Math.atan2(b.x, b.z);
+    this.mood = { golden: 0, night: 0, grey: 0, rays: 0 }; this.sunK = 0;
     this.tod = 0.1;           // 0 = sunrise, 0.25 = noon, 0.5 = sunset, 0.75 = midnight
     this.season = 'summer';
     this.from = 'clear'; this.to = 'clear'; this.fade = 1; this.nextIn = 120;
@@ -239,6 +240,7 @@ export class Sky {
     const L = lerp(0.14, 1.1, b); u.uPhotoLight.value.set(L * 0.72, L * 0.86, L * 1.15); u.uNight.value = 1 - b * 0.8; this._night = 1 - sstep(0.25, 0.95, b) * 0.8; u.uWet.value = 0; this.aurora = (1 - 0.94 * sstep(0.18, 0.72, b)) * (1 - gry) * lerp(0.75, 1.0, 1 - b) + (this.auroraUp || 0) * 0.95 * (1 - gry * 0.7);
     D.uZenith.value.copy(m3([0.0055, 0.011, 0.034], [0.030, 0.066, 0.185], [0.095, 0.185, 0.40])).multiplyScalar(dim); D.uHorizon.value.copy(hz); D.uMoonV.value.set(Math.sin(2.35) * Math.cos(0.40), Math.sin(0.40), Math.cos(2.35) * Math.cos(0.40)); D.uSunV.value.set(Math.sin(saz) * Math.cos(sel), sunny ? Math.sin(sel) : -0.12, Math.cos(saz) * Math.cos(sel)).normalize(); D.uNightK.value = 1; D.uDayK.value = b; D.uGreyK.value = Math.min(1, gry * 1.1); D.uGolden.value = lerp(0.10, 1, b) * (1 - gry * 0.9); D.uSunCol.value.set(1.0, lerp(0.52, 0.70, hi), lerp(0.24, 0.42, hi)).multiplyScalar(G); u.uGold.value.set(0.30, 0.155, 0.07).multiplyScalar(G * lerp(1, 0.6, hi));
     { const k = D.uGolden.value; u.uRose.value.set(0.943 * k, lerp(0.385, 0.50, G) * k, lerp(0.349, 0.26, G) * k).multiplyScalar(0.8); u.uRoseD.value.set(Math.sin(saz), 0, Math.cos(saz), 1); }
+    { const M = this.mood; M.golden = G; M.night = 1 - b * 0.8; M.grey = gry; M.rays = sunny ? G : 0; }
     this.renderer.toneMappingExposure = this.exposure * lerp(1.42, 1.18, b) * (1 - 0.10 * G); this.renderer.setClearColor(new THREE.Color(hz.x, hz.y, hz.z).convertLinearToSRGB(), 1);
   }
 
@@ -383,6 +385,8 @@ export class Sky {
     const lightElev = elev > -0.05 ? Math.max(elev, 0.06) : Math.max(0.35, -elev * 0.8);
     const ca = Math.cos(lightElev), azL = elev > -0.05 ? az : az + Math.PI;
     u.uSunDir.value.set(Math.sin(azL) * ca, Math.sin(lightElev), Math.cos(azL) * ca).normalize();
+    // for the finish (lightfx.js): how golden, dark and grey it is, how strong the rays, and how much of the sun's light can cast a shadow
+    { const g = Math.min(1, this.cur.grey * 1.1 + this.cur.cloud * 0.35), M = this.mood; M.golden = golden * day; M.night = night; M.grey = g; M.rays = day * (0.30 + 0.70 * golden) * sstep(-0.10, -0.02, elev) * (1 - 0.85 * g); this.sunK = sstep(0.0, 0.05, elev) * (1 - 0.8 * g); }
 
     // ---- weather crossfade and schedule
     this.nextIn -= dt;
