@@ -174,7 +174,6 @@ export async function load(chapter = 'kander', over = null) {
     LANE_LINES, THERMALS, LONE_SPOTS, boundsPush, inArea, FREE: !!meta.free, CORRIDOR: COR, CLOUD_WALL: meta.wall || null, EDGE_FOG: !!meta.edgeFog, progress, ROUTE_LENGTH: LENGTH, nearRoute, ROUTE: R, LIVING: !meta.features || !!meta.features.living,
     RIVERS: meta.rivers || [], FEATURES: meta.features || null, ORIGIN: meta.origin || [2619500, 1159500], BASE: meta.base, AT: at, TREE_BLUE: meta.treeBlue, TREE_CONIFER: meta.treeConifer,
     CEIL: meta.range + 1200, SUN: [0.35, 0.75, 0.56], ARRIVE_GATE: 0, FLOW: 'lake',
-    ECEF: meta.ecef2game || null, ECEF_CURVE: meta.ecefCurve || null,
     PHOTO: {
       x0: X0, z0: Z0, w: meta.tilesX * 1000, h: meta.tilesZ * 1000, hq: HQ, overview: blobs && blobs.overview ? blobs.overview : DIR + (HQ ? 'hq/' : '') + meta.overview,
       groundA: blobs && blobs.groundA ? blobs.groundA : DIR + (HQ ? 'hq/' : '') + 'ground_a.webp', hiBase: DIR + 'tiles_hi/', prefetch: !!meta.prefetch, hedgesUrl: blobs && blobs.hedges ? blobs.hedges : DIR + 'hedges.bin', defencesUrl: DIR + 'defences.json', sceneUrl: DIR + 'scene.json', light: meta.photoLight || 1,

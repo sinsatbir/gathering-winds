@@ -11,7 +11,7 @@ const DEFAULT_KEYS = {
   boost: ['KeyE', 'ControlLeft', 'ControlRight'], map: ['KeyM', '', ''], pause: ['KeyP', '', ''],
 };
 // show: auto (there when you play by touch, gone when you use keys, mouse or a controller) | always | never; layout: pad (a thumb stick) | buttons
-const DEFAULT_TOUCH = { v: 2, show: 'auto', layout: 'pad', side: 'right', pos: null, size: 100, order: 'up' };   // pos null: the layout's own spot
+const DEFAULT_TOUCH = { v: 2, show: 'auto', layout: 'pad', side: 'right', pos: null, size: 100, order: 'up', places: null };   // pos null: the layout's own spot; places: what the player has moved (layout.js)
 // other hotkeys that stay fixed (a key bound to an action stops doing these)
 export const FIXED_KEYS = { KeyF: 'stats', KeyV: 'sound', KeyT: 'tone mapping', KeyB: 'bird', KeyR: 'weather', KeyN: 'time of day', KeyZ: 'zoom in', KeyX: 'zoom out', KeyO: 'settings', KeyC: 'camera view', KeyQ: 'call something', KeyH: 'help (paused)' };
 
@@ -39,7 +39,13 @@ export const controls = {
     keys[action][slot] = code || '';
     changed();
   },
-  setTouch(k, v) { touch[k] = v; changed(); },
+  setTouch(k, v) {
+    touch[k] = v;
+    // the other thumb: the thumb's controls start from that side's own spots again (the radar and the rest stay where they were put)
+    if (k === 'side' && touch.places) { for (const g of Object.keys(touch.places)) if (g.includes('-')) delete touch.places[g]; if (!Object.keys(touch.places).length) touch.places = null; }
+    changed();
+  },
+  refresh: () => { for (const f of listeners) f(); },
   reset() { keys = clone(DEFAULT_KEYS); touch = { ...DEFAULT_TOUCH }; changed(); },
   label: (action) => keys[action].filter(Boolean).map(keyName).join(' / ') || 'unbound',
 };
@@ -58,7 +64,7 @@ export function keyName(code) {
 
 // place the three touch buttons (#alt) as set
 export function applyTouchLayout(el, mode) {
-  const on = touch.show === 'always' || (touch.show === 'auto' && mode === 'touch'), D = document.body.dataset; D.ctl = on ? 'on' : 'off'; D.input = mode; D.layout = touch.layout; D.hand = touch.side;
+  const on = touch.show === 'always' || (touch.show === 'auto' && (mode === 'touch' || document.body.classList.contains('le-on'))), D = document.body.dataset; D.ctl = on ? 'on' : 'off'; D.input = mode; D.layout = touch.layout; D.hand = touch.side;
   const t = touch, s = t.size / 100;
   el.style.left = t.side === 'left' ? 'max(14px, env(safe-area-inset-left))' : 'auto';
   el.style.right = t.side === 'left' ? 'auto' : 'max(14px, env(safe-area-inset-right))';

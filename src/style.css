@@ -489,9 +489,9 @@ html:not(.gw-loading) #loadstage { display: none; }
 /* camera view button: top-left corner while flying; the stats readout moves below it */
 #cam-btn { position: fixed; z-index: 6; display: none; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); width: 44px; height: 44px; padding: 0; border-radius: 50%; align-items: center; justify-content: center; }
 #cam-btn.show { display: flex; }
-#cam-btn svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+#cam-btn svg { width: 55%; height: 55%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 body:has(#cam-btn.show) #stats { top: calc(max(10px, env(safe-area-inset-top)) + 54px); }
-@media (max-height: 480px) { #cam-btn { width: 36px; height: 36px; } #cam-btn svg { width: 20px; height: 20px; } body:has(#cam-btn.show) #stats { top: calc(max(10px, env(safe-area-inset-top)) + 44px); } }
+@media (max-height: 480px) { #cam-btn { width: 36px; height: 36px; } body:has(#cam-btn.show) #stats { top: calc(max(10px, env(safe-area-inset-top)) + 44px); } }
 body:has(#pause:not(.hidden)) #cam-btn, body:has(#summary:not(.hidden)) #cam-btn, body:has(#settings:not(.hidden)) #cam-btn { visibility: hidden; }
 /* an entrance in the Canyon of Wonders: two dark bars, as in a film */
 #cine i{position:fixed;left:0;right:0;height:9vh;background:#05070b;z-index:3;pointer-events:none;transition:transform .9s cubic-bezier(.3,.7,.2,1)}
@@ -543,3 +543,20 @@ body.ending #summary dl { margin: 0 0 22px; font-size: 15px; }
 /* full screen: in the pause menu, where the browser has it */
 body:not(.can-full) .full-btn { display: none; }
 @media (max-width: 600px) { .title-card .skip-school { margin-top: 66px; } } @media (max-height: 480px) { .title-card .skip-school { margin-top: 58px; } }
+
+/* ---- moving and resizing the on-screen controls (layout.js) */
+#stick { box-sizing: border-box; }
+.open-layout { justify-self: start; padding: 11px 20px; font-size: 15px; border-color: rgba(255, 212, 107, 0.75); background: rgba(255, 212, 107, 0.14); }
+#layout-edit { position: fixed; inset: 0; z-index: 60; background: rgba(8, 14, 22, 0.28); touch-action: none; -webkit-user-select: none; user-select: none; } #layout-edit[hidden] { display: none; }
+.le-bar { position: absolute; box-sizing: border-box; width: min(330px, calc(100vw - 24px)); padding: 14px 16px; border-radius: 18px; text-align: center; background: rgba(14, 22, 30, 0.82); border: 1px solid rgba(255, 255, 255, 0.18); transition: opacity 0.2s; }
+.le.busy .le-bar { opacity: 0.15; } .le-title { margin: 0; font-size: 19px; } .le-note { margin: 4px 0 12px; min-height: 36px; display: grid; place-items: center; font: 13px/1.4 system-ui, sans-serif; color: rgba(255, 255, 255, 0.88); }
+.le-row { display: flex; gap: 8px; justify-content: center; align-items: center; } .le-row button { min-height: 40px; padding: 8px 16px; font: 14px system-ui, sans-serif; white-space: nowrap; } .le-done { background: rgba(255, 212, 107, 0.92); color: #1b2530; border-color: transparent; } .le-done:hover, .le-done:focus-visible { background: #ffe09a; }
+.le-box { position: absolute; left: 0; top: 0; box-sizing: border-box; border: 1.5px dashed rgba(255, 255, 255, 0.65); border-radius: 6px; cursor: move; touch-action: none; outline: none; }
+.le-box.sel { border: 2px solid #ffd46b; z-index: 2; } .le-box.clash { border-color: #ff7d6b; background: rgba(255, 90, 70, 0.16); }
+.le-h { position: absolute; width: 36px; height: 36px; touch-action: none; } .le-h::after { content: ""; position: absolute; width: 14px; height: 14px; box-sizing: border-box; border-radius: 4px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45); } .le-box.sel .le-h::after { background: #ffd46b; }
+/* most of a corner's touch area lies outside the frame, so that small buttons can still be dragged */
+.le-h.nw::after, .le-h.sw::after { right: calc(var(--in) - 7px); } .le-h.ne::after, .le-h.se::after { left: calc(var(--in) - 7px); } .le-h.nw::after, .le-h.ne::after { bottom: calc(var(--in) - 7px); } .le-h.sw::after, .le-h.se::after { top: calc(var(--in) - 7px); }
+.le-h.nw { left: calc(var(--in) - 36px); top: calc(var(--in) - 36px); cursor: nwse-resize; } .le-h.se { right: calc(var(--in) - 36px); bottom: calc(var(--in) - 36px); cursor: nwse-resize; } .le-h.ne { right: calc(var(--in) - 36px); top: calc(var(--in) - 36px); cursor: nesw-resize; } .le-h.sw { left: calc(var(--in) - 36px); bottom: calc(var(--in) - 36px); cursor: nesw-resize; }
+body.le-on :is(#settings, #pause, #title, #summary, #toast, #calls, #school, #stats, #goal) { visibility: hidden !important; }
+body.le-on :is(#stick, #alt, #alt button, #call-btn, #hud, #pause-btn, #cam-btn) { visibility: visible !important; opacity: 1 !important; }
+body.le-on #hud, body.le-on #alt, body.le-on #call-btn, body.le-on #cam-btn { display: flex; } body.le-on #stick, body.le-on #pause-btn { display: block; } body.le-on #radar { border-radius: 50%; background: rgba(14, 22, 30, 0.42); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4); }

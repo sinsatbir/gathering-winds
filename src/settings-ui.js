@@ -278,12 +278,6 @@ export function buildSettings(o) {
         ...(t.key === 'bldg' && o.bldgDist ? [add(sliderRow('Building distance', () => (o.bldgDist.get() - 400) / 3600, (v) => o.bldgDist.set(Math.round((400 + v * 3600) / 100) * 100), null,
           (v) => kmLabel(Math.round((400 + v * 3600) / 100) * 100)))] : [])])));
 
-  // ---- APIs: optional services that need the player's own key (off unless set up)
-  const apis = el('section', { class: 'tab-panel', id: 'tab-apis', role: 'tabpanel', hidden: true },
-    el('p', { class: 'sw-intro' }, 'Optional online services. Each needs your own key and an internet connection; the game is complete without them.'),
-    ...(o.photoreal ? [add(choiceRow('Photoreal city (Google 3D, needs your Map Tiles API key)', [['off', 'Off'], ['on', 'On']], () => o.photoreal.get(), o.photoreal.set))]
-      : [el('p', { class: 'sw-hint' }, 'Google Photoreal 3D: available on maps with a 3D city.')]));
-
   // ---- Audio
   const aud = el('section', { class: 'tab-panel', id: 'tab-audio', role: 'tabpanel', hidden: true },
     add(switchRow('Sound', 'V in flight', () => !o.audio.muted(), (v) => o.audio.setMuted(!v))),
@@ -322,14 +316,15 @@ export function buildSettings(o) {
     choiceRow('Show them', [['auto', 'When I play by touch'], ['always', 'Always'], ['never', 'Never']], () => T().show, (v) => K.setTouch('show', v)),
     choiceRow('Layout', [['pad', 'Thumb stick, like a controller'], ['buttons', 'Buttons, and drag to steer']], () => T().layout, (v) => K.setTouch('layout', v)),
     choiceRow('Buttons for', [['right', 'Right thumb'], ['left', 'Left thumb']], () => T().side, (v) => K.setTouch('side', v)),
-    choiceRow('Order of the buttons (top to bottom)', [['up', 'Climb · Boost · Dive'], ['down', 'Dive · Boost · Climb'], ['boost', 'Boost · Climb · Dive']], () => T().order, (v) => K.setTouch('order', v)),
-    sliderRow('Height on screen', () => (T().pos == null ? 0.85 : (T().pos - 15) / 85), (v) => K.setTouch('pos', Math.round(15 + v * 85)), null, (v) => (T().pos == null ? 'auto' : v < 0.15 ? 'top' : v > 0.85 ? 'bottom' : `${Math.round(v * 100)}%`)),
-    sliderRow('Button size', () => (T().size - 60) / 100, (v) => K.setTouch('size', Math.round(60 + v * 100)), null, () => `${T().size}%`),
   ];
+  const keyField = el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Keys'), keyNote, keyGrid);
+  const onScreen = el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'On-screen controls'),
+    el('p', { class: 'sw-intro' }, 'Put the thumb controls, the radar and the other buttons anywhere on the screen, and make each one as big as you like. Upright and sideways screens keep their own places.'),
+    el('button', { type: 'button', class: 'chip open-layout', id: 'open-layout', onclick: () => C.edit() }, 'Move and resize on the screen'),
+    el('p', { class: 'sw-intro' }, 'With keys and mouse or a game controller the thumb controls stay out of the picture; touch the screen and they come back.'),
+    ...touchRows.map((r) => add(r)));
   const ctl = el('section', { class: 'tab-panel', id: 'tab-controls', role: 'tabpanel', hidden: true },
-    el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Keys'), keyNote, keyGrid),
-    el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'On-screen controls'), el('p', { class: 'sw-intro' }, 'With keys and mouse or a game controller they stay out of the picture; touch the screen and they come back. Changes show straight away.'),
-      ...touchRows.map((r) => add(r))),
+    ...(C.isTouch ? [onScreen, keyField] : [keyField, onScreen]),
     el('button', { type: 'button', class: 'link reset-controls', onclick: () => { K.reset(); syncAll(); } }, 'Reset controls to default'));
 
   // ---- help (how to play) and credits: kept in the page as #help-src, moved in here
@@ -345,7 +340,7 @@ export function buildSettings(o) {
   }
 
   // ---- tabs
-  const tabs = [['map', 'Map', mapP], ['bird', 'Bird', birdP], ['world', 'World', world], ['graphics', 'Graphics', gfx], ['audio', 'Audio', aud], ['controls', 'Controls', ctl], ['apis', 'APIs', apis], ['help', 'Help', help], ['credits', 'Credits', credits]];
+  const tabs = [['map', 'Map', mapP], ['bird', 'Bird', birdP], ['world', 'World', world], ['graphics', 'Graphics', gfx], ['audio', 'Audio', aud], ['controls', 'Controls', ctl], ['help', 'Help', help], ['credits', 'Credits', credits]];
   const tabBtns = tabs.map(([id, label], i) => el('button', { type: 'button', role: 'tab', id: 'tabbtn-' + id, 'aria-controls': 'tab-' + id, class: 'tab', onclick: () => show(id) }, label, el('kbd', {}, String(i + 1))));
   const tabList = el('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Settings sections' }, ...tabBtns);
   tabList.addEventListener('keydown', (e) => {
@@ -364,7 +359,7 @@ export function buildSettings(o) {
     const b = document.getElementById('tabbtn-' + id); if (b && b.scrollIntoView) b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   const done = el('button', { type: 'button', id: 'settings-close', onclick: () => close() }, 'Done');
-  card.replaceChildren(el('div', { class: 'set-head' }, el('h2', {}, 'Settings'), done), tabList, el('div', { class: 'tab-body' }, mapP, birdP, world, gfx, aud, ctl, apis, help, credits));
+  card.replaceChildren(el('div', { class: 'set-head' }, el('h2', {}, 'Settings'), done), tabList, el('div', { class: 'tab-body' }, mapP, birdP, world, gfx, aud, ctl, help, credits));
   try { const t = localStorage.getItem('gw-settings-tab'); show(tabs.some(([id]) => id === t) ? t : 'map'); } catch (e) { show('map'); }
 
   let lastFocus = null;

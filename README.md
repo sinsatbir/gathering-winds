@@ -30,7 +30,7 @@ sound is packaged in `public/data/`.
 
 ## Controls
 - The first time, the game opens with **First Flight**, a short tutorial over Lake Thun that shows the controls one at a time. It is always there in Settings > Map (`?chapter=school`).
-- **Keys and mouse, touch, or a game controller:** what is on the screen follows what you use. By touch: a thumb stick, a boost button and ✦ to call something (a second layout with ▲ » ▼ buttons, sizes and sides are in Settings > Controls). With keys, mouse or a controller those stay out of the picture.
+- **Keys and mouse, touch, or a game controller:** what is on the screen follows what you use. By touch: a thumb stick, a boost button and ✦ to call something (a second layout with ▲ » ▼ buttons is in Settings > Controls). **Move and resize on the screen**, in the same place, lets you drag every control and the radar where you want it and pull its corners to resize it; upright and sideways screens keep their own places. With keys, mouse or a controller those stay out of the picture.
 - **Q** (✦ by touch, X on a controller) lists what can be called across your way on each map; Shift+number calls it at once.
 - **Steer:** press and hold where you want the flock to go (touch: drag from where your thumb lands), or arrows / A D.
 - **Climb / dive:** the ▲ ▼ buttons, W S, arrows, Space / Shift or the mouse wheel. **Boost:** » button, E or Ctrl.

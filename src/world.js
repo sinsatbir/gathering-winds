@@ -38,9 +38,6 @@ export function draftAt(D, s) {
   return { x: a[0] + (b[0] - a[0]) * u, z: a[1] + (b[1] - a[1]) * u, y: a[2] + (b[2] - a[2]) * u,
     tx: (b[0] - a[0]) / l, tz: (b[1] - a[1]) / l, ty: (b[2] - a[2]) / l };
 }          // point on the route at a distance (m) from its start
-// Earth-centred (ECEF) -> game matrix, for Google's photorealistic 3D tiles (city maps)
-export const ECEF = W.ECEF || null;
-export const ECEF_CURVE = W.ECEF_CURVE || null;
 
 // lakes: each has an id (the value waterMask returns) and its own surface level
 export const WATERS = W.WATERS || [{ id: 1, level: WATER_Y, lake: LAKE }];

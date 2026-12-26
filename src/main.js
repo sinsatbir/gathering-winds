@@ -10,12 +10,11 @@ import { DRAFTS, draftAt, CORRIDOR, ROUTE, MAP as MAPB, CLOUD_WALL, EDGE_FOG } f
 import { buildCloudWall } from './cloudwall.js';
 import { waterMask, isWater, waterLevelAt } from './world.js';
 import { setUnderHeight, solidFor, underAt } from './world.js';
-import { ECEF, CITY, solidAt, setBuildingHeight, valleyDir, headingOf, groundAt, LAKE, WATERS, GOAL, SUN, PHOTO, NAME, CHAPTER, CREDIT, ARRIVE_GATE, nearRoute, progress, ROUTE_LENGTH, LIVING, FEATURES, AT, START } from './world.js';
+import { CITY, solidAt, setBuildingHeight, valleyDir, headingOf, groundAt, LAKE, WATERS, GOAL, SUN, PHOTO, NAME, CHAPTER, CREDIT, ARRIVE_GATE, nearRoute, progress, ROUTE_LENGTH, LIVING, FEATURES, AT, START } from './world.js';
 import { Sky, SEASONS, TIMES, TIME_LABELS, WEATHER_OPTS, SEASON_LABELS } from './sky.js';
 import { Living } from './living.js';
 import { Boats } from './boats.js';
 import { Buildings } from './buildings.js';
-import { startPhotoreal } from './photoreal.js';
 import { Trees } from './trees.js';
 import { River3D } from './river3d.js';
 import { buildSettings, drawBird, drawBirdCard, birdPhotosReady } from './settings-ui.js';
@@ -53,6 +52,7 @@ import { Aircraft, updateAircraftEnv } from './aircraft.js';
 import { Visitors, VISITORS, SUMMON } from './visitors.js';
 import { Predators, FeatherPuff } from './predators.js';
 import { controls, applyTouchLayout, ACTIONS, keyName, FIXED_KEYS } from './controls.js';
+import { applyPlaces, placeCalls, nearPause, layoutEditor } from './layout.js';
 import { Radar } from './hud.js';
 import { makeRng } from './noise.js';
 import { smooth } from './noise.js';
@@ -466,57 +466,6 @@ const buildings = FEATURES.buildings ? new Buildings(scene, uniforms, groundAt, 
 const landmarks = null;
 // a map with a flying area: the bank of cloud round its edge
 if (CLOUD_WALL) buildCloudWall(scene, uniforms, CLOUD_WALL, groundAt);
-// Google's photorealistic 3D city (optional, needs the player's Map Tiles API key and the internet)
-let photo = null, photoOn = false, photoStarting = false;
-const attrEl = document.createElement('div'); attrEl.id = 'photo-attr'; attrEl.style.cssText = 'position:fixed;left:8px;bottom:6px;z-index:5;font:11px system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px #000;pointer-events:none;display:none;max-width:70vw';
-document.body.appendChild(attrEl);
-function photoHide(on) {
-  // the map's own ground, water, buildings and trees give way to the photogrammetry mesh
-  for (const o of scene.children) if (o.userData.mapLayer) o.visible = !on;
-  if (buildings) buildings.group.visible = !on && show3D.bldg;
-  if (trees) trees.group.visible = !on && show3D.trees;
-  // Google's mesh has its own bridges, 'L' structure and landmarks: hide ours (traffic, trains, boats stay)
-  if (living) { if (living.bridgeMesh) living.bridgeMesh.visible = !on; if (living.viaductMesh) living.viaductMesh.visible = !on; }
-  if (landmarks) landmarks.group.visible = !on;
-  uniforms.uShadowOn.value = 0;
-}
-async function setPhotoreal(on) {
-  let key = '';
-  try { key = localStorage.getItem('gw-gkey') || ''; } catch (e) { /* storage unavailable */ }
-  if (on && !key) {
-    key = (window.prompt('Paste your Google Maps Platform API key (with the Map Tiles API enabled). It stays in this browser only.') || '').trim();
-    if (!key) return;
-    store('gw-gkey', key);
-  }
-  photoOn = on; store('gw-photoreal', on ? 'on' : 'off');
-  if (!on) { if (photo) { photo.dispose(); photo = null; } photoHide(false); attrEl.style.display = 'none'; return; }
-  if (photo || photoStarting) return;
-  // stay inside Google's free tier: the first 1,000 photoreal sessions a month cost nothing (each
-  // start of the photoreal city is one billed "root" request; the tiles after it are not billed).
-  // The game stops itself at 900 this month, counted in this browser.
-  const month = new Date().toISOString().slice(0, 7);
-  let used = { m: month, n: 0 };
-  try { const u = JSON.parse(localStorage.getItem('gw-gusage') || 'null'); if (u && u.m === month) used = u; } catch (e) { /* none yet */ }
-  if (used.n >= 900) { toast(`Photoreal city paused until next month: ${used.n} of the 1,000 free sessions used`); photoOn = false; store('gw-photoreal', 'off'); return; }
-  used.n++; store('gw-gusage', JSON.stringify(used));
-  photoStarting = true;
-  try {
-    photo = await startPhotoreal({ scene, camera, renderer, key, uniforms, onAttribution: (t) => { attrEl.textContent = 'Google' + (t ? ' · ' + t : ''); } });
-    if (photo) {
-      photo.tiles.addEventListener('load-error', (e) => {
-        console.warn('photoreal', e);
-        if (e && e.tile) return;                     // one tile failed: the rest still stream
-        // the root failed: wrong key, API not enabled, or no internet here (the claude.ai page can't
-        // reach Google): back to the map's own city, and ask for the key again next time
-        toast('Photoreal city could not load: check the API key and that the Map Tiles API is enabled (it works in the PC version, not inside claude.ai)');
-        try { localStorage.removeItem('gw-gkey'); } catch (err) { /* storage unavailable */ }
-        setPhotoreal(false);
-      });
-      photoHide(true); attrEl.style.display = 'block';
-    }
-  } catch (e) { console.warn('photoreal', e); toast('Photoreal city could not start here'); photoOn = false; }
-  photoStarting = false;
-}
 markLayer('buildings');
 // 3D trees on the photo's tree crowns, found as each sharp photo tile streams in (desktop)
 // the bocage's hedgerows (maps that have them traced)
@@ -735,9 +684,9 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 // ---- how you are playing: by touch, with keys and mouse, or with a game controller. What is on the screen follows it.
 let inputMode = isMobile ? 'touch' : 'keys';
-function setInput(m) { if (m === inputMode) return; inputMode = m; applyTouchLayout(altEl, m); if (m !== 'touch') { stick.x = stick.y = 0; altBtn = 0; boostBtn = false; } }
+function setInput(m) { if (m === inputMode) return; inputMode = m; layControls(); if (m !== 'touch') { stick.x = stick.y = 0; altBtn = 0; boostBtn = false; } }
 addEventListener('pointerdown', (e) => setInput(e.pointerType === 'touch' ? 'touch' : 'keys'), true);
-addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && Math.abs(e.movementX) + Math.abs(e.movementY) > 2) { setInput('keys'); const near = e.clientY < 90 && e.clientX > innerWidth - 330; pauseBtn.classList.toggle('peek', near); } }, true);
+addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && Math.abs(e.movementX) + Math.abs(e.movementY) > 2) { setInput('keys'); const near = nearPause(e.clientX, e.clientY); pauseBtn.classList.toggle('peek', near); } }, true);
 addEventListener('keydown', (e) => { if (!e.isTrusted || e.key !== 'Unidentified') setInput('keys'); }, true);
 
 // ---- what can be called across your way on this map: Q or Shift+number, the ✦ button, or X on a controller
@@ -749,7 +698,7 @@ const CALLS = lapland ? [['The sleigh', () => lapland.life.call(1, flock.anchor,
 const callsEl = document.getElementById('calls'), callBtn = document.getElementById('call-btn'); let callSel = 0;
 CALLS.forEach(([n], i) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.innerHTML = `<kbd>${i + 1}</kbd><span>${n}</span>`; b.addEventListener('click', () => callUp(i)); callsEl.appendChild(b); });
 const callsOpen = () => !callsEl.classList.contains('hidden');
-function showCalls(on) { callsEl.classList.toggle('hidden', !on); callSel = 0; markCall(); }
+function showCalls(on) { if (on) placeCalls(callsEl); callsEl.classList.toggle('hidden', !on); callSel = 0; markCall(); }
 const markCall = () => [...callsEl.children].forEach((b, i) => b.classList.toggle('sel', inputMode === 'pad' && i === callSel));
 function callUp(i) { const c = CALLS[i]; if (!c || game.mode !== 'fly') return; showCalls(false); game.called = (game.called || 0) + 1; if (programme && c[2]) programme.saw(c[2]); const m = c[1](); if (m) toast(m); }
 callBtn.addEventListener('click', () => { showCalls(!callsOpen()); callBtn.blur(); });
@@ -793,8 +742,10 @@ let altBtn = 0;
 let boostBtn = false;
 const boostEl = document.getElementById('boost');
 const altEl = document.getElementById('alt');
-applyTouchLayout(altEl, inputMode);
-controls.onChange(() => applyTouchLayout(altEl, inputMode));
+function layControls() { applyTouchLayout(altEl, inputMode); applyPlaces(); }
+layControls();
+controls.onChange(layControls);
+const layoutEd = layoutEditor({ onRadar: () => { radar.size = 0; }, onClose: () => { if (settings) settings.sync(); const b = document.getElementById('open-layout'); if (b) b.focus(); } });
 // the thumb stick: turn, climb and dive with one thumb
 const stick = { x: 0, y: 0, id: null }, stickEl = document.getElementById('stick'), knob = stickEl.querySelector('i');
 { const set = (e) => { const r = stickEl.getBoundingClientRect(), R = r.width * 0.36; let x = (e.clientX - r.left - r.width / 2) / R, y = (e.clientY - r.top - r.height / 2) / R; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } knob.style.transform = `translate3d(${(x * R).toFixed(1)}px, ${(y * R).toFixed(1)}px, 0)`; const dz = (v) => Math.sign(v) * Math.max(0, Math.abs(v) - 0.16) / 0.84; stick.x = dz(x); stick.y = dz(y); };
@@ -805,6 +756,7 @@ const padWas = [];
 function padButtons(pad) {
   const hit = (i) => { const d = !!(pad.buttons[i] && pad.buttons[i].pressed), n = d && !padWas[i]; padWas[i] = d; return n; }, P = Array.from({ length: 17 }, (_, i) => hit(i));
   if (P.some(Boolean) || Math.abs(pad.axes[0] || 0) > 0.35 || Math.abs(pad.axes[1] || 0) > 0.35) setInput('pad');
+  if (layoutEd.isOpen()) { if (P[1]) layoutEd.close(false); return; }
   if (settings && settings.isOpen()) { if (P[1]) settings.close && settings.close(); return; }
   if (game.mode === 'title') { if ((P[0] || P[9]) && !document.getElementById('start').disabled && !document.documentElement.classList.contains('gw-loading')) startFlight(); return; }
   if (game.mode === 'summary') { if (P[0]) document.getElementById('next-stage').click(); return; }
@@ -1245,6 +1197,7 @@ document.getElementById('to-title').addEventListener('click', () => {
 });
 // ---- options: all in the Settings panel (title screen and pause menu); the title and pause
 // cards show a summary of the current choices, which opens Settings when clicked
+for (const k of ['gw-gkey', 'gw-gusage', 'gw-photoreal']) try { localStorage.removeItem(k); } catch (e) { /* storage unavailable */ }   // left over from an online city that is gone: no key stays behind
 const store = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* storage unavailable */ } };
 const MAPS = [
   { id: 'school', name: 'First Flight', sub: 'A short tutorial over Lake Thun', thumb: "background-image: url('data/kander/overview.jpg'); background-size: 170%; background-position: 78% 2%;" },
@@ -1409,13 +1362,12 @@ settings = buildSettings({
   cam: { get: () => rig.view, set: (v) => setView(v) },
   treeDist: trees ? { get: () => treeDist, set: (m) => { treeDist = m; store('gw-treedist', String(m)); } } : null,
   bldgDist: buildings ? { get: () => bldgDist, set: (m) => { bldgDist = m; store('gw-bldgdist', String(m)); } } : null,
-  photoreal: ECEF ? { get: () => (photoOn ? 'on' : 'off'), set: (v) => setPhotoreal(v === 'on') } : null,
   show3D, set3D: (k, v) => { show3D[k] = v; store('gw-' + k, v ? 'on' : 'off'); apply3D(); if (game.paused) present(); },
   toggles: [
     { key: 'river', label: '3D river', hint: 'Moving water surface' }, { key: 'trees', label: '3D trees' }, { key: 'bldg', label: '3D buildings' },
     { key: 'traffic', label: 'Road and rail traffic' }, { key: 'boats', label: 'Boats on the lakes' },
   ],
-  controls: { api: controls, actions: ACTIONS, keyName, fixed: FIXED_KEYS, isTouch: isMobile },
+  controls: { api: controls, actions: ACTIONS, keyName, fixed: FIXED_KEYS, isTouch: isMobile, edit: () => layoutEd.open() },
   world: {
     pred: { get: () => predators.level, set: (v) => { store('gw-pred', v); predators.setLevel(v, flock.speciesName); } },
     air: { na: PERIOD ? 'Not available for this map' : null, get: () => (aircraft.enabled ? 'on' : 'off'), set: (v) => { aircraft.enabled = !PERIOD && !lapland && v === 'on'; store('gw-air', v); } },
@@ -1872,8 +1824,6 @@ function jumpNearEnd(back = 1500) {
 }
 
 // exposed for automated tests
-window.__game = { programme, school, CALLS, callUp, aircraft, balloons, currents, ending, autocam, rig, frame, AT, ROUTE_LENGTH, lapland, visitors, BLOOM, terrain, sceneRT: () => sceneRT, ROUTE, underAt, WATERS, waterMask, isWater, get audio() { return audio; }, jumpNearEnd, THREE, solidAt, setPhotoreal, get photo() { return photo; }, forceEnv: () => { const c = aircraft.cur; aircraft.cur = aircraft.cur || {}; envAt = -1e9; aircraftEnv(1e9); aircraft.cur = c; }, balloons, aircraft, predators, river3d, get village() { return village; }, trees, groundAt, clouds, boats, buildings, live, flock, game, input, camera, startFlight: () => startFlight(true), renderer, sky, living, uniforms, rig, scene, progress, ROUTE_LENGTH, AT, DRAFTS, draftAt };
-// the photoreal city comes back on if it was on last time (and a key is stored)
-try { if (ECEF && localStorage.getItem('gw-photoreal') === 'on' && localStorage.getItem('gw-gkey')) setPhotoreal(true); } catch (e) { /* storage unavailable */ }
+window.__game = { programme, school, CALLS, callUp, aircraft, balloons, currents, ending, autocam, rig, frame, AT, ROUTE_LENGTH, lapland, visitors, BLOOM, terrain, sceneRT: () => sceneRT, ROUTE, underAt, WATERS, waterMask, isWater, get audio() { return audio; }, jumpNearEnd, THREE, solidAt, layoutEd, forceEnv: () => { const c = aircraft.cur; aircraft.cur = aircraft.cur || {}; envAt = -1e9; aircraftEnv(1e9); aircraft.cur = c; }, balloons, aircraft, predators, river3d, get village() { return village; }, trees, groundAt, clouds, boats, buildings, live, flock, game, input, camera, startFlight: () => startFlight(true), renderer, sky, living, uniforms, rig, scene, progress, ROUTE_LENGTH, AT, DRAFTS, draftAt };
 // download the other birds' models in the background, so switching to one shows it fully textured at once
 { const pf = () => (loadDone ? setTimeout(() => prefetchBirdModels(flock.speciesName), 5000) : setTimeout(pf, 1000)); setTimeout(pf, 3000); }   // all bird models, once the map is in
