@@ -17,6 +17,7 @@ const T = 1000, PX = 4;          // chunk size, river-map cell size (m)
 
 export class River3D {
   constructor(scene, uniforms, terrain, groundAt) {
+    this.first = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });      // (kept for good, so the program outlives the stretches of river that come and go)
     Object.assign(this, { scene, u: uniforms, terrain, groundAt });
     this.group = new THREE.Group(); this.group.name = 'river3d'; scene.add(this.group);
     this.chunks = new Map(); this.t = 0; this.enabled = true;

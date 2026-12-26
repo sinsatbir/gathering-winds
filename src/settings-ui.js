@@ -276,7 +276,7 @@ export function buildSettings(o) {
       el('p', { class: 'sw-intro' }, 'They look best but cost frame rate. Turn any off for a smoother game.'),
       ...o.toggles.filter((t) => !WORLD_TOGGLES.includes(t.key)).flatMap((t) => [add(switchRow(t.label, t.hint, () => o.show3D[t.key], (v) => o.set3D(t.key, v))),
         // how far out the 3D trees and buildings reach (they dissolve in at the edge; farther costs frame rate)
-        ...(t.key === 'trees' && o.treeDist ? [add(sliderRow('Tree distance', () => (o.treeDist.get() - 300) / 1700, (v) => o.treeDist.set(Math.round((300 + v * 1700) / 50) * 50), null,
+        ...(t.key === 'trees' && o.treeDist ? [add(sliderRow('Tree distance', () => (o.treeDist.get() - 300) / 2700, (v) => o.treeDist.set(Math.round((300 + v * 2700) / 50) * 50), null,
           (v) => kmLabel(Math.round((300 + v * 1700) / 50) * 50)))] : []),
         ...(t.key === 'bldg' && o.bldgDist ? [add(sliderRow('Building distance', () => (o.bldgDist.get() - 400) / 3600, (v) => o.bldgDist.set(Math.round((400 + v * 3600) / 100) * 100), null,
           (v) => kmLabel(Math.round((400 + v * 3600) / 100) * 100)))] : [])])));

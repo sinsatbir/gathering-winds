@@ -97,15 +97,21 @@ export class Lapland {
   // ---- moon shadows: what the trees, houses and hills look like from the moon, redrawn only when the view has moved on
   shadows(renderer, cam, u) {
     const S = 2048, R = 1050, L = u.uSunDir.value;
-    if (!this.shCam) { this.shCam = new THREE.OrthographicCamera(-R, R, R, -R, 10, 9000); this.shRT = new THREE.WebGLRenderTarget(S, S, { depthBuffer: true, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.shRT.depthTexture = new THREE.DepthTexture(S, S, THREE.UnsignedIntType); this.shS = new THREE.Scene(); this.shAt = new THREE.Vector3(1e9, 0, 0); this.shL = new THREE.Vector3(); this.shW = 0; }
+    if (!this.shCam) { this.shCam = new THREE.OrthographicCamera(-R, R, R, -R, 10, 9000); this.shPair = [0, 1].map(() => { const t = new THREE.WebGLRenderTarget(S, S, { depthBuffer: true, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); t.depthTexture = new THREE.DepthTexture(S, S, THREE.UnsignedIntType); return t; }); this.shI = 0; this.shRT = this.shPair[0]; this.shS = new THREE.Scene(); this.shAt = new THREE.Vector3(1e9, 0, 0); this.shL = new THREE.Vector3(); this.shW = 0; }
+    if (this.shJob) { this._shGo(renderer, u); return; }
     const f = this._sf || (this._sf = new THREE.Vector3()); cam.getWorldDirection(f); f.y = 0; f.normalize(); const cx = cam.position.x + f.x * R * 0.62, cz = cam.position.z + f.z * R * 0.62; this.shW--;
     const grown = this.trees.meshes.size !== this.shN; if (grown) this.shOld = (this.shOld || 0) + 1; if (Math.hypot(cx - this.shAt.x, cz - this.shAt.z) < 190 && this.shL.dot(L) > 0.9996 && !(grown && this.shOld > 50)) return; if (this.shW > 0) return; this.shW = 12; this.shN = this.trees.meshes.size; this.shOld = 0; this.shAt.set(cx, 0, cz); this.shL.copy(L);
     const y = groundAt(cx, cz), C = this.shCam; C.position.set(cx + L.x * 4000, y + L.y * 4000, cz + L.z * 4000); C.up.set(0, 1, 0); C.lookAt(cx, y, cz); C.updateMatrixWorld();
     // steady texels: the picture moves in whole steps, so shadow edges don't crawl
     const px = 2 * R / S, q = this._sq || (this._sq = new THREE.Vector3()), e = C.matrixWorld.elements; q.set(C.position.x, C.position.y, C.position.z); const a = q.x * e[0] + q.y * e[1] + q.z * e[2], b = q.x * e[4] + q.y * e[5] + q.z * e[6], da = Math.round(a / px) * px - a, db = Math.round(b / px) * px - b; C.position.x += e[0] * da + e[4] * db; C.position.y += e[1] * da + e[5] * db; C.position.z += e[2] * da + e[6] * db; C.updateMatrixWorld(); C.updateProjectionMatrix();
-    const X = this.shS.children; X.length = 0; for (const m of this.trees.shades(cx, cz, R * 1.05)) X.push(m); for (const m of this.village.shades(cx, cz, R * 1.2)) X.push(m);
-    const rt = renderer.getRenderTarget(); renderer.setRenderTarget(this.shRT); renderer.clear(); renderer.render(this.shS, C); renderer.setRenderTarget(rt); X.length = 0;
-    u.uShadowMap.value = this.shRT.depthTexture; u.uShadowTexel.value = 1.4 / S; u.uShadowOn.value = 1; u.uShadowMat.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(C.projectionMatrix).multiply(C.matrixWorldInverse);
+    // drawn beside the map in use, a few pieces a frame, and swapped in when done: all in one go it held the picture for a moment, most of all by day while the sun moves
+    this.shJob = { L: [...this.village.shades(cx, cz, R * 1.2), ...this.trees.shades(cx, cz, R * 1.05)], fresh: true }; this._shGo(renderer, u);
+  }
+  _shGo(renderer, u) {
+    const J = this.shJob, X = this.shS.children, C = this.shCam, T = this.shPair[this.shI ^ 1], first = u.uShadowOn.value < 0.5, rt = renderer.getRenderTarget(), au = renderer.autoClear; let load = 0; X.length = 0;
+    while (J.L.length && (first || load < 1)) { const m = J.L.pop(), g = m.geometry; X.push(m); load += 0.03 + ((g.index ? g.index.count : g.attributes.position.count) / 3) * (g.isInstancedBufferGeometry && isFinite(g.instanceCount) ? g.instanceCount : m.count || 1) / 90000; }
+    renderer.setRenderTarget(T); if (J.fresh) { renderer.clear(); J.fresh = false; } renderer.autoClear = false; renderer.render(this.shS, C); renderer.autoClear = au; renderer.setRenderTarget(rt); X.length = 0; if (J.L.length) return;
+    this.shJob = null; this.shI ^= 1; this.shRT = T; u.uShadowMap.value = T.depthTexture; u.uShadowTexel.value = 1.4 / T.width; u.uShadowOn.value = 1; u.uShadowMat.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(C.projectionMatrix).multiply(C.matrixWorldInverse);
   }
 
   movers(A) { return this.village.bodies(A).concat(this.life.bodies(A)); }

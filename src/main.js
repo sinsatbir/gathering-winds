@@ -51,7 +51,7 @@ import { Clouds } from './clouds.js';
 import { LiveImagery } from './imagery-live.js';
 import { BigMap } from './map.js';
 import { Balloons, balloonKnock } from './balloons.js';
-import { Aircraft, updateAircraftEnv } from './aircraft.js';
+import { Aircraft, updateAircraftEnv, warmAircraft } from './aircraft.js';
 import { Visitors, VISITORS, SUMMON } from './visitors.js';
 import { Predators, FeatherPuff } from './predators.js';
 import { controls, applyTouchLayout, ACTIONS, keyName, FIXED_KEYS } from './controls.js';
@@ -514,7 +514,7 @@ if (sound44) {
   fetch(PHOTO.defencesUrl).then((r) => r.json()).then((d) => { sound44.beach = d.wall; }).catch(() => {});
   if (air44) air44.onEvent = (k, p) => { if (k === 'bombs') { if (fx44) fx44.dropBombs(p.p, p.v, p.n || 6); } else if (k === 'flak') sound44.crack(p.x, p.y, p.z); else if (k === 'mg') sound44.burst(p.x, p.y, p.z); else if (k === 'lightflak') { sound44.burst(p.x, p.y, p.z, 8, 6); if (fx44) fx44.flash(p.x, p.y, p.z, 5); } else if (k === 'jettrail') { if (fx44) fx44.jetTrail(p.x, p.y, p.z); } else if (k === 'rare') toast(`Look! ${p}`); else if (k === 'rifle') { if (fx44) fx44.muzzle(p.x, p.y, p.z); if (p.near && Math.random() < 0.5) sound44.burst(p.x, p.y, p.z, 1 + Math.floor(Math.random() * 3), 5); } };
 }
-const trees = FEATURES.trees && built.tileBlob && !isMobile ? new Trees(scene, uniforms, groundAt, { hiBase: PHOTO.hiBase, hiUrl: PHOTO.hiUrl, tileBlob: built.tileBlob, flora: wonders && wonders.flora }) : null;
+const trees = FEATURES.trees && built.tileBlob && !(isMobile && wonders) ? new Trees(scene, uniforms, groundAt, { phone: isMobile, hiBase: isMobile ? null : PHOTO.hiBase, hiUrl: PHOTO.hiUrl, tileBlob: built.tileBlob, flora: wonders && wonders.flora }) : null;
 // Canyon of Wonders: its own groves and grass on the canyon slopes, and no trees standing in the rivers or under the sequoias
 if (wonders) { wonders.lakes = new Lakes(scene, uniforms); wonders.glades = rexSites(wonders.lakes); if (wonders.gate) sky.noonAz = Math.atan2(wonders.gate.fx, wonders.gate.fz) + (0.25 - 0.007) * Math.PI * 1.6; }     // the morning sun stands in Heaven's Gate as you fly toward it
 if (trees && wonders) { trees.extra = (k) => wonders.treeExtra(k); trees.reject = (x, z) => wonders.treeReject(x, z); }
@@ -523,8 +523,8 @@ markLayer('trees');
 // how far out the 3D buildings reach (they dissolve in at the edge), like the trees
 let bldgDist = isMobile ? 1300 : FAST ? 1200 : 2400;
 try { const b = +localStorage.getItem('gw-bldgdist'); if (b >= 400 && b <= 4000) bldgDist = b; } catch (e) { /* storage unavailable */ }
-let treeDist = FAST ? 550 : ULTRA ? 1600 : 800;   // Fast: a shorter forest draw distance unless the player set one
-try { const v = +localStorage.getItem('gw-treedist'); if (v >= 300 && v <= 2000) treeDist = v; } catch (e) { /* storage unavailable */ }
+let ownTrees = false, treeDist = isMobile ? 1100 : FAST ? 1600 : ULTRA ? 3000 : 2300;   // how far the wood stands up from the ground (farwood.js), unless the player set it
+try { const v = +localStorage.getItem('gw-treedist'); if (v >= 300 && v <= 3000) { treeDist = v; ownTrees = true; } } catch (e) { /* storage unavailable */ }
 // 3D river surface over the flowing rivers (desktop)
 const river3d = FEATURES.rivers && built.chunkList && !isMobile ? new River3D(scene, uniforms, built, groundAt) : null;
 markLayer('rivers');
@@ -1380,7 +1380,7 @@ let strainSecs = 0, easing = null; const easeTried = new Set(); function easeLig
   const set = (k, v) => { show3D[k] = v; apply3D(); if (settings) settings.sync(); };
   if (easing) { if (game.mode !== 'fly' || ++easing.t < 8) return; if (mean > easing.mean * 0.9 && !ownLight[easing.k]) set(easing.k, true); else console.info('light: ' + easing.k + ' stays off, this device is short of time'); easing = null; strainSecs = 0; return; }
   strainSecs = softest && mean > 40 && game.mode === 'fly' ? strainSecs + 1 : Math.max(0, strainSecs - 1); if (strainSecs < 8) return; strainSecs = 0;
-  const k = ['ao', 'shade', 'rays'].find((x) => show3D[x] && !ownLight[x] && !easeTried.has(x)); if (!k) return; easeTried.add(k); easing = { k, mean, t: 0 }; set(k, false);
+  const k = ['ao', 'shade', 'rays'].find((x) => show3D[x] && !ownLight[x] && !easeTried.has(x)); if (!k) { if (trees && trees.wood && treeDist > 800 && !ownTrees) { treeDist = Math.max(600, Math.round(treeDist * 0.6)); if (settings) settings.sync(); console.info('trees: drawn out to ' + treeDist + ' m, this device is short of time'); } return; } easeTried.add(k); easing = { k, mean, t: 0 }; set(k, false);
 }
 const apply3D = () => {
   uniforms.uMirror.value = show3D.mirror ? (FAST || isMobile ? 14 : 22) : 0;
@@ -1431,7 +1431,7 @@ settings = buildSettings({
       : v > 42 ? 'Faster than default' : 'Between realistic and default'),
   },
   cam: { get: () => rig.view, set: (v) => setView(v) },
-  treeDist: trees ? { get: () => treeDist, set: (m) => { treeDist = m; store('gw-treedist', String(m)); } } : null,
+  treeDist: trees ? { get: () => treeDist, set: (m) => { treeDist = m; ownTrees = true; store('gw-treedist', String(m)); } } : null,
   bldgDist: buildings ? { get: () => bldgDist, set: (m) => { bldgDist = m; store('gw-bldgdist', String(m)); } } : null,
   show3D, set3D: (k, v) => { show3D[k] = v; if (k in ownLight) ownLight[k] = true; store('gw-' + k, v ? 'on' : 'off'); apply3D(); if (game.paused) present(); },
   toggles: [
@@ -1580,7 +1580,7 @@ paintStart();
 // sky reflections on the aircraft follow the sky (refreshed while one is about)
 let envAt = -1e9;
 function aircraftEnv(t) {
-  if (visitors || !aircraft.cur || t - envAt < 20) return;
+  if (visitors || (!aircraft.cur && t !== -1) || t - envAt < 20) return;
   envAt = t;
   const sk = uniforms.uSkyColor.value, sun = uniforms.uSunColor.value;
   const top = new THREE.Color(sk.x * 0.9, sk.y * 0.95, sk.z * 1.1), hor = new THREE.Color(Math.min(1, sk.x * 1.05 + 0.05), Math.min(1, sk.y * 1.05 + 0.05), Math.min(1, sk.z * 1.05 + 0.05));
@@ -1588,7 +1588,14 @@ function aircraftEnv(t) {
   updateAircraftEnv(renderer, top, hor, gr);
 }
 // the loading bar finishes once the photos and the bird are in
-let loadDone = false;
+let loadDone = false, warmth = 0;
+// every material on the map is made ready behind the loading screen, also those still out of sight: made at first sight, each held the picture for up to a second
+function warmUp() {
+  if (warmth || !sceneRT) return; warmth = 1; const rt = renderer.getRenderTarget(), done = () => { warmth = 2; };
+  const X = new THREE.Group(); X.visible = false; if (!visitors) { aircraftEnv(-1); X.add(warmAircraft(renderer, aircraft)); }
+  if (trees && trees.wood) { for (const k in trees.mat) X.add(new THREE.Mesh(trees.geo[k], trees.mat[k])); X.add(new THREE.Mesh(trees.geo.spruce, trees.wood.mat)); if (river3d) X.add(new THREE.Mesh(trees.geo.spruce, river3d.first)); } scene.add(X); setTimeout(() => scene.remove(X), 0);
+  renderer.setRenderTarget(sceneRT); try { renderer.compileAsync(scene, camera).then(done, done); } catch (e) { console.warn('warm-up: ' + e.message); done(); } renderer.setRenderTarget(rt);
+}
 function loadingTick() {
   // the title screen keeps loading the start of the city (in case the loading screen gave up waiting)
   if (loadDone && game.mode === 'title' && buildings && buildings.warm && show3D.bldg && (frameNo & 7) === 0) cityWarm(true);
@@ -1612,7 +1619,8 @@ function loadingTick() {
   // the 3D city (Melbourne, Chicago): what the first seconds of the flight will show is loaded,
   // built and its textures uploaded before the title screen goes, so the start is sharp and smooth
   const city = !buildings || !buildings.warm || !show3D.bldg || (pre && cityWarm() === 0);
-  const light = !HALF_OK || !finish.waiting(show3D) || performance.now() > 25000;
+  if (photos && bird && forest) warmUp();
+  const light = (!HALF_OK || !finish.waiting(show3D)) && warmth === 2 || performance.now() > 30000;
   if (((photos || !PHOTO) && bird && forest && city && light && (!scoreFiles || scoreFiles.first) && (birdPhotosReady() || performance.now() > 20000)) || (late && (!scoreFiles || scoreFiles.first || performance.now() > 120000))) { loadDone = true; globalThis.__gwProgress(1); }
   else if (photos && bird && forest && !city) globalThis.__gwProgress(0.95);
   else if (photos && bird) globalThis.__gwProgress(0.93);
@@ -1751,7 +1759,7 @@ function frameInner(ts) {
   if (buildings && show3D.bldg) { buildings.R = CITY ? bldgDist * 0.85 : bldgDist; buildings.update(camera.position); }
   if (landmarks) landmarks.update(dt, uniforms.uTime.value, uniforms.uNight.value, buildings && buildings.mat.uniforms.uEnvOn.value ? buildings.mat.uniforms.uEnv.value : null);
   if (river3d && show3D.river) river3d.update(dt, camera.position);
-  if (trees && show3D.trees) { trees.draw = treeDist; trees.loading = !loadDone; trees.update(camera.position); }
+  if (trees && show3D.trees) { trees.reach = treeDist; trees.near = isMobile ? 130 : FAST ? 200 : 300; trees.loading = !loadDone; trees.update(camera.position); }
   if (hedges && (frameNo % 6 === 0 || !loadDone)) hedges.update(camera.position);
   if (defences && frameNo % 30 === 0) defences.update(camera.position);
   if (ww2) ww2.update(uniforms.uTime.value);

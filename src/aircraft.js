@@ -112,6 +112,11 @@ function mats() {
 }
 // sky reflections for the aircraft: a small environment map painted from the current sky colours
 let ENV = null, ENVK = null;
+// everything an aircraft is made of, painted and sent to the graphics chip ahead of time; the group is only for making the programs ready
+export function warmAircraft(renderer, A) {
+  for (const m of Object.values(mats())) if (m.map) renderer.initTexture(m.map);
+  const g = new THREE.Group(); for (const t of Object.keys(TYPES)) g.add(A._make(t).grp); return g;
+}
 export function updateAircraftEnv(renderer, top, horizon, ground) {
   if (!M) mats();
   // the sky sphere, its material and the generator are made once and kept: rebuilding them every

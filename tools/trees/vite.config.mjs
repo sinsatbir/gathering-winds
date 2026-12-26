@@ -1,0 +1,1 @@
+export default { root: '/home/claude/ext/bake', resolve: { alias: [{ find: /^three$/, replacement: '/home/claude/game/node_modules/three/build/three.module.js' }], preserveSymlinks: true }, server: { port: 4300, fs: { strict: false } }, optimizeDeps: { noDiscovery: true } };

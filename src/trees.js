@@ -9,6 +9,7 @@
 // in and out at the edge of the drawing distance instead of popping up.
 import * as THREE from 'three';
 import { NOISE_TEX as NOISE, ATMOS } from './glsl.js';
+import { FarWood } from './farwood.js';
 import { ORIGIN, TREE_BLUE, TREE_CONIFER, BASE, CHAPTER, WATERS, waterMask } from './world.js';
 // open sea (a water with a swell): dark patches in the photo there are not tree crowns
 const SEA_IDS = new Set((WATERS || []).filter((w) => w.look && w.look.swell).map((w) => w.id));
@@ -36,7 +37,7 @@ self.onmessage = async (ev) => {
   for (let i = 0; i < n; i++) {
     const r = px[i * 4], gg = px[i * 4 + 1], b = px[i * 4 + 2], l = 0.3 * r + 0.59 * gg + 0.11 * b;
     L[i] = l; V[i] = (gg > r * 0.98 && gg > b * bl && l < lmax && l > 14) ? 1 : 0;
-    F[i] = (l > 8 && l < 75 && gg >= r && gg >= b * 0.92) ? 1 : 0;          // canopy in shade
+    F[i] = (l > 8 && l < 75 && gg >= r && gg >= b * (low && allConifer ? 0.7 : 0.92)) ? 1 : 0;          // canopy in shade
   }
   const W1 = W + 1, IL = new Float64Array(W1 * W1), IQ = new Float64Array(W1 * W1), IV = new Float64Array(W1 * W1), IF = new Float64Array(W1 * W1);
   for (let y = 0; y < W; y++) { let sl = 0, sq = 0, sv = 0, sf = 0; for (let x = 0; x < W; x++) { const i = y * W + x; sl += L[i]; sq += L[i] * L[i]; sv += V[i]; sf += F[i];
@@ -66,8 +67,8 @@ self.onmessage = async (ev) => {
   }
   // 2) trees standing in the shade of others (no sunlit peak to find): fill closed, shaded,
   // textured canopy on a jittered ~5 m grid wherever no crown was found
-  if (!low) {
-    const step = 5 * m, rf = Math.round(4.5 * m), rs = Math.round(2.5 * m);
+  if (!low || allConifer) {
+    const step = (low ? 8 : 5) * m, rf = Math.round(4.5 * m), rs = Math.round(2.5 * m);
     let seed = (x0 * 7 + z0 * 13) | 0; const rnd = () => ((seed = (seed * 16807 + 12345) % 2147483647) / 2147483647);
     for (let yy = step / 2; yy < W - 1; yy += step) for (let xx = step / 2; xx < W - 1; xx += step) {
       const x = Math.min(W - 1, Math.max(0, Math.round(xx + (rnd() - 0.5) * step * 0.8))), y = Math.min(W - 1, Math.max(0, Math.round(yy + (rnd() - 0.5) * step * 0.8)));
@@ -75,7 +76,7 @@ self.onmessage = async (ev) => {
       if (occ[cy * CW + cx]) continue;
       if (box(IF, x, y, rf) < 0.75) continue;
       const mu = box(IL, x, y, rs), sd = Math.sqrt(Math.max(0, box(IQ, x, y, rs) - mu * mu));
-      if (sd < 7) continue;
+      if (sd < (low ? 3 : 7)) continue;
       occ[cy * CW + cx] = 1;
       const [r, gg, b] = colourAt(y * W + x);
       out.push(x0 + (x + 0.5) / m, z0 + (y + 0.5) / m, 2 + rnd() * 1.5, r, gg, b, allConifer || b > r * 0.9 ? 1 : 0);
@@ -411,19 +412,20 @@ export class Trees {
   constructor(scene, uniforms, groundAt, src = {}) {
     Object.assign(this, { scene, u: uniforms, groundAt, src });
     this.group = new THREE.Group(); this.group.name = 'trees'; scene.add(this.group);
-    this.tiles = new Map(); this.draw = 900; this.pending = 0; this.tick = 0;
+    this.tiles = new Map(); this.draw = 900; this.reach = 900; this.near = 200; this.fullTo = src.phone ? 0 : 380; this.pending = 0; this.tick = 0;
     this.uDraw = { value: this.draw };
     this.atlas = paintAtlas();
     this.geo = {}; this.mat = {};
     this.lite = {};
     if (!src.flora) for (const k of KINDS) { this.geo[k] = build(k); this.lite[k] = liteOf(this.geo[k]); this.mat[k] = this._material(k); }
+    this.wood = src.flora ? null : new FarWood(this.group, uniforms, SPECIES_TREES);      // the same trees further out (farwood.js)
     this.hiKeys = null;
     if (src.hiBase) fetch(`${src.hiBase}list.json`).then((r) => (r.ok ? r.json() : [])).then((k) => { this.hiKeys = new Set(k); }).catch(() => { this.hiKeys = new Set(); });
     else this.hiKeys = new Set();
     // two background workers, so the forest ahead is found well before it comes into view
     try {
       const url = URL.createObjectURL(new Blob([WORKER], { type: 'text/javascript' }));
-      this.workers = [0, 1].map(() => { const w = new Worker(url); w.onmessage = (e) => { this.pending = Math.max(0, this.pending - 1); this._grow(e.data.key, e.data.arr); }; return w; });
+      this.workers = (src.phone ? [0] : [0, 1]).map(() => { const w = new Worker(url); w.onmessage = (e) => { this.pending = Math.max(0, this.pending - 1); this._grow(e.data.key, e.data.arr); }; return w; });
       this.worker = this.workers[0]; this.wi = 0;
     } catch (e) { this.worker = null; }
   }
@@ -433,7 +435,7 @@ export class Trees {
   // look for crowns in the tiles around the camera, out a little past the drawing distance
   _stream(cam) {
     if (!this.worker || !this.hiKeys) return;
-    const reach = this.src.flora ? this.src.flora.draw + 500 : this.draw + 1400;              // look for trees well beyond where they are drawn
+    const reach = this.src.flora ? this.src.flora.draw + 500 : this.reach + 700;              // look for trees well beyond where they are drawn
     const e0 = Math.floor((cam.x - reach + ORIGIN[0]) / 1000), e1 = Math.floor((cam.x + reach + ORIGIN[0]) / 1000);
     const n0 = Math.floor((ORIGIN[1] - cam.z - reach) / 1000), n1 = Math.floor((ORIGIN[1] - cam.z + reach) / 1000);
     const want = [];
@@ -447,7 +449,7 @@ export class Trees {
     // forget tiles far behind
     for (const [key, t] of this.tiles) {
       const [E, N] = key.split('-').map(Number), cx = E * 1000 + 500 - ORIGIN[0], cz = ORIGIN[1] - N * 1000 - 500;
-      if (Math.hypot(cx - cam.x, cz - cam.z) > (this.src.flora ? this.src.flora.draw : this.draw) + 2800) { for (const m of t.blocks) { if (this.src.flora) { this.src.flora.remove(m); continue; } this.group.remove(m, m.userData.far); m.geometry.dispose(); m.userData.far.geometry.dispose(); } this.tiles.delete(key); }
+      if (Math.hypot(cx - cam.x, cz - cam.z) > (this.src.flora ? this.src.flora.draw + 2800 : this.reach + 2100)) { if (t.crowns) this.wood.drop(t.crowns); for (const m of t.blocks) { if (this.src.flora) { this.src.flora.remove(m); continue; } this.group.remove(m, m.userData.far); m.geometry.dispose(); m.userData.far.geometry.dispose(); } this.tiles.delete(key); }
     }
   }
   async _load(key) {
@@ -486,7 +488,7 @@ export class Trees {
       const B = blockOf(kind), k = `${Math.floor(x / B)},${Math.floor(z / B)},${kind}`;
       (buckets.get(k) || buckets.set(k, []).get(k)).push(i);
     }
-    const born = this.u.uTime.value;
+    const born = this.u.uTime.value, L = [];
     for (const [k, list] of buckets) {
       const [bi, bj, kind] = k.split(','), BLOCK = blockOf(kind);
       const sp = SPECIES_TREES[kind];
@@ -502,13 +504,13 @@ export class Trees {
         const y = g0 - 0.3;
         pos.set([x, y, z, h], j * 4);
         col.set([arr[i + 3] / 255, arr[i + 4] / 255, arr[i + 5] / 255, seed], j * 4);
-        ymin = Math.min(ymin, y); ymax = Math.max(ymax, y + h);
+        ymin = Math.min(ymin, y); ymax = Math.max(ymax, y + h); L.push(x, y, z, h, arr[i + 3] / 255, arr[i + 4] / 255, arr[i + 5] / 255, seed, KINDS.indexOf(kind), (j + 0.5) / list.length);
       });
       const meta = new Float32Array(list.length * 2);
       // a patch found while still out of sight simply is there when it comes into view; only one
       // found right in front of the camera (a sudden jump, the first moments) dissolves in
       const cxb = (+bi + 0.5) * BLOCK, czb = (+bj + 0.5) * BLOCK;
-      const unseen = !this.cam || Math.hypot(cxb - this.cam.x, czb - this.cam.z) > this.draw + BLOCK;
+      const unseen = !this.cam || Math.hypot(cxb - this.cam.x, czb - this.cam.z) > this.reach + BLOCK;
       for (let j = 0; j < list.length; j++) { meta[j * 2] = (j + 0.5) / list.length; meta[j * 2 + 1] = unseen ? -1e4 : born + Math.random() * 0.8; }
       const iPos = new THREE.InstancedBufferAttribute(pos, 4), iCol = new THREE.InstancedBufferAttribute(col, 4), iMeta = new THREE.InstancedBufferAttribute(meta, 2);
       const cx = (+bi + 0.5) * BLOCK, cz = (+bj + 0.5) * BLOCK;
@@ -523,8 +525,9 @@ export class Trees {
       };
       const m = mk(this.geo[kind]), far = mk(this.lite[kind]);
       m.userData.c = [cx, cz]; m.userData.B = BLOCK; m.userData.n = list.length; m.userData.kind = kind; m.userData.far = far;
-      this.group.add(m, far); t.blocks.push(m);
+      m.visible = far.visible = false; this.group.add(m, far); t.blocks.push(m);
     }
+    t.crowns = this.wood.add(L);
     t.count = arr.length / 7;
   }
 
@@ -554,16 +557,17 @@ export class Trees {
 
   update(cam) {
     this.cam = cam; if (this.src.flora) { this._work(); if ((this.tick = (this.tick + 1) % 15) === 0) this._stream(cam); return; }
-    this.uDraw.value = this.draw;
+    this.draw = this.wood.ready ? Math.min(this.near, this.reach) : Math.min(this.reach, 800); this.uDraw.value = this.draw;
     if ((this.tick = (this.tick + 1) % 15) === 0) this._stream(cam);
     for (const t of this.tiles.values()) for (const m of t.blocks) {
       const d = Math.hypot(m.userData.c[0] - cam.x, m.userData.c[1] - cam.z), far = m.userData.far;
-      const B = m.userData.B || BLOCK, shown = d < this.draw + B * 0.75, near = d < 380 + (B - BLOCK) * 0.6;
+      const B = m.userData.B || BLOCK, shown = d < this.draw + B * 0.75, near = d < this.fullTo + (B - BLOCK) * 0.6;
       m.visible = shown && near; far.visible = shown && !near;
       const dn = Math.max(0, d - B * 0.72);
-      const dens = dn < 260 ? 1 : Math.max(0.3, 1 - 0.7 * (dn - 260) / Math.max(1, this.draw - 260));
+      const dens = dn < 260 ? 1 : Math.max(0.3, 1 - 0.7 * (dn - 260) / Math.max(1, Math.max(this.draw, 550) - 260));
       far.geometry.instanceCount = m.geometry.instanceCount = Math.max(1, Math.min(m.userData.n, Math.ceil(m.userData.n * (dens + 0.08))));
     }
+    for (const t of this.tiles.values()) if (t.crowns) this.wood.update(cam, this.draw, this.reach, t.crowns);
   }
   // the same trees as the sun sees them (lightfx.js): the plain shapes, the crowns' gaps cut out
   shades(x, z, R) {
@@ -571,13 +575,13 @@ export class Trees {
     if (!this.dark) this.dark = new THREE.ShaderMaterial({ side: THREE.DoubleSide, colorWrite: false, uniforms: { uAtlas: { value: this.atlas } },
       vertexShader: 'attribute vec4 iPos, iCol; attribute float aTrunk; varying vec2 vUv; varying float vT; void main(){ float h = iPos.w, s = iCol.w, a = s * 6.2831; mat2 R = mat2(cos(a), -sin(a), sin(a), cos(a)); vec3 p = position; p.xz = R * p.xz; p *= vec3(h * (0.88 + 0.24 * s), h, h * (0.88 + 0.24 * fract(s * 7.0))); vUv = uv; vT = aTrunk; gl_Position = projectionMatrix * viewMatrix * vec4(iPos.xyz + p, 1.0); }',
       fragmentShader: 'uniform sampler2D uAtlas; varying vec2 vUv; varying float vT; void main(){ if (vT < 0.5 && texture2D(uAtlas, vUv).a < 0.35) discard; gl_FragColor = vec4(1.0); }' });
-    for (const t of this.tiles.values()) for (const m of t.blocks) { const u = m.userData; if (!u.far || Math.abs(u.c[0] - x) > R + u.B * 0.5 || Math.abs(u.c[1] - z) > R + u.B * 0.5 || (this.cam && Math.hypot(u.c[0] - this.cam.x, u.c[1] - this.cam.z) > this.draw)) continue; const q = u.dark || (u.dark = new THREE.Mesh(u.far.geometry, this.dark)); q.frustumCulled = false; L.push(q); }
+    for (const t of this.tiles.values()) for (const m of t.blocks) { const u = m.userData; if (!u.far || Math.abs(u.c[0] - x) > R + u.B * 0.5 || Math.abs(u.c[1] - z) > R + u.B * 0.5 || (this.cam && Math.hypot(u.c[0] - this.cam.x, u.c[1] - this.cam.z) > Math.max(this.draw, Math.min(550, this.reach)))) continue; const q = u.dark || (u.dark = new THREE.Mesh(u.far.geometry, this.dark)); q.frustumCulled = false; L.push(q); }
     return L;
   }
   // are the trees within the drawing distance all found? (the loading screen waits for this)
   readyNear(cam) {
     if (!this.hiKeys) return false;
-    const r = this.draw;
+    if (this.wood && !this.wood.ready && !this.wood.failed) return false; const r = Math.min(this.reach, 900);
     for (let E = Math.floor((cam.x - r + ORIGIN[0]) / 1000); E <= Math.floor((cam.x + r + ORIGIN[0]) / 1000); E++)
       for (let N = Math.floor((ORIGIN[1] - cam.z - r) / 1000); N <= Math.floor((ORIGIN[1] - cam.z + r) / 1000); N++) {
         const t = this.tiles.get(`${E}-${N}`), cx = E * 1000 + 500 - ORIGIN[0], cz = ORIGIN[1] - N * 1000 - 500;

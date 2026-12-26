@@ -1,0 +1,27 @@
+// each tree seen from 4 sides at 3 heights: how much sky reaches it (r), which way its surface faces (g, b), coverage (a)
+import * as THREE from 'three';
+import { createTree } from './ptt/src/index.js'      // a clone of github.com/SamG-Coder/ProcThreeTree beside this file;
+const N = 384, r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: false, alpha: true, preserveDrawingBuffer: true }); r.setPixelRatio(1); r.setSize(N, N); r.setClearColor(0, 0); r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.shadowMap.enabled = true; r.shadowMap.type = THREE.BasicShadowMap; r.shadowMap.autoUpdate = false;
+const rt = new THREE.WebGLRenderTarget(N, N, { type: THREE.FloatType, colorSpace: THREE.NoColorSpace });
+window.bake = (species, seed, w, height, hw) => {
+  const s = new THREE.Scene(), t = createTree({ species, seed, detail: 'balanced', height }); const b = new THREE.Box3().setFromObject(t), z = b.getSize(new THREE.Vector3());
+  const g = new THREE.Group(); g.add(t); t.position.set(-(t.position.x), -b.min.y, 0); g.scale.set(w / ((z.x + z.z) / 2), 1 / z.y, w / ((z.x + z.z) / 2)); s.add(g); g.updateMatrixWorld(true);
+  const mats = []; t.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; mats.push(o); } });
+  const views = []; for (let p = 0; p < 3; p++) for (let a = 0; a < 4; a++) { const pi = [10, 40, 74][p] * Math.PI / 180, az = a * Math.PI / 2 + 0.4 + p * 0.2, c = new THREE.OrthographicCamera(-hw, hw, 0.62, -0.62, 0.1, 10); c.position.set(Math.sin(az) * Math.cos(pi) * 4, 0.5 + Math.sin(pi) * 4, Math.cos(az) * Math.cos(pi) * 4); c.lookAt(0, 0.5, 0); c.updateMatrixWorld(); views.push(c); }
+  const acc = views.map(() => new Float32Array(N * N * 4)), buf = new Float32Array(N * N * 4), L = 22;
+  const sun = new THREE.DirectionalLight(0xffffff, 1); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -1, right: 1, top: 1, bottom: -1, near: 0.1, far: 8 }); sun.shadow.bias = -0.004; sun.shadow.normalBias = 0.0; s.add(sun, sun.target); sun.target.position.set(0, 0.5, 0);
+  // sky light as plain visibility: a material that only knows shadow or no shadow
+  const cut = (m) => new THREE.ShadowMaterial();
+  const amb = new THREE.AmbientLight(0xffffff, 0); s.add(amb);
+  // 1) shadows: every material white and flat, lit from L places in the sky
+  const vis = mats.map((o) => { const m = o.material.clone(), oc = o.material.onBeforeCompile; m.onBeforeCompile = (sh, rr) => { if (oc) oc.call(m, sh, rr); sh.fragmentShader = sh.fragmentShader.replace(/#include <opaque_fragment>[\s\S]*$/, 'gl_FragColor = vec4(vec3(getShadowMask0()), 1.0); }').replace('void main() {', 'float getShadowMask0(){ DirectionalLightShadow q = directionalLightShadows[0]; return getShadow(directionalShadowMap[0], q.shadowMapSize, q.shadowIntensity, q.shadowBias, q.shadowRadius, vDirectionalShadowCoord[0]); }\nvoid main() {'); }; m.customProgramCacheKey = () => 'v' + o.id; m.transparent = false; m.side = THREE.DoubleSide; return m; });
+  const own = mats.map((o) => o.material); mats.forEach((o, i) => { o.material = vis[i]; });
+  for (let l = 0; l < L; l++) { const u = (l + 0.5) / L, el = Math.asin(0.15 + 0.85 * u), az = l * 2.39996; sun.position.set(Math.cos(az) * Math.cos(el) * 4, 0.5 + Math.sin(el) * 4, Math.sin(az) * Math.cos(el) * 4); sun.updateMatrixWorld(); r.shadowMap.needsUpdate = true;
+    views.forEach((c, i) => { r.setRenderTarget(rt); r.clear(); r.render(s, c); r.readRenderTargetPixels(rt, 0, 0, N, N, buf); const A = acc[i]; for (let k = 0; k < A.length; k += 4) { A[k] += buf[k] / L * (0.6 + 0.8 * u); A[k + 3] = buf[k + 3]; } }); }
+  // 2) which way: leaves' own normals, steadied by the crown's round shape; and bark or leaf
+  const nor = mats.map((o, i) => { const m = own[i].clone(), oc = own[i].onBeforeCompile; m.onBeforeCompile = (sh, rr) => { if (oc) oc.call(m, sh, rr); sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vWq;\nvoid main() {').replace('#include <project_vertex>', '#include <project_vertex>\n vWq = (modelMatrix * vec4(transformed, 1.0)).xyz;'); sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'varying vec3 vWq;\nvoid main() {').replace(/#include <opaque_fragment>[\s\S]*$/, 'vec3 cr = normalize((viewMatrix * vec4(normalize(vec3(vWq.x, (vWq.y - 0.45) * 0.5 + 0.12, vWq.z)), 0.0)).xyz); vec3 q = normalize(normal + cr * 1.3); gl_FragColor = vec4(q.xy * 0.5 + 0.5, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), 1.0); }'); }; m.customProgramCacheKey = () => 'n' + o.id; m.transparent = false; m.side = THREE.DoubleSide; return m; });
+  mats.forEach((o, i) => { o.material = nor[i]; });
+  const out = views.map((c, i) => { r.setRenderTarget(rt); r.clear(); r.render(s, c); r.readRenderTargetPixels(rt, 0, 0, N, N, buf); const A = acc[i], O = new Uint8Array(N * N * 5); for (let k = 0, j = 0; k < A.length; k += 4, j += 5) { O[j] = Math.min(255, A[k] * 255); O[j + 1] = buf[k] * 255; O[j + 2] = buf[k + 1] * 255; O[j + 3] = Math.min(255, Math.sqrt(buf[k + 2]) * 255); O[j + 4] = A[k + 3] > 0.5 ? 255 : 0; } return O; });
+  r.setRenderTarget(null); const all = new Uint8Array(12 * N * N * 5); out.forEach((o, i) => all.set(o, i * o.length)); let str = ''; for (let i = 0; i < all.length; i += 32768) str += String.fromCharCode.apply(null, all.subarray(i, i + 32768)); return btoa(str);
+};
+window.ok = 1;
