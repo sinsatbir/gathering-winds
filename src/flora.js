@@ -46,7 +46,7 @@ export class Flora {
         varying vec2 vC; varying vec4 vS; varying vec3 vW, vR, vU, vT; varying vec3 vI; varying float vG;
         void main(){
           int vi = int(iQ.x + 0.5); float H = iP.w, R = H * uRH[vi] * iL.z, seed = iQ.z; vec3 c = iP.xyz + vec3(0.0, H * 0.5, 0.0), to = cameraPosition - c; float dist = length(to);
-          float keep = 1.0 - smoothstep(uFar * 0.8, uFar, dist + seed * 220.0), thin = clamp(1.15 - 0.62 * smoothstep(uFar * 0.3, uFar, dist), 0.0, 1.0); if (iQ.w > thin || dist > 160.0 + H * 150.0) keep = 0.0;
+          float keep = 1.0 - smoothstep(uFar * 0.8, uFar, dist + seed * 220.0), small = 160.0 + H * 150.0; keep *= 1.0 - smoothstep(small * 0.85, small, dist);      // (not thinned with distance: plants sprang up ahead)
           if (keep <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
           vec4 pc = projectionMatrix * viewMatrix * vec4(c, 1.0); float pr = H * 0.6 + R * 1.2; if (pc.w < -pr || abs(pc.x) > pc.w + pr * (projectionMatrix[0][0] + 1.0) || abs(pc.y) > pc.w + pr * (projectionMatrix[1][1] + 1.0)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }      // out of view: no more work
           float az = atan(to.x, to.z), el = clamp(asin(clamp(to.y / dist, -1.0, 1.0)), 0.07, 1.12), ce = cos(el), se = sin(el);

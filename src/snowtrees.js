@@ -28,10 +28,9 @@ export class SnowTrees {
         varying vec2 vC; varying vec4 vS; varying vec3 vR, vU, vT, vV; varying vec3 vI; varying vec3 vLamp; varying vec2 vSh;
         void main(){
           int vi = int(iQ.x + 0.5); float H = iP.w, R = H * uRH[vi], seed = iQ.z; vec3 c = iP.xyz + vec3(0.0, H * 0.5, 0.0), to = cameraPosition - c; float dist = length(to);
-          float keep = 1.0 - smoothstep(uTreeFar * 0.82, uTreeFar, dist + seed * 160.0), thin = clamp(1.12 - 0.66 * smoothstep(uTreeFar * 0.25, uTreeFar, dist), 0.0, 1.0); if (iQ.w > thin || dist > 260.0 + H * 150.0) keep = 0.0;
+          float keep = 1.0 - smoothstep(uTreeFar * 0.82, uTreeFar, dist + seed * 160.0), small = 260.0 + H * 150.0; keep *= 1.0 - smoothstep(small * 0.85, small, dist);      // (all of the wood stands, all the way out: thinned with distance, trees sprang up ahead)
           if (keep <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
           vec4 pc = projectionMatrix * viewMatrix * vec4(c, 1.0); float pr = H * 0.6 + R * 1.2; if (pc.w < -pr || abs(pc.x) > pc.w + pr * (projectionMatrix[0][0] + 1.0) || abs(pc.y) > pc.w + pr * (projectionMatrix[1][1] + 1.0)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-          float grow = 1.0 + 0.22 * smoothstep(uTreeFar * 0.3, uTreeFar, dist); R *= grow;      // fewer far off, each a little broader
           float az = atan(to.x, to.z), el = clamp(asin(clamp(to.y / dist, -1.0, 1.0)), 0.07, 1.12), ce = cos(el), se = sin(el);
           vec3 rt = vec3(cos(az), 0.0, -sin(az)), fw = vec3(sin(az) * ce, se, cos(az) * ce), up = cross(fw, rt);
           vec2 q = position.xy; float hh = (H * ce + 2.0 * R * se) * 1.05, ww = 2.0 * R * 1.06; vec3 w = c + rt * q.x * 0.5 * ww + up * q.y * 0.5 * hh; float t = q.y * 0.5 + 0.5;

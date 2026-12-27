@@ -435,7 +435,7 @@ export class Trees {
   // look for crowns in the tiles around the camera, out a little past the drawing distance
   _stream(cam) {
     if (!this.worker || !this.hiKeys || (this.wood && !this.wood.settled())) return;
-    const reach = this.src.flora ? this.src.flora.draw + 500 : this.reach + 700;              // look for trees well beyond where they are drawn
+    const reach = this.src.flora ? this.src.flora.draw + 500 : this.reach + 900;              // look for trees well beyond where they are drawn
     const e0 = Math.floor((cam.x - reach + ORIGIN[0]) / 1000), e1 = Math.floor((cam.x + reach + ORIGIN[0]) / 1000);
     const n0 = Math.floor((ORIGIN[1] - cam.z - reach) / 1000), n1 = Math.floor((ORIGIN[1] - cam.z + reach) / 1000);
     const want = [];
@@ -452,9 +452,20 @@ export class Trees {
       if (Math.hypot(cx - cam.x, cz - cam.z) > (this.src.flora ? this.src.flora.draw + 2800 : this.reach + 2100)) { if (t.crowns) this.wood.drop(t.crowns); for (const m of t.blocks) { if (this.src.flora) { this.src.flora.remove(m); continue; } this.group.remove(m, m.userData.far); m.geometry.dispose(); m.userData.far.geometry.dispose(); } this.tiles.delete(key); }
     }
   }
+  _list() { return this.listed || (this.listed = typeof DecompressionStream === 'undefined' ? Promise.resolve(null) : fetch(this.src.crowns + 'index.json').then((r) => (r.ok ? r.json() : null)).then((j) => j && { h: j.h && new Set(j.h), l: j.l && new Set(j.l) }).catch(() => null)); }
+  async _crowns(url, x0, z0) {
+    const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); const b = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), n = b.byteLength / 8, X = new Uint16Array(b, 0, n), Z = new Uint16Array(b, n * 2, n), C = new Uint8Array(b, n * 4), a = new Float32Array(n * 7);
+    for (let i = 0, j = 0; i < n; i++, j += 7) { a[j] = x0 + X[i] / 64; a[j + 1] = z0 + Z[i] / 64; a[j + 2] = (C[i] & 127) / 24; a[j + 3] = C[n + i]; a[j + 4] = C[2 * n + i]; a[j + 5] = C[3 * n + i]; a[j + 6] = C[i] >> 7; } return a;
+  }
   async _load(key) {
     this.tiles.set(key, { blocks: [] }); this.pending++;
     const [E, N] = key.split('-').map(Number);
+    // the crowns of this tile, found ahead of time (tools/trees/crowns.py); looked for in the photo, as below, only where that list is missing
+    const X = this.src.crowns && await this._list(), set = this.src.phone ? 'l' : 'h';
+    if (X && X[set]) {
+      if (!X[set].has(key)) { this.pending--; const t = this.tiles.get(key); if (t) t.count = 0; return; }
+      const arr = await this._crowns(`${this.src.crowns}${set}/${key}.bin`, E * 1000 - ORIGIN[0], ORIGIN[1] - (N + 1) * 1000).catch(() => null); if (arr) { this.pending--; this._grow(key, arr); return; }
+    }
     try {
       let blob = null, low = false;
       if (this.hiKeys.has(key)) {
@@ -473,11 +484,15 @@ export class Trees {
   _grow(key, arr) {
     const t = this.tiles.get(key);
     if (!t) return;
-    if (this.src.flora) { (this.jobs = this.jobs || []).push({ key, t, g: this._growSlow(key, t, arr) }); return; }
+    t.busy = true; (this.jobs = this.jobs || []).push({ key, t, g: this.src.flora ? this._growSlow(key, t, arr) : this._plant(key, t, arr) });
+  }
+  // (a few thousand trees at a time, spread over many frames, long before they are near enough to be seen)
+  *_plant(key, t, arr) {
     // a map's own extra trees for this tile (same 7 numbers per tree), and places kept clear (rivers)
     if (this.extra) { const ex = this.extra(key); if (ex && ex.length) { const a2 = new Float32Array(arr.length + ex.length); a2.set(arr); a2.set(ex, arr.length); arr = a2; } }
     const buckets = new Map(), kinds = new Uint8Array(arr.length / 7);
     for (let i = 0, j = 0; i < arr.length; i += 7, j++) {
+      if ((j & 255) === 255) yield;
       const x = arr[i], z = arr[i + 1];
       const u = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
       const wm = waterMask(x, z);
@@ -489,7 +504,9 @@ export class Trees {
       (buckets.get(k) || buckets.set(k, []).get(k)).push(i);
     }
     const born = this.u.uTime.value, L = [];
+    const made = [];
     for (const [k, list] of buckets) {
+      yield;
       const [bi, bj, kind] = k.split(','), BLOCK = blockOf(kind);
       const sp = SPECIES_TREES[kind];
       const pos = new Float32Array(list.length * 4), col = new Float32Array(list.length * 4);
@@ -524,11 +541,11 @@ export class Trees {
         return new THREE.Mesh(g, this.mat[kind]);
       };
       const m = mk(this.geo[kind]), far = mk(this.lite[kind]); m.userData.places = { iPos, iCol };
-      m.userData.c = [cx, cz]; m.userData.top = ymax; m.userData.B = BLOCK; m.userData.n = list.length; m.userData.kind = kind; m.userData.far = far;
-      m.visible = far.visible = false; this.group.add(m, far); t.blocks.push(m);
+      m.userData.id = (this.ids = (this.ids || 0) + 1); m.userData.c = [cx, cz]; m.userData.top = ymax; m.userData.B = BLOCK; m.userData.n = list.length; m.userData.kind = kind; m.userData.far = far;
+      m.visible = far.visible = false; made.push(m);
     }
-    t.crowns = this.wood.add(L);
-    t.count = arr.length / 7;
+    const crowns = []; yield* this.wood.add(L, crowns); if (this.tiles.get(key) !== t) { this.wood.drop(crowns); return; }
+    for (const m of made) { this.group.add(m, m.userData.far); t.blocks.push(m); } t.crowns = crowns; t.count = arr.length / 7;
   }
 
   // the same trees as photographed ones (flora.js): spires and pines on the slopes, mixed groves lower down
@@ -538,8 +555,9 @@ export class Trees {
     yield* this._growReal(t, arr);
   }
   _work() {
-    const J = this.jobs, t0 = performance.now(), ms = this.loading ? 14 : 1.8;
-    while (J && J.length && performance.now() - t0 < ms) if (this.tiles.get(J[0].key) !== J[0].t || J[0].g.next().done) J.shift();
+    const J = this.jobs, t0 = performance.now(), ms = this.loading ? 24 : this.src.flora || !J || !J.length ? 1.8 : J[0].near ? 7 : 2;      // (sooner when the place is close: after a jump, or on a fast flight)
+    if (!this.src.flora && J && J.length && (this.tick & 7) === 0) { const c = this.cam; for (const j of J) { const [E, N] = j.key.split('-').map(Number); j.d = Math.hypot(E * 1000 + 500 - ORIGIN[0] - c.x, ORIGIN[1] - N * 1000 - 500 - c.z); j.near = j.d - 700 < this.reach; } if (!J[0].on) J.sort((a, b) => a.d - b.d); if (J.length) J[0].on = true; }
+    while (J && J.length && performance.now() - t0 < ms) if (this.tiles.get(J[0].key) !== J[0].t || J[0].g.next().done) { J[0].t.busy = false; J.shift(); }
   }
   *_growReal(t, arr) {
     const F = this.src.flora, M = new Map(), K = F.kinds, vn = valueNoise;
@@ -557,7 +575,7 @@ export class Trees {
 
   update(cam) {
     this.cam = cam; if (this.src.flora) { this._work(); if ((this.tick = (this.tick + 1) % 15) === 0) this._stream(cam); return; }
-    this.draw = this.wood.ready ? Math.min(this.near, this.reach) : Math.min(this.reach, 800); this.uDraw.value = this.draw;
+    this._work(); this.draw = this.wood.ready ? Math.min(this.near, this.reach) : Math.min(this.reach, 800); this.uDraw.value = this.draw;
     if ((this.tick = (this.tick + 1) % 15) === 0) this._stream(cam);
     for (const t of this.tiles.values()) for (const m of t.blocks) {
       const d = Math.hypot(m.userData.c[0] - cam.x, m.userData.c[1] - cam.z), far = m.userData.far;
@@ -582,12 +600,12 @@ export class Trees {
   // are the trees within the drawing distance all found? (the loading screen waits for this)
   readyNear(cam) {
     if (!this.hiKeys) return false;
-    if (this.wood && !this.wood.ready && !this.wood.failed) return false; const r = Math.min(this.reach, 900);
+    if (this.wood && !this.wood.ready && !this.wood.failed) return false; const r = this.reach + 150;
     for (let E = Math.floor((cam.x - r + ORIGIN[0]) / 1000); E <= Math.floor((cam.x + r + ORIGIN[0]) / 1000); E++)
       for (let N = Math.floor((ORIGIN[1] - cam.z - r) / 1000); N <= Math.floor((ORIGIN[1] - cam.z + r) / 1000); N++) {
         const t = this.tiles.get(`${E}-${N}`), cx = E * 1000 + 500 - ORIGIN[0], cz = ORIGIN[1] - N * 1000 - 500;
         if (Math.hypot(cx - cam.x, cz - cam.z) - 700 > r) continue;
-        if (!t || t.count === undefined) return false;
+        if (!t || t.count === undefined || t.busy) return false;
       }
     return true;
   }
