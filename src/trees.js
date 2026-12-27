@@ -418,7 +418,7 @@ export class Trees {
     this.geo = {}; this.mat = {};
     this.lite = {};
     if (!src.flora) for (const k of KINDS) { this.geo[k] = build(k); this.lite[k] = liteOf(this.geo[k]); this.mat[k] = this._material(k); }
-    this.wood = src.flora ? null : new FarWood(this.group, uniforms, SPECIES_TREES, CHAPTER === 'crater' || CHAPTER === 'normandy' ? CHAPTER : 'alps', src.phone);      // the real-looking trees (farwood.js); the plain ones above only cast the shadows, and stand in if those can't be loaded
+    this.wood = src.flora ? null : new FarWood(this.group, uniforms, SPECIES_TREES, CHAPTER === 'crater' || CHAPTER === 'normandy' ? CHAPTER : 'alps', src.phone && !src.plus);      // the real-looking trees (farwood.js); the plain ones above only cast the shadows, and stand in if those can't be loaded
     this.hiKeys = null;
     if (src.hiBase) fetch(`${src.hiBase}list.json`).then((r) => (r.ok ? r.json() : [])).then((k) => { this.hiKeys = new Set(k); }).catch(() => { this.hiKeys = new Set(); });
     else this.hiKeys = new Set();

@@ -58,6 +58,7 @@ import { controls, applyTouchLayout, ACTIONS, keyName, FIXED_KEYS } from './cont
 import { applyPlaces, placeCalls, nearPause, layoutEditor } from './layout.js';
 import { Radar } from './hud.js';
 import { makeRng } from './noise.js';
+import { strongPhone, pacer } from './phone.js';
 import { smooth } from './noise.js';
 import { SPECIES, DEFAULT_SPECIES, GROUPS, halfSpanOf, birdSizeMode, setBirdSizeMode, HUNTERS, birdSize, setBirdSize, lifeTimes, BIRD_SIZE_DEFAULT, BIRD_SIZE_MIN, BIRD_SIZE_MAX } from './birds.js';
 import { makeNoiseTexture } from './glsl.js';
@@ -78,6 +79,7 @@ const PROBE_GPU = (() => {
 const INTEGRATED = /Intel|Radeon\(TM\) Graphics|Radeon Graphics|Vega \d|Mali|Adreno|PowerVR/i.test(PROBE_GPU) && !/Arc/i.test(PROBE_GPU);
 // ---- Auto quality (the default): picked from the graphics chip, and lowered for next time if this
 // device turned out slower than its chip suggested
+const PHONE_PLUS = strongPhone(PROBE_GPU, isMobile);      // (phone.js: a phone with real graphics power)
 const SOFTWARE_GPU = /swiftshader|llvmpipe|basic render|software/i.test(PROBE_GPU);
 const DETECTED_TIER = SOFTWARE_GPU || INTEGRATED || isMobile ? 'fast' : 'sharp';
 let autoTier = DETECTED_TIER;
@@ -90,7 +92,7 @@ const FAST = gfxSaved === 'fast';
 // Ultra (for strong graphics cards, never chosen by itself): Sharp, with plants and grass drawn much further, finer shadows and edges
 const ULTRA = gfxSaved === 'ultra';
 setBirdModelDetail(params.get('bdetail') ? +params.get('bdetail') : FAST ? 0.2 : 0.4);   // birds are small on screen: 40% (a fifth in Fast) of the model's triangles looks the same
-const MAX_DPR = FAST ? (isMobile ? 1.0 : 0.85) : isMobile ? 1.5 : INTEGRATED && !ULTRA ? (+params.get('dpr') || 1.0) : 2.0;
+const MAX_DPR = PHONE_PLUS ? 1.75 : FAST ? (isMobile ? 1.0 : 0.85) : isMobile ? 1.5 : INTEGRATED && !ULTRA ? (+params.get('dpr') || 1.0) : 2.0;
 
 // ---------------------------------------------------------------- renderer
 const canvas = document.getElementById('c');
@@ -411,7 +413,7 @@ if (PHOTO) {
 }
 if (globalThis.__gwProgress) globalThis.__gwProgress(0.55);
 const built = PHOTO
-  ? buildTiledTerrain(uniforms, { compress: canCompress(renderer) && COMP, fast: FAST, lite: INTEGRATED && !ULTRA, spacing: isMobile ? 10 : 8, overviewTex: photoTex, nearRoute, detailUrl: PHOTO.tileUrl, hiBase: PHOTO.hiBase, hiUrl: PHOTO.hiUrl, packUrl: PHOTO.packUrl, ultraBase: PHOTO.ultraBase, ultraUrl: PHOTO.ultraUrl, detailTex: 'data/wonders/textures/detail_2k.jpg', canopy: !!FEATURES.wonders, isMobile, prefetch: !!PHOTO.prefetch })
+  ? buildTiledTerrain(uniforms, { compress: canCompress(renderer) && COMP, fast: FAST, lite: INTEGRATED && !ULTRA, spacing: isMobile ? 10 : 8, overviewTex: photoTex, nearRoute, detailUrl: PHOTO.tileUrl, hiBase: PHOTO.hiBase, hiUrl: PHOTO.hiUrl, packUrl: PHOTO.packUrl, ultraBase: PHOTO.ultraBase, ultraUrl: PHOTO.ultraUrl, detailTex: 'data/wonders/textures/detail_2k.jpg', canopy: !!FEATURES.wonders, isMobile, phonePlus: PHONE_PLUS && !(navigator.connection && navigator.connection.saveData), prefetch: !!PHOTO.prefetch })
   : buildTerrain(uniforms, { spacing: isMobile ? 12 : 9 });
 if (globalThis.__gwProgress) globalThis.__gwProgress(0.7);
 const { mesh: terrain, heightTex } = built;
@@ -515,7 +517,7 @@ if (sound44) {
   fetch(PHOTO.defencesUrl).then((r) => r.json()).then((d) => { sound44.beach = d.wall; }).catch(() => {});
   if (air44) air44.onEvent = (k, p) => { if (k === 'bombs') { if (fx44) fx44.dropBombs(p.p, p.v, p.n || 6); } else if (k === 'flak') sound44.crack(p.x, p.y, p.z); else if (k === 'mg') sound44.burst(p.x, p.y, p.z); else if (k === 'lightflak') { sound44.burst(p.x, p.y, p.z, 8, 6); if (fx44) fx44.flash(p.x, p.y, p.z, 5); } else if (k === 'jettrail') { if (fx44) fx44.jetTrail(p.x, p.y, p.z); } else if (k === 'rare') toast(`Look! ${p}`); else if (k === 'rifle') { if (fx44) fx44.muzzle(p.x, p.y, p.z); if (p.near && Math.random() < 0.5) sound44.burst(p.x, p.y, p.z, 1 + Math.floor(Math.random() * 3), 5); } };
 }
-const trees = FEATURES.trees && built.tileBlob && !(isMobile && wonders) ? new Trees(scene, uniforms, groundAt, { phone: isMobile, crowns: !wonders && PHOTO.hiBase ? PHOTO.hiBase.replace('tiles_hi/', 'crowns/') : null, hiBase: isMobile ? null : PHOTO.hiBase, hiUrl: PHOTO.hiUrl, tileBlob: built.tileBlob, flora: wonders && wonders.flora }) : null;
+const trees = FEATURES.trees && built.tileBlob && !(isMobile && wonders) ? new Trees(scene, uniforms, groundAt, { phone: isMobile, plus: PHONE_PLUS, crowns: !wonders && PHOTO.hiBase ? PHOTO.hiBase.replace('tiles_hi/', 'crowns/') : null, hiBase: isMobile ? null : PHOTO.hiBase, hiUrl: PHOTO.hiUrl, tileBlob: built.tileBlob, flora: wonders && wonders.flora }) : null;
 // Canyon of Wonders: its own groves and grass on the canyon slopes, and no trees standing in the rivers or under the sequoias
 if (wonders) { wonders.lakes = new Lakes(scene, uniforms); wonders.glades = rexSites(wonders.lakes); if (wonders.gate) sky.noonAz = Math.atan2(wonders.gate.fx, wonders.gate.fz) + (0.25 - 0.007) * Math.PI * 1.6; }     // the morning sun stands in Heaven's Gate as you fly toward it
 if (trees && wonders) { trees.extra = (k) => wonders.treeExtra(k); trees.reject = (x, z) => wonders.treeReject(x, z); }
@@ -524,7 +526,7 @@ markLayer('trees');
 // how far out the 3D buildings reach (they dissolve in at the edge), like the trees
 let bldgDist = isMobile ? 1300 : FAST ? 1200 : 2400;
 try { const b = +localStorage.getItem('gw-bldgdist'); if (b >= 400 && b <= 4000) bldgDist = b; } catch (e) { /* storage unavailable */ }
-let ownTrees = false, treeDist = isMobile ? 1100 : FAST ? 1600 : ULTRA ? 3000 : 2300;   // how far the wood stands up from the ground (farwood.js), unless the player set it
+let ownTrees = false, treeDist = PHONE_PLUS ? 1400 : isMobile ? 1100 : FAST ? 1600 : ULTRA ? 3000 : 2300;   // how far the wood stands up from the ground (farwood.js), unless the player set it
 try { const v = +localStorage.getItem('gw-treedist'); if (v >= 300 && v <= 3000) { treeDist = v; ownTrees = true; } } catch (e) { /* storage unavailable */ }
 // 3D river surface over the flowing rivers (desktop)
 const river3d = FEATURES.rivers && built.chunkList && !isMobile ? new River3D(scene, uniforms, built, groundAt) : null;
@@ -1367,7 +1369,7 @@ let perfAcc = 0, calmSecs = 0, fpsShown = 0, p95Shown = 0, cooldown = 0, raisedA
 let refreshMs = 16.7, gfxMode = 'sharp';
 gfxMode = ['smooth', 'fast', 'ultra'].includes(gfxSaved) ? gfxSaved : 'sharp'; if (ULTRA && wonders) wonders.ultra();
 let slowSecs = 0, slowTold = false;
-if (FAST) renderScale = 0.7; else if (INTEGRATED && !ULTRA) renderScale = TAA ? 0.7 : 0.8;
+const SOFTEST = PHONE_PLUS ? 0.4 : 0.5; if (FAST) renderScale = PHONE_PLUS ? 0.6 : 0.7; else if (INTEGRATED && !ULTRA) renderScale = TAA ? 0.7 : 0.8;
 // Settings (from the title screen and the pause menu): 3D river, 3D trees, 3D buildings, road and
 // rail traffic and boats on or off. Off skips drawing (and building) them entirely, for frame rate. Remembered between visits.
 const show3D = { trees: true, bldg: true, river: true, traffic: true, boats: true };
@@ -1481,9 +1483,9 @@ function perf(dtMs) {
   // the screen's refresh interval, from the quickest frames seen (8.3 ms at 120 Hz, 6.9 at 144)
   const quick = s[Math.floor(s.length * 0.1)] || 16.7;
   refreshMs = Math.min(refreshMs * 1.002 + 0.0001, Math.max(5.5, quick));
-  easeLight(mean, renderScale <= (gfxMode === 'ultra' ? 0.81 : gfxMode === 'sharp' && !TAA ? 0.61 : 0.51));
+  easeLight(mean, renderScale <= (gfxMode === 'ultra' ? 0.81 : gfxMode === 'sharp' && !TAA ? 0.61 : gfxMode === 'fast' ? SOFTEST + 0.01 : 0.51));
   // persistently slow even at the lowest resolution: say so once, with what to try
-  if (mean > 45 && renderScale <= (gfxMode === 'ultra' ? 0.81 : gfxMode === 'sharp' ? 0.61 : gfxMode === 'smooth' ? 0.51 : 0.51)) slowSecs++; else slowSecs = Math.max(0, slowSecs - 1);
+  if (mean > 45 && renderScale <= (gfxMode === 'ultra' ? 0.81 : gfxMode === 'sharp' ? 0.61 : gfxMode === 'smooth' ? 0.51 : SOFTEST + 0.01)) slowSecs++; else slowSecs = Math.max(0, slowSecs - 1);
   if (slowSecs >= 8 && !slowTold && game.mode === 'fly') {
     slowTold = true;
     // on Auto: this device is slower than its chip suggested, so the next start uses Fast
@@ -1493,6 +1495,12 @@ function perf(dtMs) {
   }
   if (gfxMode === 'fast') {
     // Fast: down to 50% resolution to stay near 30-60 fps on built-in laptop graphics
+    if (PHONE_PLUS) {      // a phone warms up and slows down as it plays: smaller steps, and a longer wait each time a sharper picture proved too much
+      if (mean > 20.5 && renderScale > SOFTEST + 0.01) { if (raisedAgo < 6) cooldown = Math.min(120, (cooldown || 10) * 2); renderScale = Math.max(SOFTEST, renderScale - (mean > 28 ? 0.1 : 0.05)); resize(); calmSecs = 0; raisedAgo = 99; }
+      else if (mean < 17.8 && p95 < 24) { if (++calmSecs >= 6 && renderScale < 0.85 && !cooldown) { renderScale = Math.min(0.85, renderScale + 0.05); resize(); calmSecs = 0; raisedAgo = 0; } }
+      else calmSecs = 0;
+      raisedAgo++; return;
+    }
     if (mean > 22 && renderScale > 0.5) { renderScale = Math.max(0.5, renderScale - 0.1); applyPixelRatio(); resize(); calmSecs = 0; }
     else if (mean < 17.8 && p95 < 24) { if (++calmSecs >= 5 && renderScale < 1) { renderScale = Math.min(1, renderScale + 0.1); applyPixelRatio(); resize(); calmSecs = 0; } }
     else calmSecs = 0;
@@ -1642,7 +1650,9 @@ function cityWarm(more = false) {
   return n;
 }
 let cpuMs = 0;
+const pace = isMobile ? pacer() : null;
 function frame(ts) {
+  if (pace && !pace(ts)) return;
   const t0 = performance.now();
   frameInner(ts);
   cpuMs += (performance.now() - t0 - cpuMs) * 0.1;
@@ -1760,7 +1770,7 @@ function frameInner(ts) {
   if (buildings && show3D.bldg) { buildings.R = CITY ? bldgDist * 0.85 : bldgDist; buildings.loading = !loadDone; buildings.update(camera.position); }
   if (landmarks) landmarks.update(dt, uniforms.uTime.value, uniforms.uNight.value, buildings && buildings.mat.uniforms.uEnvOn.value ? buildings.mat.uniforms.uEnv.value : null);
   if (river3d && show3D.river) river3d.update(dt, camera.position);
-  if (trees && show3D.trees) { trees.reach = treeDist; trees.near = isMobile ? 70 : FAST ? 120 : ULTRA ? 320 : 200; trees.most = isMobile ? 40 : FAST ? 110 : ULTRA ? 900 : 380; trees.dir = camera.getWorldDirection(trees.dir || new THREE.Vector3()); trees.loading = !loadDone; trees.update(camera.position); }
+  if (trees && show3D.trees) { trees.reach = treeDist; trees.near = PHONE_PLUS ? 90 : isMobile ? 70 : FAST ? 120 : ULTRA ? 320 : 200; trees.most = PHONE_PLUS ? 70 : isMobile ? 40 : FAST ? 110 : ULTRA ? 900 : 380; trees.dir = camera.getWorldDirection(trees.dir || new THREE.Vector3()); trees.loading = !loadDone; trees.update(camera.position); }
   if (hedges && (frameNo % 6 === 0 || !loadDone)) hedges.update(camera.position);
   if (defences && frameNo % 30 === 0) defences.update(camera.position);
   if (ww2) ww2.update(uniforms.uTime.value);

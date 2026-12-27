@@ -525,7 +525,7 @@ function makeMaterial(uniforms, photoTex) {
 // streams its own photo tile when the flock is near and falls back to a
 // low-resolution overview photo otherwise. Chunks far from the route use a
 // coarser mesh; skirts hide the cracks between detail levels.
-export function buildTiledTerrain(uniforms, { compress, fast, spacing, overviewTex, nearRoute, detailUrl, hiBase, hiUrl, packUrl, ultraBase, ultraUrl, isMobile, prefetch, detailTex, canopy, lite }) {
+export function buildTiledTerrain(uniforms, { compress, fast, spacing, overviewTex, nearRoute, detailUrl, hiBase, hiUrl, packUrl, ultraBase, ultraUrl, isMobile, phonePlus, prefetch, detailTex, canopy, lite }) {
   const T = 1000; // tile size in metres
   const cellsFine = Math.round(T / spacing);
   const W = MAP.x1 - MAP.x0, L = MAP.z0 - MAP.z1;
@@ -670,6 +670,7 @@ export function buildTiledTerrain(uniforms, { compress, fast, spacing, overviewT
       }, undefined, err);
     },
   };
+  const half = { load(url, ok, _p, err) { fetchBlob(url, 4).then((b) => createImageBitmap(b, { imageOrientation: 'from-image', premultiplyAlpha: 'none', colorSpaceConversion: 'none', resizeWidth: 1024, resizeHeight: 1024, resizeQuality: 'high' })).then((bmp) => { const t = new THREE.Texture(bmp); t.needsUpdate = true; uploads.push(() => ok(t)); }).catch(err); } };
   const free = (t) => {
     if (!t) return;
     t.dispose();
@@ -702,18 +703,19 @@ export function buildTiledTerrain(uniforms, { compress, fast, spacing, overviewT
     return bundle.urls[k] || (bundle.urls[k] = URL.createObjectURL(bundle.blobs[e[0]].slice(e[1], e[1] + e[2], 'image/jpeg')));
   };
   // sharp tiles: desktop only (each is 2048 px, ~22 MB of video memory with mipmaps)
-  const HI_NEAR = 1350, HI_FAR = 2000;
+  // (a strong phone takes them at half size, 1 m a dot instead of 2, and only the nearest few: about 40 MB)
+  const HI_NEAR = phonePlus ? 850 : 1350, HI_FAR = phonePlus ? 1400 : 2000;
   const hooks = {};                                        // onHi(key, image) / onHiDrop(key): see trees.js
   let hiKeys = null, hiInflight = 0, lastX = 0, lastZ = 0;
   // the sharpest photo tiles (3072 px per km) where the map has them: only the nearest few at a time
   const ULTRA_NEAR = 700, ULTRA_FAR = 1050;
   let ultraKeys = null, ultraInflight = 0;
   if (ultraBase && !isMobile && !fast) fetchBlob(`${ultraBase}list.json`).then((b) => b.text()).then(JSON.parse).then((k) => { ultraKeys = new Set(k); }).catch(() => {});
-  if (hiBase && !isMobile) fetchBlob(`${hiBase}list.json`).then((b) => b.text()).then(JSON.parse).then((k) => {
+  if (hiBase && (!isMobile || phonePlus)) fetchBlob(`${hiBase}list.json`).then((b) => b.text()).then(JSON.parse).then((k) => {
     hiKeys = new Set(k);
     // maps that ask for it fetch every sharp tile once in the background, two at a time, so the
     // whole route's photos are in the browser's cache (and on disk) long before the flock gets there
-    if (prefetch) {
+    if (prefetch && !isMobile) {
       const q = k.slice(); const next = () => { const key = q.shift(); if (!key) return; fetch(hiUrl ? hiUrl(key) : `${hiBase}${key}.webp`).then((r) => r.blob()).catch(() => {}).finally(next); };
       // (only once the photo packs are in: on a first visit they would otherwise share the connection)
       const go = () => (bundleState === 'loading' ? setTimeout(go, 1000) : setTimeout(() => { next(); next(); }, 3000));
@@ -753,7 +755,7 @@ export function buildTiledTerrain(uniforms, { compress, fast, spacing, overviewT
       if (!c.hiKey) continue;
       if (d < HI_NEAR && !c.hi && !c.hiLoading && hiInflight < 3 && due(c, 'hi')) {
         c.hiLoading = true; hiInflight++;
-        loader.load(hiUrl ? hiUrl(c.hiKey) : `${hiBase}${c.hiKey}.webp`, (t) => {
+        (phonePlus ? half : loader).load(hiUrl ? hiUrl(c.hiKey) : `${hiBase}${c.hiKey}.webp`, (t) => {
           hiInflight--; c.hiLoading = false;
           if (Math.hypot(c.cx - lastX, c.cz - lastZ) > HI_FAR) { free(t); return; }
           t.colorSpace = THREE.NoColorSpace; t.flipY = false; t.anisotropy = fast ? 4 : 8;
