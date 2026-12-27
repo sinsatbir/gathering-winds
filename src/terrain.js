@@ -1,3 +1,4 @@
+import { groundTex, GROUND_PARS, GROUND_READ, GROUND_LAY } from './ground.js';
 import * as THREE from 'three';
 import { MAP, height, WATER_Y, waterMask, PHOTO, CHAPTER } from './world.js';
 import { SHADOW, NOISE_TEX as NOISE, ATMOS } from './glsl.js';
@@ -97,6 +98,9 @@ function makeMaterial(uniforms, photoTex) {
       #ifdef GW_GRAIN
       uniform sampler2D uGrain;
       #endif
+      #ifdef GW_GROUND
+      ${GROUND_PARS}
+      #endif
       #ifdef GW_CANOPY
       uniform sampler2D uCanopy, uFloor; uniform vec4 uCanopyRect; uniform float uCanopyOn;
       #endif
@@ -190,7 +194,18 @@ function makeMaterial(uniforms, photoTex) {
         #ifdef USE_PHOTO
         // real aerial photo as albedo: it already carries the day's light, so our sun
         // only adds gentle relief, plus fine detail so it holds up close
+        #ifdef GW_GROUND
+        float gBump = 0.0;
+        ${GROUND_READ}
+        col = photoAt(vW.xz + gWarp);
+        ${GROUND_LAY}
+        #ifndef GW_FAST
+        // every tuft and stone catches the light on its own side
+        if (gClose > 0.0) { vec3 qx = dFdx(vW), qy = dFdy(vW), q1 = cross(qy, n), q2 = cross(n, qx); float dt = dot(qx, q1), hg = gBump * 0.42; sun = mix(sun, max(dot(normalize(abs(dt) * n - sign(dt) * (dFdx(hg) * q1 + dFdy(hg) * q2)), uSunDir), 0.0) * 1.12, gClose * 0.8); }
+        #endif
+        #else
         col = photoAt(vW.xz);
+        #endif
         #ifdef GW_GRAIN
         {
           // close-up relief from photographic grain (0.5 = neutral; red rock, green stony ground). On steep
@@ -201,6 +216,9 @@ function makeMaterial(uniforms, photoTex) {
           if (gd < 3200.0) {
             vec3 gn = normalize(vN), gw = pow(abs(gn), vec3(5.0)); gw /= (gw.x + gw.y + gw.z); gw = max(gw - 0.2, 0.0); gw /= (gw.x + gw.y + gw.z);
             float st = smoothstep(0.13, 0.42, 1.0 - gn.y), farK = 1.0 - smoothstep(2200.0, 3200.0, gd), nearK = 1.0 - smoothstep(160.0, 520.0, gd);
+            #ifdef GW_GROUND
+            nearK *= st;      // (the scans have done the gentle ground)
+            #endif
             if (st * farK + nearK > 0.004) {
               vec3 gx = dFdx(vW), gy = dFdy(vW); vec2 r1 = vec2(0.0), r2 = vec2(0.0), r3 = vec2(0.0);
               #define GR(P, X, Y, W) if (W > 0.0) { if (gd < 520.0) r1 += textureGrad(uGrain, P / 2.9, X / 2.9, Y / 2.9).rg * W; else r1 += 0.5 * W; r2 += textureGrad(uGrain, P / 12.7 + 0.37, X / 12.7, Y / 12.7).rg * W; if (st > 0.01) r3 += textureGrad(uGrain, P / 53.0 + 0.71, X / 53.0, Y / 53.0).rg * W; }
@@ -369,11 +387,11 @@ function makeMaterial(uniforms, photoTex) {
         // fine detail that fades in close to the camera, so low flight isn't a blur
         float camD = length(cameraPosition - vW);
         float near = 1.0 - smoothstep(220.0, 950.0, camD);
-        #if defined(GW_FAST) || defined(GW_GRAIN)
+        #if defined(GW_FAST) || defined(GW_GRAIN) || defined(GW_GROUND)
         near = 0.0;                                       // (the photographic grain above does this better)
         #endif
         if (near > 0.0) col *= 1.0 + near * ((vnoise(p * 0.55) - 0.5) * 0.2 + (vnoise(p * 1.9) - 0.5) * 0.14 + (vnoise(q * 4.5) - 0.5) * 0.08);
-        #ifndef GW_GRAIN
+        #if !defined(GW_GRAIN) && !defined(GW_GROUND)
         col *= 0.95 + 0.1 * vnoise(q * 0.9);
         #endif
 
@@ -538,6 +556,7 @@ export function buildTiledTerrain(uniforms, { compress, fast, spacing, overviewT
     base.uniforms.uGrain = { value: t }; base.defines.GW_GRAIN = '';
   }
   if (canopy) { base.defines.GW_CANOPY = ''; base.uniforms.uFloor = { value: loadTex(stamped(detailTex.replace(/[^/]+$/, 'floor.webp')), { neutral: [116, 96, 48], aniso: 4 }) }; }         // Canyon of Wonders: the sequoias' shade on the ground
+  if (!canopy || fast || isMobile) { base.defines.GW_GROUND = ''; base.uniforms.uGround = { value: groundTex(isMobile ? 2 : fast ? 4 : 8) }; base.uniforms.uUnshade = { value: canopy ? 0 : isMobile ? 0.5 : 0.9 }; }      // (phones draw no tree shadows of their own: there half of the photo's stay)
   const placeholder = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1);
   placeholder.needsUpdate = true;
   const group = new THREE.Group();

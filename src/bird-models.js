@@ -56,6 +56,11 @@ export const BIRD_MODELS = {
   siberiancrane: { file: 'siberiancrane.gltf.json', rig: true, shoulder: 0.08, tailZ: 0.3 },   // Meshy, from a Meshy-generated reference (no free flight photos exist); levelled, legs trail back
 };
 
+// the birds that came with a flat painted skin: tools/birds/relief.py gave them feathers in relief; here is how much each shines, and whose colours turn
+const SHINE = { stork: 0.2, macaw: [0.55, 0.3], crane: 0.2, flamingo: 0.3, swallowkite: [0.45, 0.15], snowgoose: 0.15, greyalbatross: 0.2, albatross: 0.2, eagle: [0.35, 0.05], amurfalcon: 0.35, peregrine: 0.3, quetzal: [0.8, 1], goose: 0.18, arctictern: 0.2, tropicbird: 0.25, beeeater: [0.65, 0.6],
+  starling: [0.9, 0.9], sootyshearwater: 0.3, swift: [0.4, 0.1], shorttailshearwater: 0.3, dunlin: 0.2, redknot: 0.2, godwit: 0.2, pectoral: 0.2, greatsnipe: 0.22, wheatear: 0.2, quelea: 0.25, siberiancrane: 0.15 };
+for (const [k, v] of Object.entries(SHINE)) { const [gloss, irid] = Array.isArray(v) ? v : [v, 0]; Object.assign(BIRD_MODELS[k], { gloss, irid, relief: 1.25, soft: 1 }); }
+
 const cache = {};
 // the model files' text, fetched once (switching birds then only decodes, without a download)
 const texts = {};
@@ -286,7 +291,7 @@ export function makeRiggedModelMaterial(spec, res, S, shared) {
   const R = S - res.x0, f = (x) => x.toFixed(5);
   // the joint positions are written into the shader text, so each species needs its own program
   // (three.js otherwise reuses the first one compiled: same onBeforeCompile source)
-  mat.customProgramCacheKey = () => 'rig:' + [res.x0, res.z0, res.y0 || 0, res.zN, res.yN, res.zT, res.yT, S, uE, uW, res.ao, cfg.gloss, cfg.irid, cfg.train].map((v) => (+v || 0).toFixed(5)).join(',');
+  mat.customProgramCacheKey = () => 'rig:' + [res.x0, res.z0, res.y0 || 0, res.zN, res.yN, res.zT, res.yT, S, uE, uW, res.ao, cfg.gloss, cfg.irid, cfg.train, cfg.soft].map((v) => (+v || 0).toFixed(5)).join(',');
   mat.onBeforeCompile = (sh) => {
     if (cfg.train) sh.uniforms.uTime = (shared && shared.uTime) || { value: 0 };
     // no two birds of a flock are quite the same colour; and between body, wing and feathers less of the sky gets in
@@ -298,8 +303,9 @@ export function makeRiggedModelMaterial(spec, res, S, shared) {
         vec3 V = normalize(vViewPosition), Nn = normalize(normal), Ls = directionalLights[0].direction; float nv = abs(dot(Nn, V)), nh = max(dot(Nn, normalize(Ls + V)), 0.0);
         vec3 al = diffuseColor.rgb${res.ao ? ' * skyIn' : ''}; float mx = max(al.r, max(al.g, al.b)), sat = (mx - min(al.r, min(al.g, al.b))) / max(mx, 0.02), cool = smoothstep(0.0, 0.25, (max(al.g, al.b) - al.r) / max(mx, 0.02));
         vec3 turn = mix(vec3(0.62, 0.80, 1.55), vec3(1.0), smoothstep(0.15, 0.62, nv)); turn = mix(turn, vec3(1.35, 1.30, 0.62), smoothstep(0.80, 1.0, nv) * 0.45); outgoingLight *= mix(vec3(1.0), turn, ${f(cfg.irid || 0)} * sat * cool);
-        outgoingLight = outgoingLight * 1.12 + al * (directionalLights[0].color * 0.13 * max(-dot(Nn, Ls), 0.0) + hemisphereLights[0].skyColor * 0.24);     // light comes through thin vanes, and back up from the land
-        vec3 sunC = directionalLights[0].color * 0.32; outgoingLight += sunC * (al * 1.5 + 0.018) * ${f(cfg.gloss)} * (pow(nh, 14.0) * 0.8 + pow(nh, 70.0) * 0.5) + outgoingLight * ${f(cfg.gloss)} * 0.35 * pow(1.0 - nv, 3.0);
+        float up = ${cfg.soft ? 'mix(0.8, 0.0, smoothstep(0.12, 0.6, mx))' : '1.0'};      // (white plumage is bright enough)
+        outgoingLight = outgoingLight * (1.0 + 0.12 * up) + al * up * (directionalLights[0].color * 0.13 * max(-dot(Nn, Ls), 0.0) + hemisphereLights[0].skyColor * 0.24);     // light comes through thin vanes, and back up from the land
+        vec3 sunC = directionalLights[0].color * 0.32; outgoingLight += sunC * (al * 1.5 + 0.018) * ${f(cfg.gloss)} * (pow(nh, 14.0) * 0.8 + pow(nh, 70.0) * 0.5) + outgoingLight * ${f(cfg.gloss)} * 0.35 * pow(1.0 - nv, 3.0);${cfg.soft ? '\n        { float dk = 1.0 - smoothstep(0.02, 0.22, mx); outgoingLight += dk * (directionalLights[0].color * 0.030 * pow(nh, 5.0) + hemisphereLights[0].skyColor * (0.010 + 0.05 * pow(1.0 - nv, 2.5))); }      // black feathers shine more than they colour' : ''}
       }
       #include <opaque_fragment>`);
     sh.vertexShader = sh.vertexShader
