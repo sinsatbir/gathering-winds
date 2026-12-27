@@ -19,7 +19,7 @@ async function fetchData(name, kind) {
 async function decodeTerrain(cols, rows, step = 100, url = null) {
   if (globalThis.__gwLoad) return globalThis.__gwLoad('terrain', 'raw'); // { raw, lake } in tests
   // (on the published page the height map can live in the asset store too, so it is kept on this computer)
-  const bmp = await createImageBitmap(url ? await fetchBlob(url, 8) : await fetchData('terrain.png', 'blob'), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  const bmp = await createImageBitmap(url ? await fetchBlob(url, 8) : await fetchData('terrain.png?v=2', 'blob'), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   const cv = document.createElement('canvas'); cv.width = cols; cv.height = rows;
   const g = cv.getContext('2d', { willReadFrequently: true });
   g.drawImage(bmp, 0, 0);

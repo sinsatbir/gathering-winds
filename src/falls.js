@@ -160,9 +160,14 @@ export class Falls {
             float clumps = smoothstep(0.38, 0.8, n1 * 0.55 + n2 * 0.3 + n3 * 0.15 + (n4 - 0.5) * 0.25 * closeUp);
             float ragged = ax + (n2 - 0.5) * mix(0.15, 0.7, t);
             float edge = 1.0 - smoothstep(mix(0.75, 0.35, t), 1.0, ragged);
-            a = edge * mix(0.35 + 0.65 * clumps, 0.92, cohere);
+            // below the lip it falls in ropes and in surges: comets with a dense head and a thinning tail, the wet rock showing between them
+            float surge = vnoise(vec2(cols * 0.8 + 20.0, y * 0.8)), tail = fract(y * 0.55 + surge * 1.7 + floor(cols * 1.3) * 0.37), comet = smoothstep(0.0, 0.12, tail) * (1.0 - smoothstep(0.25, 1.0, tail));
+            float body = clamp(clumps * (0.55 + 0.6 * surge) + comet * 0.35 * smoothstep(0.1, 0.4, t), 0.0, 1.0);
+            // each rope is round: lit on the sun's side, blue-grey on the other
+            float rel = (n2 - vnoise(vec2((cols + 0.10) * 4.3 + 7.0, y * 5.5))) * 2.2 * (1.0 - cohere) * (1.0 - smoothstep(0.02, 0.10, fwidth(cols)));
+            a = edge * mix(0.10 + 0.90 * body, 0.92, cohere * (1.0 - 0.35 * smoothstep(0.55, 0.3, n1)));
             a *= 1.0 - smoothstep(0.82, 1.0, t);                    // dissolving into the spray
-            col = mix(vec3(0.62, 0.7, 0.74), vec3(0.96, 0.98, 1.0), 0.55 + 0.45 * clumps);
+            col = mix(vec3(0.46, 0.55, 0.61), vec3(0.96, 0.98, 1.0), clamp(0.22 + 0.78 * body + rel, 0.0, 1.0));
             col = mix(col, vec3(0.8, 0.9, 0.97), winter);
             a = mix(a, edge * (0.55 + 0.35 * n1), winter);
           } else {

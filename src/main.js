@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { buildTerrain, buildTiledTerrain } from './terrain.js';
 import { loadTex, fetchBlob, pics } from './teximg.js';
 import { buildWater } from './water.js';
+import { Waves, mirrorLand } from './waves.js';
+import { groundTex } from './ground.js';
 import { Flock } from './flock.js';
 import { Effects } from './fx.js';
 import { DRAFTS, draftAt, CORRIDOR, ROUTE, MAP as MAPB, CLOUD_WALL, EDGE_FOG } from './world.js';
@@ -252,6 +254,7 @@ function present() {
   }
   if (landShade) landShade.update(renderer, show3D.shade, sky.sunK); if (castShade) castShade.update(renderer, camera, show3D.shade, sky.sunK);
   if (preRender && show3D.shade) preRender(); else if (preRender) { uniforms.uShadowOn.value = 0; const q = wonders || lapland; if (q && q.shAt) q.shAt.x = 1e9; }    // city: sun shadows, glass reflections
+  if (waves && lakes.length) waves.update(renderer, uniforms.uTime.value, true);
   renderer.setRenderTarget(sceneRT);
   let jx = 0, jy = 0;
   if (TAA) {      // a different sixteenth of a pixel each frame
@@ -426,7 +429,9 @@ const layerOf = new Map();
 const markLayer = (name) => { for (const o of scene.children) if (!layerOf.has(o)) layerOf.set(o, name); };
 markLayer('sky and other');
 terrain.userData.mapLayer = true; scene.add(terrain); markLayer('ground');
-for (const w of WATERS) { const wm = buildWater(uniforms, heightTex, photoTex, w, !!built.gridRowsFromNorth); wm.userData.mapLayer = true; scene.add(wm); }
+const waves = HALF_OK && !(isMobile && !PHONE_PLUS && FAST && !EL11) ? new Waves(isMobile ? 128 : 256) : null, lakes = [];      // (waves.js)
+for (const w of WATERS) { const wm = buildWater(uniforms, heightTex, photoTex, w, !!built.gridRowsFromNorth, waves, waves && !FEATURES.wonders && CHAPTER !== 'lapland' ? groundTex(isMobile ? 2 : 4) : null); wm.userData.mapLayer = true; scene.add(wm); lakes.push(wm); }
+if (PHOTO && PHOTO.hiBase && !FEATURES.wonders && CHAPTER !== 'lapland' && WATERS.length) mirrorLand(heightTex, PHOTO.hiBase.replace('tiles_hi/', 'wood.webp'), (t) => { for (const m of lakes) m.userData.mirror(t); });
 // (the 3D city reads the same water mask, to cut its own frozen water away)
 Object.assign(uniforms, {
   uWaterTex: { value: heightTex },
@@ -529,7 +534,7 @@ try { const b = +localStorage.getItem('gw-bldgdist'); if (b >= 400 && b <= 4000)
 let ownTrees = false, treeDist = PHONE_PLUS ? 1400 : isMobile ? 1100 : FAST ? 1600 : ULTRA ? 3000 : 2300;   // how far the wood stands up from the ground (farwood.js), unless the player set it
 try { const v = +localStorage.getItem('gw-treedist'); if (v >= 300 && v <= 3000) { treeDist = v; ownTrees = true; } } catch (e) { /* storage unavailable */ }
 // 3D river surface over the flowing rivers (desktop)
-const river3d = FEATURES.rivers && built.chunkList && !isMobile ? new River3D(scene, uniforms, built, groundAt) : null;
+const river3d = FEATURES.rivers && built.chunkList && (!isMobile || PHONE_PLUS && waves) ? new River3D(scene, uniforms, built, groundAt, waves, PHOTO && PHOTO.hiBase ? PHOTO.hiBase.replace('tiles_hi/', 'river/') : null) : null;
 markLayer('rivers');
 const falls = FEATURES.falls ? new Falls(scene, uniforms) : null;
 markLayer('waterfalls');

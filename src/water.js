@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { MAP, FLOW, PHOTO, waterMask } from './world.js';
-import { NOISE_TEX as NOISE, ATMOS, VALLEY, SHADOW } from './glsl.js';
+import { NOISE_TEX as NOISE, ATMOS, VALLEY, SHADOW, WIND } from './glsl.js';
+import { TA, TB, SLOPE_A, SLOPE_B } from './waves.js';
 
 // One water plane at WATER_Y. Terrain below it shows as river or lake; the
 // height texture gives depth (turquoise gradient, shore foam) and the valley
 // direction gives flow (later: authored RG flow map).
-export function buildWater(uniforms, heightTex, photoTex, water, rowsFromNorth = false) {
+// waves: the shared wave tile (waves.js), or null where the chip cannot draw it: then the older, noise-made ripples are used. scan: the scanned gravel for the bed
+export function buildWater(uniforms, heightTex, photoTex, water, rowsFromNorth = false, waves = null, scan = null) {
   const WATER_Y = water.level, LAKE = water.lake;
   // a lake's own colours (Crater Lake: deep sapphire with a teal fringe, calm shores)
   const look = water.look || {};
@@ -58,7 +60,7 @@ export function buildWater(uniforms, heightTex, photoTex, water, rowsFromNorth =
   const coastTex = new THREE.DataTexture(coastD, cw, ch, THREE.RedFormat, THREE.UnsignedByteType);
   coastTex.magFilter = coastTex.minFilter = THREE.LinearFilter; coastTex.needsUpdate = true;
   const u = Object.assign({}, uniforms, {
-    uHeight: { value: heightTex },
+    uHeight: { value: heightTex }, uHeightM: { value: heightTex }, tWave: { value: waves && waves.tex }, tNet: { value: waves && waves.net }, uGround: { value: scan },
     // the height/lake texture's first row is the south edge (single mesh) or the north edge (tiled
     // terrain); reading it the wrong way round mirrored the lakes north-south
     uMapMin: { value: rowsFromNorth ? new THREE.Vector2(MAP.x0, MAP.z1) : new THREE.Vector2(MAP.x0, MAP.z0) },
@@ -70,7 +72,7 @@ export function buildWater(uniforms, heightTex, photoTex, water, rowsFromNorth =
     uPhotoRect: { value: PHOTO ? new THREE.Vector4(PHOTO.x0, PHOTO.z0, PHOTO.w, PHOTO.h) : new THREE.Vector4() },
   });
   const mat = new THREE.ShaderMaterial({
-    uniforms: u,
+    uniforms: u, defines: waves ? { WAVES: '', ...(scan ? { BED: '' } : {}) } : {},
     transparent: true,
     depthWrite: false,
     vertexShader: /* glsl */ `
@@ -85,18 +87,25 @@ export function buildWater(uniforms, heightTex, photoTex, water, rowsFromNorth =
       ${ATMOS}
       ${VALLEY}
       ${SHADOW}
+      ${WIND}
+      #ifdef WAVES
+      uniform sampler2D tWave, tNet, uGround;
+      // rain: rings that spread from every drop
+      vec2 drops(vec2 p, float o) { vec2 c = floor(p), f = fract(p) - 0.5; float h = hash12(c + o * 17.0), t = uTime * 1.3 + h * 7.0, n = floor(t); t -= n; vec2 q = vec2(hash12(c + n * 3.1 + o), hash12(c + n * 5.7 + o + 9.0)) - 0.5, d = f - q * 0.5; float l = length(d) + 1e-3, w = l - t * 0.42; return d / l * sin(w * 58.0) * exp(-w * w * 420.0) * (1.0 - t) * (1.0 - t); }
+      #endif
       // the hills across the lake, as the water mirrors them: along the mirrored line of sight until it runs into the ground, coloured from the map's photograph
-      uniform float uMirror; uniform vec3 uPhotoLight; uniform vec4 uSeason; uniform float uSnowLine;
-      float landH(vec2 p){ return textureLod(uHeight, (p - uMapMin) / uMapSize, 0.0).r; }
+      uniform float uMirror; uniform vec3 uPhotoLight; uniform vec4 uSeason; uniform float uSnowLine, uWet; uniform sampler2D uHeightM;
+      float landH(vec2 p){ return textureLod(uHeightM, (p - uMapMin) / uMapSize, 0.0).r; }
       vec4 mirrored(vec3 p, vec3 d, float camD){
-        float t = 14.0, a = 0.0, hit = 0.0; vec2 q;
-        for (int i = 0; i < 22; i++) { if (float(i) >= uMirror) break; q = p.xz + d.xz * t; vec2 e = abs((q - uMapMin) / uMapSize - 0.5); if (max(e.x, e.y) > 0.497) break; if (landH(q) > p.y + d.y * t + 1.0) { hit = 1.0; break; } a = t; t *= uMirror > 16.0 ? 1.32 : 1.55; if (t > 6500.0) break; }
-        if (hit < 0.5) return vec4(0.0);
-        for (int i = 0; i < 5; i++) { float m = 0.5 * (a + t); q = p.xz + d.xz * m; if (landH(q) > p.y + d.y * m + 1.0) t = m; else a = m; }
-        q = p.xz + d.xz * t; float y = p.y + d.y * t; vec3 c = pow(texture2D(uPhoto, (q - uPhotoRect.xy) / uPhotoRect.zw).rgb, vec3(2.2)), N = normalize(vec3(landH(q - vec2(24.0, 0.0)) - landH(q + vec2(24.0, 0.0)), 48.0, landH(q - vec2(0.0, 24.0)) - landH(q + vec2(0.0, 24.0))));
+        float t = 14.0, a = 0.0, hit = 0.0, soft = 1.0, near = 0.022, tn = 0.0; vec2 q;
+        for (int i = 0; i < 22; i++) { if (float(i) >= uMirror) break; q = p.xz + d.xz * t; vec2 e = abs((q - uMapMin) / uMapSize - 0.5); if (max(e.x, e.y) > 0.497) break; float lh = landH(q), gap = p.y + d.y * t + 1.0 - lh; if (gap < 0.0) { hit = 1.0; break; } if (lh > p.y + 2.0 && gap < near * t) { near = gap / t; tn = t; } a = t; t *= uMirror > 16.0 ? 1.32 : 1.55; if (t > 6500.0) break; }
+        // a ray that only just clears the ridge still catches some of it: the skyline in the water is soft, not cut out
+        if (hit < 0.5) { if (tn == 0.0) return vec4(0.0); t = tn; soft = 1.0 - near / 0.022; soft *= soft; }
+        else for (int i = 0; i < 5; i++) { float m = 0.5 * (a + t); q = p.xz + d.xz * m; if (landH(q) > p.y + d.y * m + 1.0) t = m; else a = m; }
+        q = p.xz + d.xz * t; float y = landH(q); vec3 c = pow(texture2D(uPhoto, (q - uPhotoRect.xy) / uPhotoRect.zw).rgb, vec3(2.2)), N = normalize(vec3(landH(q - vec2(24.0, 0.0)) - landH(q + vec2(24.0, 0.0)), 48.0, landH(q - vec2(0.0, 24.0)) - landH(q + vec2(0.0, 24.0))));
         float snow = max(uSeason.y * 0.7, uSeason.w * smoothstep(uSnowLine - 120.0, uSnowLine + 120.0, y)); c = mix(c, vec3(0.5, 0.54, 0.62), snow * smoothstep(0.35, 0.7, N.y));
         c *= uPhotoLight * (0.68 + 0.5 * max(dot(N, uSunDir), 0.0)) * inShade(landSun(q));
-        float f = 1.0 - exp(-pow((camD + t) * uFogDensity, 1.35)); return vec4(mix(c, uHaze, clamp(f, 0.0, 0.85)), 1.0 - smoothstep(4800.0, 6400.0, t)); }
+        float f = 1.0 - exp(-pow((camD + t) * uFogDensity, 1.35)); return vec4(mix(c, uHaze, clamp(f, 0.0, 0.85)), soft * (1.0 - smoothstep(4800.0, 6400.0, t))); }
       float ripple(vec2 p, vec2 flow){
         return fbm3(p * 0.09 - flow * uTime * 0.09) * 0.6 + vnoise(p * 0.31 + flow.yx * uTime * 0.25) * 0.4;
       }
@@ -120,12 +129,21 @@ export function buildWater(uniforms, heightTex, photoTex, water, rowsFromNorth =
         float detail = 1.0 - smoothstep(0.35, 1.1, foot);
         float mid = 1.0 - smoothstep(2.5, 7.0, foot);
         // ---- wind gusts: slow-moving patches of ruffled water ("cat's paws") over calmer glassy areas
-        vec2 wind = normalize(vec2(-1.0, 0.35));
+        vec2 wind = WDIR;
         vec2 gp = vW.xz * 0.0035 - wind * uTime * 0.012;
         float gust = smoothstep(0.35, 0.75, fbm3(gp) * 0.75 + vnoise(gp * 3.1 + 7.0) * 0.25);
         float rough = mix(0.35, 1.0, gust);
         // ---- waves: three wind-driven wave trains (analytic slopes) plus two drifting ripple layers
-        vec2 sl = vec2(0.0);
+        vec2 sl = vec2(0.0); float mss = 0.0025;      // mss: how rough the water is below what a pixel can show
+        #ifdef WAVES
+        float str = rough * (0.55 + 0.5 * uCloudCover + 0.25 * uWet)${look.calm ? ` * ${(1 - look.calm * 0.8).toFixed(2)}` : ''};
+        { const mat2 R1 = mat2(0.819, 0.574, -0.574, 0.819), R2 = mat2(0.940, -0.342, 0.342, 0.940); vec2 wq = vW.xz + (vec2(vnoise(vW.xz * 0.0043), vnoise(vW.xz * 0.0043 + 9.0)) - 0.5) * 60.0;      // (bent a little over the distance, so the square never shows)
+          vec2 a = texture2D(tWave, wq / ${TA.toFixed(1)}).xy + texture2D(tWave, R1 * wq / ${(TA * 0.71).toFixed(1)} + 0.37).xy * R1 * 0.75, b = vec2(0.0);
+          if (foot < 2.5) b = texture2D(tWave, vW.xz / ${TB.toFixed(1)}).zw + texture2D(tWave, R2 * vW.xz / ${(TB * 0.63).toFixed(1)} + 0.61).zw * R2 * 0.8;
+          sl = (a * 0.85 + b * 0.8) * str;
+          mss += str * str * (${SLOPE_B.toFixed(4)} * smoothstep(0.10, 1.4, foot) + ${SLOPE_A.toFixed(4)} * smoothstep(1.0, 12.0, foot));
+          if (uWet > 0.03 && camD < 130.0) { float k = uWet * (1.0 - smoothstep(60.0, 130.0, camD)); sl += (drops(vW.xz * 1.7, 0.0) + drops(vW.xz * 2.9 + 3.7, 1.0) + drops(vW.xz * 1.1 + 8.1, 2.0)) * 0.55 * k; } }
+        #else
         vec2 d1 = wind, d2 = normalize(wind + vec2(0.45, 0.6)), d3 = normalize(wind - vec2(0.5, -0.55));
         float wn = vnoise(vW.xz * 0.02) * 6.2832;
         sl += d1 * cos(dot(vW.xz, d1) * 0.21 - uTime * 1.35 + wn) * 0.11;
@@ -133,6 +151,7 @@ export function buildWater(uniforms, heightTex, photoTex, water, rowsFromNorth =
         sl += d3 * cos(dot(vW.xz, d3) * 0.6 - uTime * 2.3 + wn * 1.3) * 0.05;
         sl *= rough * mix(0.35, 1.0, mid);
         ${look.calm ? `sl *= ${(1 - look.calm).toFixed(2)};   // sheltered, shallow flood water: barely a ripple` : ''}
+        #endif
         ${(look.swell || 0) > 0 ? `// open bay: a long, low swell under the wind waves
         { vec2 s1 = normalize(${look.swellDir ? `vec2(${look.swellDir[0].toFixed(2)}, ${look.swellDir[1].toFixed(2)})` : 'vec2(-0.3, -1.0)'}), s2 = normalize(${look.swellDir ? `vec2(${look.swellDir[0].toFixed(2)}, ${(look.swellDir[1] - 0.45).toFixed(2)})` : 'vec2(0.25, -1.0)'});
           float sw = ${(+look.swell).toFixed(2)} * (1.0 - smoothstep(0.05, 0.4, texture2D(uCoast, (vW.xz - uCoastRect.xy) / uCoastRect.zw).r)) * (1.0 - smoothstep(1.5, 5.0, foot));
@@ -167,19 +186,25 @@ export function buildWater(uniforms, heightTex, photoTex, water, rowsFromNorth =
           float run = 4.0 + 4.0 * (0.5 + 0.5 * sin(uTime * (6.2832 / 6.0) - 1.2 + vnoise(vec2(along * 0.02, 0.0)) * 2.0));
           swash = (1.0 - smoothstep(run - 1.2, run, sdN)) * (0.55 + 0.45 * vnoise(vec2(along * 0.4, sdN * 0.6 + uTime)));
         }` : ''}
+        #ifndef WAVES
         float e = 0.7;
         float r0 = ripple(vW.xz, flow), rx = ripple(vW.xz + vec2(e, 0.0), flow), rz = ripple(vW.xz + vec2(0.0, e), flow);
         vec2 q2 = vW.xz * 1.7 + vec2(uTime * 0.9, -uTime * 0.5);
         float f0 = vnoise(q2), fx = vnoise(q2 + vec2(0.35, 0.0)), fz = vnoise(q2 + vec2(0.0, 0.35));
         sl += vec2(r0 - rx, r0 - rz) * 2.6 * rough * mid + vec2(f0 - fx, f0 - fz) * 0.9 * rough * detail;
+        #endif
         vec3 n = normalize(vec3(sl.x, 1.0, sl.y));
         vec3 v = normalize(cameraPosition - vW);
 
         // lake: clear glacial turquoise; river: milky glacial flour, greyer and paler
         vec3 shallow = pow(mix(vec3(0.56, 0.70, 0.66), ${v3(look.shallow, [0.36, 0.82, 0.76])}, inLake), vec3(2.2));
         vec3 deep = pow(mix(vec3(0.30, 0.52, 0.53), ${v3(look.deep, [0.02, 0.46, 0.56])}, inLake), vec3(2.2));
+        #ifdef WAVES
+        vec3 base = mix(deep, shallow, exp(-max(depth, 0.0) * mix(0.4, 0.13, inLake)));
+        #else
         vec3 base = mix(shallow, deep, smoothstep(0.3, mix(5.0, 14.0, inLake), depth));
-        float cs = cloudShadow(vW.xz);
+        #endif
+        float cs = cloudShadow(vW.xz); vec3 body = vec3(0.0);
         base *= (uSunColor * 0.42 * (1.0 - 0.45 * cs) + uSkyColor * 0.85);
         ${PHOTO ? `// real chapter: the lake's own colour from the aerial photo, softened so the
         // moving surface (not the frozen photo) reads on top
@@ -196,13 +221,31 @@ export function buildWater(uniforms, heightTex, photoTex, water, rowsFromNorth =
 
         float wsh = sunShadow(vW + vec3(0.0, 0.5, 0.0), 0.0002);                        // in a tower's shadow the water goes dark
         float lnd = landSun(vW.xz); wsh *= lnd; base *= mix(0.35, 1.0, wsh);
+        #ifdef BED
+        // clear shallows: the bed shows through, less and less of it with depth, the red going first; the ripples throw a net of light on it
+        if (depth < 7.0 && foot < 5.0) {
+          float path = max(depth, 0.0) * (1.0 + 0.7 / max(v.y, 0.3)); vec3 T = exp(-path * ${look.calm ? 'vec3(1.5, 1.15, 1.3)' : 'vec3(0.52, 0.17, 0.15)'}); vec2 bp = vW.xz - v.xz / max(v.y, 0.35) * depth * 0.55 + sl * depth * 0.9;
+          vec4 g = texture2D(uGround, bp / 3.1) * 0.55 + texture2D(uGround, bp.yx / 11.7) * 0.45; float stones = mix(g.b, g.a, smoothstep(0.35, 0.65, vnoise(bp * 0.07)));
+          float net = mix(1.0, texture2D(tNet, bp / ${TB.toFixed(1)}).r * 0.6 + texture2D(tNet, bp.yx / ${(TB * 1.37).toFixed(1)} + 0.3).r * 0.4, smoothstep(0.05, 0.6, depth) * exp(-depth * 0.35) * (1.0 - smoothstep(0.3, 2.0, foot)));
+          vec3 bed = vec3(0.150, 0.145, 0.118) * exp((stones - 0.5) * 2.2) * (uSunColor * 0.45 * net * (1.0 - 0.6 * cs) * wsh + uSkyColor * 0.75);
+          base = mix(base, bed, T * (1.0 - smoothstep(4.0, 7.0, depth))); }
+        #endif
+        #ifdef WAVES
+        float sg = sqrt(mss), nv = max(dot(n, v), 0.0), fres = 0.02 + 0.98 * pow(1.0 - nv, 5.0 * exp(-2.69 * sg)) / (1.0 + 22.7 * pow(sg, 1.5));      // (rough water mirrors less at a glance than a smooth sheet)
+        #else
         float fres = 0.02 + 0.98 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
+        #endif
         vec3 rd = reflect(-v, n);
         vec3 skyR = mix(mix(uHaze, uSkyColor * 1.2, 0.35) + vec3(0.03), uSkyColor * 0.72, pow(clamp(rd.y, 0.0, 1.0), 0.6));
         if (uMirror > 0.5) {      // (calm water shows the hills whole; wind breaks them up into upright streaks)
           vec3 nm = normalize(vec3(sl.x * 0.30, 1.0, sl.y * 0.30)), rm = reflect(-v, nm); rm.y = max(rm.y, 0.012); vec4 m = mirrored(vW, normalize(rm), camD); skyR = mix(skyR, m.rgb, m.a * 0.94);
         }
         vec3 col = mix(base, skyR, fres * 0.85);
+        #ifdef WAVES
+        // the sun: every facet that happens to face it flashes. Near by they are the waves themselves; far off, too small to see, they add up to a road of light
+        { vec3 h = normalize(uSunDir + v); float c2 = max(dot(n, h), 0.0); c2 *= c2; float m2 = max(mss, 0.0016) * 1.15, D = exp((c2 - 1.0) / (max(c2, 0.02) * m2)) / (3.14159 * m2 * max(c2 * c2, 0.02)), Fh = 0.02 + 0.98 * pow(1.0 - max(dot(v, h), 0.0), 5.0);
+          col += uSunColor * min(D * Fh * 0.25 / max(nv, 0.12), 5.0) * (1.0 - cs) * wsh * 0.9; }
+        #else
         // sun: a broad sheen plus sparkling glitter on the wave crests
         vec3 h = normalize(uSunDir + v);
         float nh = max(dot(n, h), 0.0);
@@ -212,6 +255,8 @@ export function buildWater(uniforms, heightTex, photoTex, water, rowsFromNorth =
         vec3 nf = normalize(n + vec3(vnoise(gq) - 0.5, 0.0, vnoise(gq + 17.0) - 0.5) * 0.35);
         float glint = pow(max(dot(nf, h), 0.0), 1200.0) * 6.0 * detail;
         col += uSunColor * min(lobe * 0.12 + glint * 0.5, 1.6) * (1.0 - cs) * wsh * (0.3 + fres * 2.5);
+
+        #endif
 
         // ---- shores: how much of the surroundings is this lake (1 open water .. ~0.5 at the edge)
         float coast = texture2D(uCoast, (vW.xz - uCoastRect.xy) / uCoastRect.zw).r;   // 0 open water, rising toward the shore (baked)
@@ -249,7 +294,7 @@ export function buildWater(uniforms, heightTex, photoTex, water, rowsFromNorth =
       }`,
   });
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.renderOrder = 1;
+  mesh.renderOrder = 1; mesh.userData.mirror = (t) => { u.uHeightM.value = t; };
   mesh.frustumCulled = false;
   return mesh;
 }

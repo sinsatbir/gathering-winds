@@ -12,12 +12,16 @@
 // not a fluid simulation, but everything moves continuously, at a speed set by the gradient.
 import * as THREE from 'three';
 import { NOISE_TEX as NOISE, ATMOS } from './glsl.js';
+import { ORIGIN } from './world.js';
+import { TA, TB } from './waves.js';
 
 const T = 1000, PX = 4;          // chunk size, river-map cell size (m)
 
 export class River3D {
-  constructor(scene, uniforms, terrain, groundAt) {
-    this.first = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });      // (kept for good, so the program outlives the stretches of river that come and go)
+  // waves: the shared wave tile (waves.js); dir: where river/ lies, the water's true outline kilometre by kilometre (tools/water/river.py)
+  constructor(scene, uniforms, terrain, groundAt, waves = null, dir = null) {
+    this.waves = waves; if (waves && dir) { this.dir = dir; this.masks = new Map(); fetch(dir + 'list.json').then((r) => (r.ok ? r.json() : null)).then((l) => { this.keys = l ? new Set(l) : null; this.dir = l ? dir : null; }).catch(() => { this.dir = null; }); }
+    this.first = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: waves && dir ? FS2 : FS, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });      // (kept for good, so the program outlives the stretches of river that come and go)
     Object.assign(this, { scene, u: uniforms, terrain, groundAt });
     this.group = new THREE.Group(); this.group.name = 'river3d'; scene.add(this.group);
     this.chunks = new Map(); this.t = 0; this.enabled = true;
@@ -53,12 +57,17 @@ export class River3D {
     }
     if (this.t > 0) return;
     this.t = 0.5;
-    if (!this._map()) return;
+    if (!this._map() || this.dir && !this.keys) return;
     const list = this.terrain.chunkList();
     let built = 0;
     for (const c of list) {
       const d = Math.hypot(c.cx - cam.x, c.cz - cam.z), k = `${c.cx},${c.cz}`;
       if (d < 1700 && !this.chunks.has(k) && built < 1) {
+        if (this.dir) {      // its outline first
+          const key = `${Math.round((c.cx - T / 2 + ORIGIN[0]) / T)}-${Math.round((ORIGIN[1] - c.cz - T / 2) / T)}`, q = this.masks.get(key); if (!this.keys.has(key)) { this.chunks.set(k, { mesh: null, cx: c.cx, cz: c.cz, empty: true }); continue; }
+          if (!q) { this.masks.set(key, 1); fetch(`${this.dir}${key}.webp`).then((r) => r.blob()).then((b) => createImageBitmap(b, { colorSpaceConversion: 'none' })).then((b) => { const cv = document.createElement('canvas'); cv.width = cv.height = 512; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(b, 0, 0); const p = g.getImageData(0, 0, 512, 512).data, a = new Uint8Array(512 * 512); for (let i = 0; i < a.length; i++) a[i] = p[i * 4]; const t = new THREE.DataTexture(a, 512, 512, THREE.RedFormat); t.generateMipmaps = true; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; this.masks.set(key, t); }).catch(() => this.masks.delete(key)); continue; }
+          if (q === 1) continue; this.mask = q;
+        }
         const m = this._build(c.cx, c.cz);
         this.chunks.set(k, m ? { mesh: m, cx: c.cx, cz: c.cz } : { mesh: null, cx: c.cx, cz: c.cz, empty: true });
         if (m) this.group.add(m);
@@ -86,11 +95,13 @@ export class River3D {
     if (nx < 2 || nz < 2) return null;
     const at = (i, j) => (j * W + i) * 4;
     // flowing water cells (lakes and ponds keep their painted water), grown by one cell
+    const mk = this.dir ? this.mask.image.data : null;
+    const inMask = (x, z) => mk[Math.max(0, Math.min(511, Math.floor((z - z0) / T * 512))) * 512 + Math.max(0, Math.min(511, Math.floor((x - x0) / T * 512)))];
     const wet = new Uint8Array(nx * nz);
     let any = 0;
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
       const o = at(i0 + i, j0 + j);
-      if (px[o + 2] > 30 && px[o + 1] >= 6) { wet[j * nx + i] = 1; any++; }
+      if (mk ? inMask((i0 + i + 0.5) * R.z / W + R.x, (j0 + j + 0.5) * R.w / H + R.y) > 12 : px[o + 2] > 30 && px[o + 1] >= 6) { wet[j * nx + i] = 1; any++; }
     }
     if (!any) return null;
     const grown = wet.slice();
@@ -109,12 +120,12 @@ export class River3D {
         const i = ci + di, j = cj + dj;
         if (i < 0 || j < 0 || i >= nx || j >= nz || !grown[j * nx + i]) continue;
         const o = at(i0 + i, j0 + j), a = (px[o] / 255 - 0.5) * 6.2832 - 1.5708;
-        fx += Math.cos(a); fz += Math.sin(a); st += px[o + 1] / 255; n++;
+        if (px[o + 1] >= 6) { fx += Math.cos(a); fz += Math.sin(a); } st += px[o + 1] / 255; n++;
       }
       const l = Math.hypot(fx, fz) || 1;
       vid[k] = P.length / 3;
-      P.push(x, this.groundAt(x, z) + 0.6, z);
-      F.push(fx / l, fz / l, Math.min(1, l / Math.max(1, n)));  // direction + how well the cells agree
+      P.push(x, this.groundAt(x, z) + 0.6, z);      // (redone below where the outline is known)
+      F.push(fx / l, fz / l, fx || fz ? Math.min(1, l / Math.max(1, n)) : 0);  // direction + how well the cells agree
       S.push(Math.max(0, st / Math.max(1, n) - 0.02) / 0.98);
       return vid[k];
     };
@@ -132,6 +143,12 @@ export class River3D {
       for (const [v, s] of nb) { let sum = Y[v], n = 1; for (const w of s) { sum += Y[w]; n++; } Y2[v] = Math.max(Y[v] - 0.4, sum / n); }
       for (let v = 0; v < Y.length; v++) Y[v] = Y2[v];
     }
+    if (this.dir) {
+      // level from bank to bank: the height is taken over the water itself (the bed lies 0.55 to 1 m below it, tools/water/bed.py) and carried out flat into the banks
+      const n = Y.length, ok = new Uint8Array(n); for (let v = 0; v < n; v++) { ok[v] = inMask(P[v * 3], P[v * 3 + 2]) > 150 ? 1 : 0; Y[v] = this.groundAt(P[v * 3], P[v * 3 + 2]) + 0.62; }
+      for (let pass = 0; pass < 7; pass++) { const add = []; for (const [v, q] of nb) { if (ok[v]) continue; let sum = 0, k = 0; for (const w of q) if (ok[w]) { sum += Y[w]; k++; } if (k) add.push(v, sum / k); } if (!add.length) break; for (let i = 0; i < add.length; i += 2) { Y[add[i]] = add[i + 1]; ok[add[i]] = 1; } }
+      for (let pass = 0; pass < 3; pass++) { const Y2 = Y.slice(); for (const [v, q] of nb) { let sum = Y[v], k = 1; for (const w of q) { sum += Y[w]; k++; } Y2[v] = sum / k; } for (let v = 0; v < n; v++) Y[v] = Y2[v]; }
+    }
     for (let v = 0; v < Y.length; v++) P[v * 3 + 1] = Y[v];
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
@@ -147,10 +164,11 @@ export class River3D {
         uPhoto: tu.uPhoto, uPhotoRect: tu.uPhotoRect,
         uDetail: { value: tu.uDetail.value }, uHasDetail: { value: tu.uHasDetail.value }, uDetailRect: { value: tu.uDetailRect.value },
       },
-      vertexShader: VS, fragmentShader: FS,
+      vertexShader: VS, fragmentShader: this.dir ? FS2 : FS,
       transparent: true, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
     });
+    if (this.dir) Object.assign(mat.uniforms, { tWave: { value: this.waves.tex }, uMask: { value: this.mask }, uMaskRect: { value: new THREE.Vector3(x0, z0, T) } });
     const m = new THREE.Mesh(g, mat);
     m.renderOrder = 1;
     return m;
@@ -184,7 +202,7 @@ const VS = /* glsl */`
     // swell carried by the current (bigger and quicker where it is steep) ...
     float hA = (vnoise(P0 * 0.16) * 0.6 + vnoise(P0 * 0.45 + 4.0) * 0.4) * k0 + (vnoise(P1 * 0.16) * 0.6 + vnoise(P1 * 0.45 + 4.0) * 0.4) * k1;
     float hB = (vnoise(B0 * 0.22) * 0.6 + vnoise(B0 * 0.6 + 4.0) * 0.4) * k0 + (vnoise(B1 * 0.22) * 0.6 + vnoise(B1 * 0.6 + 4.0) * 0.4) * k1;
-    float amp = 0.12 + 0.4 * aSteep;
+    float amp = 0.06 + 0.4 * aSteep;
     p.y += (mix(hA, hB, wB) - 0.5) * 2.0 * amp;
     // ... and standing waves over rapids, which stay put while the water runs through them
     float sw = smoothstep(0.12, 0.55, aSteep);
@@ -288,6 +306,52 @@ const FS = /* glsl */`
     c += vec3(1.5, 1.6, 2.0) * uFlash * 0.3;
     c = applyHaze(c, vW);
     gl_FragColor = vec4(c, clamp(m * 1.15, 0.0, 1.0));
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }`;
+
+
+// The river as it looks from a bird's height: milky, blue-grey glacial water whose outline is known (river.py), carrying the shared waves down the current.
+// The waves are read from their tile in the river's own direction, so a dozen texture reads do what sixty rounds of noise did before.
+const FS2 = /* glsl */`
+  precision highp float;
+  uniform sampler2D uPhoto; uniform vec4 uPhotoRect; uniform sampler2D uDetail; uniform vec4 uDetailRect; uniform float uHasDetail;
+  uniform sampler2D tWave, uMask; uniform vec3 uMaskRect; uniform vec3 uPhotoLight; uniform float uFlash;
+  varying vec3 vW; varying vec2 vFlow; varying float vSteep; varying float vCoh;
+  ${NOISE}
+  ${ATMOS}
+  ${FLOW}
+  float maskAt(vec2 p) { return texture2D(uMask, (p - uMaskRect.xy) / uMaskRect.z).r; }
+  void main() {
+    float m = maskAt(vW.xz); if (m < 0.06) discard;
+    vec2 fd = normalize(vFlow + vec2(1e-4, 0.0)), fs = vec2(-fd.y, fd.x); float foot = length(fwidth(vW.xz)), camD = length(cameraPosition - vW), fine = 1.0 - smoothstep(0.15, 0.9, foot);
+    // how far off the bank is, to either side: shallow and quieter there
+    float side = min(maskAt(vW.xz + fs * 3.5), maskAt(vW.xz - fs * 3.5)), bank = 1.0 - smoothstep(0.1, 0.95, side) * smoothstep(0.35, 0.95, m);
+    // the photo's own light and dark, broad: where it is white the river tumbles there every day of the year
+    vec2 duv = (vW.xz - uDetailRect.xy) / uDetailRect.zw; vec3 ph = uHasDetail > 0.5 ? texture2D(uDetail, clamp(duv, 0.0, 1.0), 2.0).rgb : texture2D(uPhoto, (vW.xz - uPhotoRect.xy) / uPhotoRect.zw).rgb;
+    float lum = dot(ph, vec3(0.3, 0.5, 0.2)), white = smoothstep(0.66, 0.84, lum), rapid = clamp(smoothstep(0.10, 0.45, vSteep) * 0.8 + white * 0.7, 0.0, 1.0), go = vCoh;
+    // waves that ride the current: two staggered copies that cross-fade, stretched along the flow where it runs fast
+    const mat2 RT = mat2(0.78, 0.626, -0.626, 0.78); vec2 P0, P1; float k0, k1; flowPhases(vW.xz, fd, mix(1.6, 4.4, rapid) * go, uTime, P0, P1, k0, k1, 0.0);
+    vec2 sl = (texture2D(tWave, P0 / ${TB.toFixed(1)}).zw + (texture2D(tWave, RT * P0 / 23.7).zw * RT) * 0.8) * k0 + (texture2D(tWave, P1 / ${TB.toFixed(1)}).zw + (texture2D(tWave, RT * P1 / 23.7).zw * RT) * 0.8) * k1;
+    // and the bed's own: standing waves over boulders, which hold their place while the water runs through them
+    vec2 bed = texture2D(tWave, vW.xz / 17.3, 1.0).xy * 2.4; sl = sl * mix(0.35 + 0.45 * go, 1.6, rapid) + bed * rapid * 1.6; sl *= 1.0 - bank * 0.35;
+    vec3 gN = normalize(cross(dFdx(vW), dFdy(vW))); if (gN.y < 0.0) gN = -gN; vec3 n = normalize(vec3(-sl.x, 1.0, -sl.y) + vec3(gN.x, 0.0, gN.z) * 0.8), v = normalize(cameraPosition - vW);
+    // the water: glacial flour hangs in it, so it is pale and hardly clear; over the shallows the stones show through
+    vec3 pc = pow(ph, vec3(2.2)); float pl = dot(pc, vec3(0.3, 0.5, 0.2)); vec3 body = mix(pc, vec3(0.62, 1.06, 1.16) * clamp(pl, 0.06, 0.30), 0.72) * mix(0.78, 0.52, smoothstep(0.1, 0.45, pl)); float still = 1.0 - go; body = mix(body, pc * vec3(0.8, 1.0, 1.1), still * 0.7);
+    float pebb = vnoise(vW.xz * 1.7) * 0.6 + vnoise(vW.xz * 4.1) * 0.4; body = mix(body, body * (0.72 + 0.6 * pebb) * vec3(1.12, 1.04, 0.92), bank * fine * 0.8);
+    body *= 0.92 + 1.25 * dot(sl, normalize(uSunDir.xz + 1e-4));
+    float cs = cloudShadow(vW.xz), sun = max(dot(n, uSunDir), 0.0); vec3 lit = uPhotoLight * (0.7 + 0.45 * sun) * (1.0 - 0.38 * cs);
+    vec3 c = body * lit;
+    // what it mirrors: the sky, and near the banks the dark of the trees and the bank itself
+    float nv = max(dot(n, v), 0.0), fr = 0.02 + 0.98 * pow(1.0 - nv, 4.4) / 1.55; vec3 rd = reflect(-v, n); vec3 sky = mix(mix(uHaze, uSkyColor * 1.2, 0.35), uSkyColor * 0.8, pow(clamp(rd.y, 0.0, 1.0), 0.6)); float up = smoothstep(0.05, 0.55, rd.y);
+    sky *= mix(mix(0.30, 0.62, side), 1.0, up); c = mix(c, sky, fr * 0.86);
+    // foam: drawn out in threads along the current, whole sheets of it in the rapids, a lace of it caught along the bank
+    float th = (vnoise(P0 * 0.55) * 0.5 + vnoise(P0 * 0.55 - fd * 0.8) * 0.5) * k0 + (vnoise(P1 * 0.55) * 0.5 + vnoise(P1 * 0.55 - fd * 0.8) * 0.5) * k1; float lace = fine > 0.0 ? (vnoise(P0 * 2.7) * k0 + vnoise(P1 * 2.7) * k1) : 0.5; th = th * 0.68 + lace * 0.32 + dot(bed, bed) * 2.5 * rapid;
+    float foam = smoothstep(mix(0.74, 0.47, rapid), mix(0.92, 0.72, rapid), th) * mix(0.5, 0.95, rapid) * go; foam = max(foam, bank * smoothstep(0.62, 0.85, th) * 0.45 * go);
+    foam = mix(foam, rapid * 0.5 + 0.03 * go, smoothstep(2.0, 6.0, foot)); c = mix(c, vec3(0.80, 0.85, 0.87) * lit, foam);
+    vec3 h = normalize(uSunDir + v); float c2 = max(dot(n, h), 0.0); c2 *= c2; float m2 = 0.012 + 0.02 * smoothstep(0.2, 3.0, foot); c += uSunColor * min(exp((c2 - 1.0) / (max(c2, 0.02) * m2)) / (3.14159 * m2) * 0.02 * 0.25 / max(nv, 0.15), 2.5) * (1.0 - cs) * (1.0 - foam);
+    c += vec3(1.5, 1.6, 2.0) * uFlash * 0.2; c = applyHaze(c, vW);
+    gl_FragColor = vec4(c, smoothstep(0.10, 0.62, m));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`;

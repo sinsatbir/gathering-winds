@@ -5,8 +5,10 @@
 import * as THREE from 'three';
 import { fetchBlob, stamped } from './teximg.js';
 
+const made = new Map();      // (ground and lake beds share one)
 export function groundTex(aniso, file = 'ground') {
-  const t = new THREE.DataTexture(new Uint8Array([128, 128, 128, 128]), 1, 1); t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = aniso; t.needsUpdate = true;
+  if (made.has(file)) return made.get(file);
+  const t = new THREE.DataTexture(new Uint8Array([128, 128, 128, 128]), 1, 1); t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = aniso; t.needsUpdate = true; made.set(file, t);
   (async () => {
     const b = await createImageBitmap(await fetchBlob(stamped(`data/ground/${file}.webp`)), { colorSpaceConversion: 'none' }), N = b.width >> 1, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d', { willReadFrequently: true }), out = new Uint8Array(N * N * 4);
     for (let k = 0; k < 4; k++) { x.drawImage(b, -(k & 1) * N, -(k >> 1) * N); const p = x.getImageData(0, 0, N, N).data; for (let i = 0; i < out.length; i += 4) out[i + k] = p[i]; await new Promise((ok) => setTimeout(ok, 0)); }

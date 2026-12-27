@@ -1,6 +1,6 @@
 import { groundTex, GROUND_PARS, GROUND_READ, GROUND_LAY } from './ground.js';
 import * as THREE from 'three';
-import { MAP, height, WATER_Y, waterMask, PHOTO, CHAPTER } from './world.js';
+import { MAP, height, WATER_Y, WATERS, waterMask, PHOTO, CHAPTER } from './world.js';
 import { SHADOW, NOISE_TEX as NOISE, ATMOS, WIND } from './glsl.js';
 import { snowMaterial } from './northlight.js';
 import { compressBitmap, compressorBroken } from './texcomp.js';
@@ -70,6 +70,14 @@ export function buildTerrain(uniforms, { spacing, photoTex }) {
   heightTex.needsUpdate = true;
   return { hooks: {}, mesh: group, heightTex, material: mat };
 }
+
+// the strip along a lake: where the photo still shows water on ground that is now dry it becomes the shingle it is, and the last hand's breadth is wet
+const SHORE = ['kander', 'school', 'crater'].includes(CHAPTER) ? WATERS.map((w) => `
+        if (vW.y < ${(w.level + 16).toFixed(2)} + 110.0 * smoothstep(0.8, 0.55, n.y) && vW.y > ${(w.level - 4).toFixed(2)} && gdist < 4000.0 && abs(vW.x - ${w.lake.x.toFixed(1)}) < ${(w.lake.rx + 90).toFixed(1)} && abs(vW.z - ${w.lake.z.toFixed(1)}) < ${(w.lake.rz + 90).toFixed(1)}) {
+          float dh = vW.y - ${w.level.toFixed(2)}; vec3 pg = pow(max(photoAt(vW.xz), 0.0), vec3(1.0 / 2.2)); float blue = smoothstep(0.03, 0.10, min(pg.b, pg.g + 0.03) - pg.r) * smoothstep(0.68, 0.5, pg.g);${CHAPTER === 'crater' ? ' blue = max(blue, smoothstep(0.05, 0.12, pg.g - pg.r) * smoothstep(4.0, 1.5, dh));' : ''}
+          float stones = mix(gB.b * 0.45 + gA.b * 0.55, gB.a * 0.45 + gA.a * 0.55, smoothstep(0.35, 0.65, vnoise(vW.xz * 0.07)));
+          col = mix(col, ${CHAPTER === 'crater' ? 'vec3(0.20, 0.18, 0.145)' : 'vec3(0.205, 0.21, 0.195)'} * exp((stones - 0.5) * 2.6) * (0.7 + 0.35 * vnoise(vW.xz * 0.19) + 0.3 * vnoise(vW.xz * 0.9)), blue);
+          col *= mix(1.0, 0.62, smoothstep(0.42, 0.10, dh + (vnoise(vW.xz * 0.35) - 0.5) * 0.35) * (1.0 - smoothstep(400.0, 900.0, gdist))); }`).join('') : '';
 
 function makeMaterial(uniforms, photoTex) {
   if (CHAPTER === 'lapland' && photoTex) return snowMaterial(uniforms, photoTex);
@@ -246,6 +254,11 @@ function makeMaterial(uniforms, photoTex) {
             }
           }
         }
+        #endif
+        #ifdef GW_GROUND
+        // a camera high in the air sees shaded rock as navy blue; the eye, down here in that shade, sees rock
+        { float ls = dot(col, vec3(0.3, 0.55, 0.15)), nv = smoothstep(1.25, 2.1, col.b / max(col.r, 0.0004)) * smoothstep(1.0, 1.25, col.b / max(col.g, 0.0004)) * smoothstep(0.16, 0.05, ls) * mix(0.65 * u3DRiver, 1.0, smoothstep(0.85, 0.65, n.y)); if (nv > 0.0) col = mix(col, vec3(1.0, 1.0, 0.97) * (ls * 2.3 + 0.026 * (0.25 + 0.9 * vnoise(vec2(vW.y * 0.09 + vnoise(vW.xz * 0.02) * 3.0, (vW.x + vW.z) * 0.013)) + 0.7 * vnoise(vec2((vW.x - vW.z) * 0.06, vW.y * 0.02))) * (0.4 + 1.2 * gB.b)), nv); }
+        ${SHORE}
         #endif
         // ---- rivers: the photo's own river flows. Inside the river field, wherever the
         // photo looks like glacial water (grey-turquoise, not green, not grey gravel), the
