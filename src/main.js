@@ -1593,7 +1593,7 @@ let loadDone = false, warmth = 0;
 function warmUp() {
   if (warmth || !sceneRT) return; warmth = 1; const rt = renderer.getRenderTarget(), done = () => { warmth = 2; };
   const X = new THREE.Group(); X.visible = false; if (!visitors) { aircraftEnv(-1); X.add(warmAircraft(renderer, aircraft)); }
-  if (trees && trees.wood) { for (const k in trees.mat) X.add(new THREE.Mesh(trees.geo[k], trees.mat[k])); X.add(new THREE.Mesh(trees.geo.spruce, trees.wood.mat)); if (river3d) X.add(new THREE.Mesh(trees.geo.spruce, river3d.first)); } scene.add(X); setTimeout(() => scene.remove(X), 0);
+  if (trees && trees.wood) { for (const [g, m] of trees.warm()) X.add(new THREE.Mesh(g, m)); if (trees.wood.ready) for (const t of [trees.wood.uni.tColour.value, trees.wood.uni.tForm.value, trees.wood.all.tLeaf.value]) renderer.initTexture(t); if (river3d) X.add(new THREE.Mesh(trees.geo.spruce, river3d.first)); } scene.add(X); setTimeout(() => scene.remove(X), 0);
   renderer.setRenderTarget(sceneRT); try { renderer.compileAsync(scene, camera).then(done, done); } catch (e) { console.warn('warm-up: ' + e.message); done(); } renderer.setRenderTarget(rt);
 }
 function loadingTick() {
@@ -1759,7 +1759,7 @@ function frameInner(ts) {
   if (buildings && show3D.bldg) { buildings.R = CITY ? bldgDist * 0.85 : bldgDist; buildings.update(camera.position); }
   if (landmarks) landmarks.update(dt, uniforms.uTime.value, uniforms.uNight.value, buildings && buildings.mat.uniforms.uEnvOn.value ? buildings.mat.uniforms.uEnv.value : null);
   if (river3d && show3D.river) river3d.update(dt, camera.position);
-  if (trees && show3D.trees) { trees.reach = treeDist; trees.near = isMobile ? 130 : FAST ? 200 : 300; trees.loading = !loadDone; trees.update(camera.position); }
+  if (trees && show3D.trees) { trees.reach = treeDist; trees.near = isMobile ? 70 : FAST ? 120 : ULTRA ? 320 : 200; trees.most = isMobile ? 40 : FAST ? 110 : ULTRA ? 900 : 380; trees.dir = camera.getWorldDirection(trees.dir || new THREE.Vector3()); trees.loading = !loadDone; trees.update(camera.position); }
   if (hedges && (frameNo % 6 === 0 || !loadDone)) hedges.update(camera.position);
   if (defences && frameNo % 30 === 0) defences.update(camera.position);
   if (ww2) ww2.update(uniforms.uTime.value);

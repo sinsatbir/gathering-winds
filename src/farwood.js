@@ -1,25 +1,75 @@
-// The wood in the distance. Beyond the first couple of hundred metres every tree is a photograph of a real-looking one: each species was
-// pictured once from four sides and three heights (tools/trees), and the picture that fits the view is stood up where the tree grows. What is
-// stored is not a finished colour but how much sky reaches each spot and which way it faces, so the sun, the season, clouds, haze and the
-// mountains' shadow still fall on it as on everything else. Two triangles a tree: a whole valley of forest costs less than one block of near trees.
+// The trees. Close by, each is a real 3D model; from about a hundred metres on, a photograph of that same model: each species was pictured once
+// from four sides and three heights (tools/trees), and the picture that fits the view is stood up where the tree grows. Stored are the leaves' and
+// bark's own colours, how much sky reaches each spot and which way it faces, so the sun, the season, clouds, haze and the mountains' shadow fall on
+// it as on everything else. Two triangles a tree: a whole valley of forest costs less than a handful of close ones.
 import * as THREE from 'three';
 import { NOISE_TEX as NOISE, ATMOS } from './glsl.js';
 
-const COLS = 12, Q = 500;
-// half the width of each species' picture, in tree heights (as in tools/trees/bake.py)
-const HALF = { broadleaf: 0.496, spruce: 0.211, fir: 0.2, larch: 0.223, hemlock: 0.223, ponderosa: 0.236, lodgepole: 0.2, whitebark: 0.527, stonepine: 0.285, oak: 0.62, elm: 0.434, poplar: 0.2, apple: 0.589, willow: 0.527 };
+const COLS = 12, Q = 500, BASE = 'data/trees/';
+// what is the same for a tree close by and far off: its own shade of green (nudged towards its crown in the photo), the seasons, the light at its foot
+const TREE = /* glsl */`
+  vec3 gainOf(vec3 tint0, float fall, vec4 col, float far) {
+    vec3 tint = pow(tint0, vec3(2.2)), photo = pow(clamp(col.rgb * 1.05, 0.0, 1.0), vec3(2.2)); float seed = col.a, green = smoothstep(0.005, 0.04, col.g - max(col.r, col.b) * 0.97), pl = dot(photo, vec3(0.3, 0.59, 0.11)), tl = dot(tint, vec3(0.3, 0.59, 0.11));
+    vec3 b = mix(tint, photo * clamp(tl / max(pl, 1e-4), 0.6, 2.2), green * 0.5) * (0.78 + 0.44 * fract(seed * 7.7)); b = mix(b, photo * 1.15, 0.75 * far);      // (towards the edge of the drawn wood it takes on the photograph's own colours, so no line shows)
+float bl = dot(b, vec3(0.3, 0.59, 0.11)) / max(tl, 1e-4); b = clamp(b, tint * bl * vec3(0.8, 0.85, 0.5), tint * bl * vec3(mix(1.5, 1.8, far), 1.2, mix(1.05, 1.6, far)));      // (the photo makes a tree lighter, darker or more olive, but its shadows make none purple)
+    if (fall > 1.5) b = mix(b, pow(vec3(0.78, 0.55, 0.16), vec3(2.2)), uSeason.x * 0.9); else if (fall > 0.5) b = mix(b, seed > 0.6 ? vec3(0.302, 0.029, 0.002) : vec3(0.401, 0.133, 0.006), uSeason.x * 0.85);
+    if (fall > 0.5) b = mix(b, vec3(0.106, 0.076, 0.056), uSeason.y); return b / tint * (1.0 - 0.15 * uWet);
+  }
+  void lightAt(vec2 xz, out vec3 l0, out vec3 l1) {
+    float cs = cloudShadow(xz), ls = landSun(xz); vec3 sh = mix(vec3(0.72, 0.8, 0.95), vec3(1.0), ls);
+    l0 = uPhotoLight * (1.0 - 0.15 * cs) * sh; l1 = uPhotoLight * ls * (1.0 - 0.6 * cs) * (1.0 - 0.15 * cs) * sh; l0 += vec3(1.5, 1.6, 2.0) * uFlash;
+  }`;
+const SHADE = /* glsl */`
+  float grain(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+  vec3 shade(vec3 alb, vec3 n, float sky, float leaf, vec3 l0, vec3 l1) {
+    float sk = smoothstep(0.12, 0.95, sky), fresh = max(uSeason.y * 0.55, uSeason.w * 0.75), sn = fresh * smoothstep(0.35, 0.8, n.y + sky * 0.35 - 0.1) * leaf;
+    vec3 c = mix(alb, vec3(0.579, 0.629, 0.736), clamp(sn, 0.0, 1.0)); float s = dot(n, uSunDir);
+    return c * (l0 * (0.10 + 0.52 * sk) * (0.85 + 0.3 * n.y) + l1 * (1.3 * max(s, 0.0) + 0.22 * leaf * max(-s, 0.0)) * (0.12 + 1.05 * sk));      // (a little sunlight comes through the leaves from behind)
+  }`;
 
 export class FarWood {
-  constructor(group, u, species) {
-    this.group = group; this.ready = false; this.failed = false; const K = Object.keys(species); this.n = K.length;
-    this.uni = { uSunDir: u.uSunDir, uSunColor: u.uSunColor, uSkyColor: u.uSkyColor, uHaze: u.uHaze, uWallTex: u.uWallTex, uWallRect: u.uWallRect, uWallOn: u.uWallOn, uGold: u.uGold, uMistTex: u.uMistTex, uMistRect: u.uMistRect, uMistOn: u.uMistOn, uFogDensity: u.uFogDensity, uLandTex: u.uLandTex, uLandRect: u.uLandRect, uLandOn: u.uLandOn,
-      uNoiseTex: u.uNoiseTex, uTime: u.uTime, uCloudWind: u.uCloudWind, uCloudCover: u.uCloudCover, uPhotoLight: u.uPhotoLight, uSeason: u.uSeason, uWet: u.uWet, uSnowLine: u.uSnowLine, uFlash: u.uFlash,
-      uNear: { value: 200 }, uReach: { value: 1500 }, tCrown: { value: null }, uHalf: { value: K.map((k) => HALF[k]) }, uTint: { value: K.map((k) => new THREE.Vector3(...species[k].tint)) }, uFall: { value: K.map((k) => species[k].fall || 0) } };
+  constructor(group, u, species, map, phone) {
+    this.group = group; this.ready = false; this.failed = false; const K = this.kinds = Object.keys(species); this.n = K.length; this.species = species; this.models = {}; this.nearMat = {};
+    const all = { uSunDir: u.uSunDir, uSunColor: u.uSunColor, uSkyColor: u.uSkyColor, uHaze: u.uHaze, uWallTex: u.uWallTex, uWallRect: u.uWallRect, uWallOn: u.uWallOn, uGold: u.uGold, uMistTex: u.uMistTex, uMistRect: u.uMistRect, uMistOn: u.uMistOn, uFogDensity: u.uFogDensity, uLandTex: u.uLandTex, uLandRect: u.uLandRect, uLandOn: u.uLandOn,
+      uNoiseTex: u.uNoiseTex, uTime: u.uTime, uCloudWind: u.uCloudWind, uCloudCover: u.uCloudCover, uPhotoLight: u.uPhotoLight, uSeason: u.uSeason, uWet: u.uWet, uFlash: u.uFlash, uNear: { value: 100 }, tLeaf: { value: null } };
+    this.all = all; this.uni = { ...all, uReach: { value: 1500 }, tColour: { value: null }, tForm: { value: null }, uCell: { value: new THREE.Vector2(160, 256) }, uRows: { value: 1 }, uHalf: { value: K.map(() => 0.3) }, uRow: { value: K.map(() => 0) }, uTint: { value: K.map((k) => new THREE.Vector3(...species[k].tint)) }, uFall: { value: K.map((k) => species[k].fall || 0) } };
     this.quad = new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0]), 3);
-    this.mat = this._material();
-    fetch('data/trees/crowns.webp').then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); }).then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).then((bmp) => {
-      const t = new THREE.Texture(bmp); t.flipY = false; t.premultiplyAlpha = false; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; this.uni.tCrown.value = t; this.ready = true;
-    }).catch(() => { this.failed = true; });      // (without the pictures the near trees simply reach further, as before)
+    this.mat = this._material(); this._load(map, phone).then(() => { this.ready = true; }).catch((e) => { this.failed = true; console.warn('trees: ' + e.message); });      // (without the pictures the plain trees simply reach further)
+  }
+  async _load(map, phone) {
+    const get = (f) => fetch(BASE + map + f).then((r) => { if (!r.ok) throw new Error(f + ' ' + r.status); return r; }), o = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
+    const tex = async (f, srgb, w, h) => {
+      const b = await get(f).then((r) => r.blob()); let bmp = null; if (phone) try { bmp = await createImageBitmap(b, { ...o, resizeWidth: w >> 1, resizeHeight: h >> 1, resizeQuality: 'high' }); } catch (e) { bmp = null; } if (!bmp) bmp = await createImageBitmap(b, o);
+      const t = new THREE.Texture(bmp); t.flipY = false; t.premultiplyAlpha = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 2; t.needsUpdate = true; return t;
+    };
+    const buf = await get('-near.bin').then((r) => r.arrayBuffer()), hl = new DataView(buf).getUint32(0, true), M = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))), [cw, ch] = M.cell, at = 4 + hl, names = Object.keys(M.kinds);
+    const [c, f, l] = await Promise.all([tex('-colour.webp', true, cw * COLS, ch * M.rows), tex('-form.webp', false, cw * COLS, ch * M.rows), tex('-leaf.webp', true, 1536, 512 * Math.ceil(names.length / 3))]);
+    this.uni.tColour.value = c; this.uni.tForm.value = f; this.all.tLeaf.value = l; this.uni.uCell.value.set(c.image.width / COLS, c.image.height / M.rows); this.uni.uRows.value = M.rows;
+    for (const k of names) {
+      const m = M.kinds[k], i = this.kinds.indexOf(k), g = new THREE.BufferGeometry(), A = (T, n, j, w, norm) => new THREE.BufferAttribute(new T(buf, at + m.off[j], n * w), w, norm); this.uni.uHalf.value[i] = m.hw; this.uni.uRow.value[i] = m.row;
+      g.setAttribute('position', A(Int16Array, m.nv, 0, 4, true)); g.setAttribute('aNS', A(Int8Array, m.nv, 1, 4, true)); g.setAttribute('uv', A(Uint16Array, m.nv, 2, 2, true)); g.setAttribute('aCol', A(Uint8Array, m.nv, 3, 4, true)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, at + m.off[4], m.ni), 1)); this.models[k] = g; this.nearMat[k] = this._near(k);
+    }
+  }
+  settled() { return this.ready || this.failed; }
+  // the close models: only the nearest few (most), gathered afresh as the bird moves on; how near is near follows from how many there are
+  close(cam, dir, near, most, tiles) {
+    if (!this.ready) return; const D = this.span || 1, N = this.all.uNear; N.value = D < N.value ? D : N.value + (D - N.value) * 0.05; const S = this.pool || (this.pool = {}), at = this.at || (this.at = new THREE.Vector3(1e9, 0, 0)); this.tick = (this.tick || 0) + 1;
+    if (this.tick % 4 || (this.tick % 40 && at.distanceToSquared(cam) < 16)) return; at.copy(cam); const L = [];
+    for (const t of tiles.values()) for (const m of t.blocks) {
+      const u = m.userData; if (cam.y - u.top > near || Math.hypot(u.c[0] - cam.x, u.c[1] - cam.z) > near + u.B * 0.75) continue; const P = u.places.iPos.array;
+      for (let k = 0, n = u.n; k < n; k++) { const x = P[k * 4] - cam.x, z = P[k * 4 + 2] - cam.z; if (x * x + z * z > near * near) continue; const y = P[k * 4 + 1] + P[k * 4 + 3] * 0.5 - cam.y, d = Math.sqrt(x * x + y * y + z * z); if (d < near && (d < 45 || x * dir.x + y * dir.y + z * dir.z > d * 0.2)) L.push([d, u, k]); }
+    }
+    L.sort((a, b) => a[0] - b[0]); const far = L.length > most ? L[most][0] : near; if (L.length > most) L.length = most; this.span = far; const by = {};
+    for (const e of L) (by[e[1].kind] || (by[e[1].kind] = [])).push(e);
+    for (const k in this.models) {
+      const l = by[k], q = S[k]; if (!l) { if (q) q.visible = false; continue; }
+      const m = q || (S[k] = this._pool(k)), g = m.geometry, A = g.attributes; let n = 0; for (const [, u, i] of l) { if (n >= 700) break; for (let j = 0; j < 4; j++) { A.iPos.array[n * 4 + j] = u.places.iPos.array[i * 4 + j]; A.iCol.array[n * 4 + j] = u.places.iCol.array[i * 4 + j]; } n++; }
+      for (const a of [A.iPos, A.iCol]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } g.instanceCount = n; m.visible = true;
+    }
+  }
+  _pool(kind) {
+    const b = this.models[kind], g = new THREE.InstancedBufferGeometry(); for (const a of ['position', 'aNS', 'uv', 'aCol']) g.setAttribute(a, b.attributes[a]); g.setIndex(b.index);
+    for (const a of ['iPos', 'iCol']) g.setAttribute(a, new THREE.InstancedBufferAttribute(new Float32Array(2800), 4).setUsage(THREE.DynamicDrawUsage)); const m = new THREE.Mesh(g, this.nearMat[kind]); m.frustumCulled = false; this.group.add(m); return m;
   }
   // L: flat list of x, y, z, height, r, g, b (0..1), seed, kind, rank (0..1: which trees go first when the wood is thinned with distance)
   add(L) {
@@ -34,53 +84,76 @@ export class FarWood {
     return out;
   }
   drop(list) { for (const m of list) { this.group.remove(m); m.geometry.dispose(); } }
-  update(cam, near, reach, list) {
-    this.uni.uNear.value = near; this.uni.uReach.value = reach;
-    for (const m of list) { const U = m.userData, d = Math.hypot(U.c.x - cam.x, U.c.z - cam.z), d0 = Math.max(0, d - Q * 0.72); m.visible = this.ready && d0 < reach && d + Q * 0.72 > near * 0.4; if (m.visible) m.geometry.instanceCount = Math.max(1, Math.ceil(U.n * Math.min(1, this.dens(d0, reach) + 0.01))); }
+  update(cam, reach, list) { this.uni.uReach.value = reach;
+    for (const m of list) { const U = m.userData, d = Math.hypot(U.c.x - cam.x, U.c.z - cam.z), d0 = Math.max(0, d - Q * 0.72); m.visible = this.ready && d0 < reach; if (m.visible) m.geometry.instanceCount = Math.max(1, Math.ceil(U.n * Math.min(1, this.dens(d0, reach) + 0.01))); }
   }
   dens(d, reach) { return d < 500 ? 1 : Math.max(0.34, 1 - 0.66 * (d - 500) / Math.max(1, reach - 500)); }
+  _near(kind) {
+    const s = this.species[kind];
+    return new THREE.ShaderMaterial({ uniforms: { ...this.all, uTint1: { value: new THREE.Vector3(...s.tint) }, uFall1: { value: s.fall || 0 } }, side: THREE.DoubleSide,
+      vertexShader: /* glsl */`
+        attribute vec4 iPos; attribute vec4 iCol; attribute vec4 aCol; attribute vec4 aNS;
+        uniform float uNear, uWet, uFall1, uFlash; uniform vec3 uTint1, uPhotoLight; uniform vec4 uSeason;
+        ${NOISE}
+        ${ATMOS}
+        ${TREE}
+        varying vec2 vUv; varying vec4 vA; varying vec3 vN, vGain, vL0, vL1; varying vec4 vHz; varying vec3 vF;
+        void main() {
+          float h = iPos.w, seed = iCol.a, d = length(iPos.xyz + vec3(0.0, 0.5 * h, 0.0) - cameraPosition), fade = 1.0 - smoothstep(uNear * 0.7, uNear, d + seed * uNear * 0.3);
+          if (fade <= 0.004) { gl_Position = vec4(0.0, 0.0, -2.0, 1.0); return; }
+          float a = seed * 6.2831, wide = 0.88 + 0.24 * seed; mat2 R = mat2(cos(a), -sin(a), sin(a), cos(a)); vec3 p = position * (32767.0 / 16384.0); p.xz = R * p.xz * wide; vec4 n4 = aNS; vec3 n = n4.xyz; n.xz = R * n.xz;
+          float t = uTime * (0.8 + seed * 0.6) + seed * 40.0, bend = p.y * p.y; p.x += (sin(t) * 0.010 + aCol.a * sin(t * 2.7 + p.z * 23.0 + p.y * 17.0) * 0.0022) * bend; p.z += sin(t * 0.9 + 1.0) * 0.006 * bend;
+          vec3 w = iPos.xyz + p * h; vUv = uv; vA = vec4(aCol.a > 0.5 ? aCol.rgb * 2.0 : aCol.rgb * aCol.rgb, aCol.a); vN = n; vGain = gainOf(uTint1, uFall1, iCol, 0.0); lightAt(iPos.xz, vL0, vL1); vHz = hazeAt(w); vF = vec3(fade, max(n4.w, 0.0), uFall1 > 0.5 ? uSeason.y : 0.0);
+          gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+        }`,
+      fragmentShader: /* glsl */`
+        uniform sampler2D tLeaf; uniform vec3 uSunDir; uniform vec4 uSeason;
+        varying vec2 vUv; varying vec4 vA; varying vec3 vN, vGain, vL0, vL1; varying vec4 vHz; varying vec3 vF;
+        ${SHADE}
+        void main() {
+          if (vF.x < 0.999 && grain(gl_FragCoord.xy) > vF.x) discard; vec3 alb = vA.rgb;
+          if (vA.a > 0.5) { vec4 t = texture2D(tLeaf, vUv); float lod = log2(max(max(fwidth(vUv.x), fwidth(vUv.y)) * 1536.0, 1.0)); if (t.a * (1.0 + lod * 0.32) * (1.0 - 0.85 * vF.z) < 0.45) discard; alb = t.rgb * vA.rgb * vGain; }
+          vec3 n = normalize(vN); if (!gl_FrontFacing && vA.a > 0.5) n = normalize(mix(n, -n, 0.25)); vec3 c = shade(alb, n, vF.y, vA.a, vL0, vL1);
+          gl_FragColor = vec4(c * vHz.a + vHz.rgb, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }` });
+  }
   _material() {
     const N = this.n;
     return new THREE.ShaderMaterial({ uniforms: this.uni, side: THREE.DoubleSide,
       vertexShader: /* glsl */`
         attribute vec4 iPos; attribute vec4 iCol; attribute vec4 iKind;
-        uniform float uNear, uReach, uHalf[${N}], uFall[${N}], uWet; uniform vec3 uTint[${N}]; uniform vec3 uPhotoLight; uniform vec4 uSeason; uniform float uFlash;
+        uniform float uNear, uReach, uHalf[${N}], uRow[${N}], uFall[${N}], uWet, uFlash; uniform vec3 uTint[${N}]; uniform vec3 uPhotoLight; uniform vec4 uSeason;
         ${NOISE}
         ${ATMOS}
-        varying vec2 vC; varying vec2 vCell; varying vec3 vBase, vL0, vL1, vR, vU, vD; varying vec4 vHz; varying vec3 vF;
+        ${TREE}
+        varying vec2 vC; varying vec2 vCell; varying vec3 vGain, vL0, vL1, vR, vU, vD; varying vec4 vHz; varying vec3 vF;
         void main() {
-          float h = iPos.w, seed = iCol.a, d = length(iPos.xz - cameraPosition.xz), rank = iKind.y / 255.0;
-          float inn = smoothstep(uNear * 0.72, uNear, d + seed * 60.0);                                                          // takes over tree by tree from the near ones
+          float h = iPos.w, seed = iCol.a, d = length(iPos.xz - cameraPosition.xz), rank = iKind.y / 255.0; vec3 c = iPos.xyz + vec3(0.0, 0.5 * h, 0.0);
+          float inn = smoothstep(uNear * 0.7, uNear, length(c - cameraPosition) + seed * uNear * 0.3);                            // takes over tree by tree from the close ones
           float dens = d < 500.0 ? 1.0 : max(0.34, 1.0 - 0.66 * (d - 500.0) / max(1.0, uReach - 500.0));
           float outer = (1.0 - smoothstep(uReach * 0.8, uReach, d + seed * 120.0)) * (1.0 - smoothstep(dens - 0.1, dens, rank));
           if (inn * outer <= 0.004) { gl_Position = vec4(0.0, 0.0, -2.0, 1.0); return; }
           int k = int(iKind.x + 0.5); float hw = uHalf[k];
-          vec3 c = iPos.xyz + vec3(0.0, 0.5 * h, 0.0), D = normalize(cameraPosition - c), R = normalize(vec3(D.z, 0.0, -D.x) + vec3(1e-4, 0.0, 0.0)), U = cross(D, R);
+          vec3 D = normalize(cameraPosition - c), R = normalize(vec3(D.z, 0.0, -D.x) + vec3(1e-4, 0.0, 0.0)), U = cross(D, R);
           float pitch = degrees(asin(clamp(D.y, -1.0, 1.0))) + (fract(seed * 13.7) - 0.5) * 16.0, row = pitch < 25.0 ? 0.0 : pitch < 57.0 ? 1.0 : 2.0, flip = fract(seed * 5.3) < 0.5 ? -1.0 : 1.0, wide = (0.88 + 0.24 * seed) * (1.0 + 0.4 * (1.0 - dens));
-          vCell = vec2(row * 4.0 + floor(fract(seed * 31.0) * 3.999), float(k)); vC = vec2(position.x * flip, -position.y) * 0.5 + 0.5;
+          vCell = vec2(row * 4.0 + floor(fract(seed * 31.0) * 3.999), uRow[k]); vC = vec2(position.x * flip, -position.y) * 0.5 + 0.5;
           vec3 w = c + R * position.x * hw * h * wide + U * position.y * 0.62 * h + D * min(hw * h * 0.6, 5.0); vR = R * flip; vU = U; vD = D;
-          // colour: the species' own foliage, nudged towards the crown's colour in the photo; the seasons
-          vec3 tint = pow(uTint[k], vec3(2.2)), photo = pow(clamp(iCol.rgb * 1.05, 0.0, 1.0), vec3(2.2)); float green = smoothstep(0.005, 0.04, iCol.g - max(iCol.r, iCol.b) * 0.97), pl = dot(photo, vec3(0.3, 0.59, 0.11)), tl = dot(tint, vec3(0.3, 0.59, 0.11)), fall = uFall[k];
-          vec3 b = mix(tint, photo * clamp(tl / max(pl, 1e-4), 0.6, 2.2), green * 0.55) * (0.72 + 0.5 * fract(seed * 7.7)); b = mix(b, photo * 1.15, 0.75 * smoothstep(0.45, 1.0, d / uReach));      // (towards the edge of the drawn wood it takes on the photograph's own colours, so no line shows)
-          if (fall > 1.5) b = mix(b, pow(vec3(0.78, 0.55, 0.16), vec3(2.2)), uSeason.x * 0.9); else if (fall > 0.5) b = mix(b, seed > 0.6 ? vec3(0.302, 0.029, 0.002) : vec3(0.401, 0.133, 0.006), uSeason.x * 0.85);
-          if (fall > 0.5) b = mix(b, vec3(0.106, 0.076, 0.056), uSeason.y); vBase = b * (1.0 - 0.15 * uWet);
-          float cs = cloudShadow(iPos.xz), ls = landSun(iPos.xz); vec3 sh = mix(vec3(0.72, 0.8, 0.95), vec3(1.0), ls);
-          vL0 = uPhotoLight * (1.0 - 0.15 * cs) * sh; vL1 = uPhotoLight * ls * (1.0 - 0.6 * cs) * (1.0 - 0.15 * cs) * sh; vL0 += vec3(1.5, 1.6, 2.0) * uFlash;
-          vHz = hazeAt(c); vF = vec3(1.0 - inn, outer, fall > 0.5 ? uSeason.y : 0.0);
+          vGain = gainOf(uTint[k], uFall[k], iCol, smoothstep(0.45, 1.0, d / uReach)); lightAt(iPos.xz, vL0, vL1);
+          vHz = hazeAt(c); vF = vec3(1.0 - inn, outer, uFall[k] > 0.5 ? uSeason.y : 0.0);
           gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
         }`,
       fragmentShader: /* glsl */`
-        uniform sampler2D tCrown; uniform vec3 uSunDir; uniform vec4 uSeason; uniform float uSnowLine;
-        varying vec2 vC; varying vec2 vCell; varying vec3 vBase, vL0, vL1, vR, vU, vD; varying vec4 vHz; varying vec3 vF;
+        uniform sampler2D tColour, tForm; uniform vec2 uCell; uniform float uRows; uniform vec3 uSunDir; uniform vec4 uSeason;
+        varying vec2 vC; varying vec2 vCell; varying vec3 vGain, vL0, vL1, vR, vU, vD; varying vec4 vHz; varying vec3 vF;
+        ${SHADE}
         void main() {
-          float dt = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (dt < vF.x || dt > vF.y) discard;
-          float lod = clamp(log2(max(max(fwidth(vC.x), fwidth(vC.y)) * 128.0, 1.0)) - 0.9, 0.0, 3.6);
-          vec4 t = textureLod(tCrown, (floor(vCell + 0.5) + clamp(vC, 0.02, 0.98)) / vec2(${COLS}.0, ${N}.0), lod);
-          if (t.a * (1.0 + lod * 0.25) * (1.0 - 0.45 * vF.z) < 0.5) discard;
-          vec2 q = t.gb * 2.0 - 1.0; vec3 n = normalize(vR * q.x + vU * q.y + vD * sqrt(max(0.05, 1.0 - dot(q, q))));
-          float sk = smoothstep(0.22, 0.95, t.r); vec3 c = vBase * (0.16 + 1.5 * sk) * mix(0.62, 1.0, smoothstep(0.95, 0.35, vC.y));
-          float fresh = max(uSeason.y * 0.55, uSeason.w * 0.75), sn = fresh * smoothstep(0.35, 0.8, n.y + t.r * 0.35 - 0.1); c = mix(c, vec3(0.579, 0.629, 0.736), clamp(sn, 0.0, 1.0));
-          c *= vL0 * (0.27 + 0.12 * n.y) + vL1 * 0.95 * max(dot(n, uSunDir) + 0.08, 0.0) * (0.3 + 0.8 * t.r);
+          float dt = grain(gl_FragCoord.xy); if (dt < vF.x || dt > vF.y) discard;
+          vec2 fw = fwidth(vC) * uCell, uv = (floor(vCell + 0.5) + clamp(vC, 0.015, 0.985)) / vec2(${COLS}.0, uRows); float lod = clamp(log2(max(max(fw.x, fw.y), 1.0)) - 0.4, 0.0, 4.2);
+          vec4 t = textureLod(tColour, uv, lod); if (t.a * (1.0 + lod * 0.14) * (1.0 - 0.45 * vF.z) < 0.36 + 0.2 * fract(dt * 7.31)) discard;
+          vec4 f = textureLod(tForm, uv, lod); vec2 q = f.gb * 2.0 - 1.0; vec3 n = normalize(vR * q.x + vU * q.y + vD * sqrt(max(0.05, 1.0 - dot(q, q))));
+          vec3 c = shade(t.rgb * mix(vec3(1.0), vGain, f.a), n, f.r, f.a, vL0, vL1);
           gl_FragColor = vec4(c * vHz.a + vHz.rgb, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

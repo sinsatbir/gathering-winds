@@ -95,11 +95,11 @@ function rngOf(seed) { let a = seed | 0; return () => { a = (a + 0x6d2b79f5) | 0
 // ---- the species. cell: which foliage picture (0 fir/spruce spray, 1 pine needle tufts, 2 leaves,
 // 3 fine drooping hemlock spray); tint: foliage colour; bark: bark colour; fall: 1 broadleaf, 2 larch
 export const SPECIES_TREES = {
-  broadleaf: { cell: 2, tint: [0.24, 0.33, 0.12], bark: [0.22, 0.2, 0.18], fall: 1, h: [8, 2.6] },        // beech, maple, ash
+  broadleaf: { cell: 2, tint: [0.19, 0.27, 0.125], bark: [0.22, 0.2, 0.18], fall: 1, h: [8, 2.6] },        // beech, maple, ash
   spruce: { cell: 0, tint: [0.14, 0.23, 0.14], bark: [0.2, 0.14, 0.1], h: [12, 3.4] },                 // Norway / Engelmann spruce
-  fir: { cell: 0, tint: [0.13, 0.22, 0.17], bark: [0.24, 0.2, 0.18], h: [14, 3.6] },                    // silver fir, Shasta red fir
+  fir: { cell: 0, tint: [0.15, 0.22, 0.14], bark: [0.24, 0.2, 0.18], h: [14, 3.6] },                    // silver fir, Shasta red fir
   larch: { cell: 0, tint: [0.3, 0.42, 0.16], bark: [0.24, 0.15, 0.1], fall: 2, h: [12, 3.0] },         // European larch
-  hemlock: { cell: 3, tint: [0.15, 0.23, 0.20], bark: [0.22, 0.15, 0.12], h: [10, 3.0] },                // mountain hemlock
+  hemlock: { cell: 3, tint: [0.165, 0.235, 0.15], bark: [0.22, 0.15, 0.12], h: [10, 3.0] },                // mountain hemlock
   ponderosa: { cell: 1, tint: [0.2, 0.28, 0.12], bark: [0.36, 0.21, 0.12], h: [18, 3.4] },              // ponderosa pine
   lodgepole: { cell: 1, tint: [0.18, 0.26, 0.13], bark: [0.24, 0.19, 0.15], h: [12, 2.2] },              // lodgepole pine
   whitebark: { cell: 1, tint: [0.18, 0.27, 0.16], bark: [0.36, 0.35, 0.33], h: [5, 1.6] },               // whitebark pine (rim, Mt Scott)
@@ -418,7 +418,7 @@ export class Trees {
     this.geo = {}; this.mat = {};
     this.lite = {};
     if (!src.flora) for (const k of KINDS) { this.geo[k] = build(k); this.lite[k] = liteOf(this.geo[k]); this.mat[k] = this._material(k); }
-    this.wood = src.flora ? null : new FarWood(this.group, uniforms, SPECIES_TREES);      // the same trees further out (farwood.js)
+    this.wood = src.flora ? null : new FarWood(this.group, uniforms, SPECIES_TREES, CHAPTER === 'crater' || CHAPTER === 'normandy' ? CHAPTER : 'alps', src.phone);      // the real-looking trees (farwood.js); the plain ones above only cast the shadows, and stand in if those can't be loaded
     this.hiKeys = null;
     if (src.hiBase) fetch(`${src.hiBase}list.json`).then((r) => (r.ok ? r.json() : [])).then((k) => { this.hiKeys = new Set(k); }).catch(() => { this.hiKeys = new Set(); });
     else this.hiKeys = new Set();
@@ -434,7 +434,7 @@ export class Trees {
 
   // look for crowns in the tiles around the camera, out a little past the drawing distance
   _stream(cam) {
-    if (!this.worker || !this.hiKeys) return;
+    if (!this.worker || !this.hiKeys || (this.wood && !this.wood.settled())) return;
     const reach = this.src.flora ? this.src.flora.draw + 500 : this.reach + 700;              // look for trees well beyond where they are drawn
     const e0 = Math.floor((cam.x - reach + ORIGIN[0]) / 1000), e1 = Math.floor((cam.x + reach + ORIGIN[0]) / 1000);
     const n0 = Math.floor((ORIGIN[1] - cam.z - reach) / 1000), n1 = Math.floor((ORIGIN[1] - cam.z + reach) / 1000);
@@ -523,8 +523,8 @@ export class Trees {
         g.instanceCount = list.length; g.boundingSphere = sphere;
         return new THREE.Mesh(g, this.mat[kind]);
       };
-      const m = mk(this.geo[kind]), far = mk(this.lite[kind]);
-      m.userData.c = [cx, cz]; m.userData.B = BLOCK; m.userData.n = list.length; m.userData.kind = kind; m.userData.far = far;
+      const m = mk(this.geo[kind]), far = mk(this.lite[kind]); m.userData.places = { iPos, iCol };
+      m.userData.c = [cx, cz]; m.userData.top = ymax; m.userData.B = BLOCK; m.userData.n = list.length; m.userData.kind = kind; m.userData.far = far;
       m.visible = far.visible = false; this.group.add(m, far); t.blocks.push(m);
     }
     t.crowns = this.wood.add(L);
@@ -561,13 +561,14 @@ export class Trees {
     if ((this.tick = (this.tick + 1) % 15) === 0) this._stream(cam);
     for (const t of this.tiles.values()) for (const m of t.blocks) {
       const d = Math.hypot(m.userData.c[0] - cam.x, m.userData.c[1] - cam.z), far = m.userData.far;
-      const B = m.userData.B || BLOCK, shown = d < this.draw + B * 0.75, near = d < this.fullTo + (B - BLOCK) * 0.6;
+      const B = m.userData.B || BLOCK, shown = !this.wood.ready && d < this.draw + B * 0.75, near = d < this.fullTo + (B - BLOCK) * 0.6;
       m.visible = shown && near; far.visible = shown && !near;
       const dn = Math.max(0, d - B * 0.72);
       const dens = dn < 260 ? 1 : Math.max(0.3, 1 - 0.7 * (dn - 260) / Math.max(1, Math.max(this.draw, 550) - 260));
       far.geometry.instanceCount = m.geometry.instanceCount = Math.max(1, Math.min(m.userData.n, Math.ceil(m.userData.n * (dens + 0.08))));
     }
-    for (const t of this.tiles.values()) if (t.crowns) this.wood.update(cam, this.draw, this.reach, t.crowns);
+    for (const t of this.tiles.values()) if (t.crowns) this.wood.update(cam, this.reach, t.crowns);
+    if (this.dir) this.wood.close(cam, this.dir, this.near, this.most, this.tiles);
   }
   // the same trees as the sun sees them (lightfx.js): the plain shapes, the crowns' gaps cut out
   shades(x, z, R) {
@@ -590,6 +591,8 @@ export class Trees {
       }
     return true;
   }
+  // what has to be made ready before the flight (main.js, warmUp)
+  *warm() { const W = this.wood; if (W && W.ready) { for (const k in W.models) yield [W.models[k], W.nearMat[k]]; yield [this.geo.spruce, W.mat]; } else for (const k in this.mat) yield [this.geo[k], this.mat[k]]; }
   // how many trees of each kind are loaded (for the settings readout and tests)
   census() { const c = {}; for (const t of this.tiles.values()) for (const m of t.blocks) c[m.userData.kind] = (c[m.userData.kind] || 0) + m.userData.n; return c; }
 
