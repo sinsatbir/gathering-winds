@@ -8,7 +8,7 @@ const role = (what, who) => `<div class="role"><span>${what}</span><b>${who}</b>
 let voices = []; loadSoundManifest().then((m) => { const S = new Set(); for (const c of Object.values(m)) for (const s of c.sources || []) { const w = String(s.who || '').replace(/^\(c\)\s*/i, '').replace(/,\s*(some|no) rights reserved.*$/i, '').trim(); if (w && !/^(some|no) rights reserved/i.test(w) && ![...S].some((q) => q.toLowerCase() === w.toLowerCase())) S.add(w); } voices = [...S].sort((a, b) => a.localeCompare(b)); }).catch(() => {});
 
 const JOURNEY = [
-  ['kander', 'Oeschinensee to Lake Thun', 'First Light · Falling Water · Green Valley · Wide Water', 'Terrain and photographs © swisstopo · Buildings © OpenStreetMap contributors'],
+  ['kander', 'Oeschinensee to Lake Thun', 'First Light · Falling Water · Green Valley · Wide Water', 'Terrain, photographs and houses © swisstopo · Map details © OpenStreetMap contributors'],
   ['crater', 'Crater Lake to Mount Scott', 'Still Blue · Rim Wind · Old Fire · Summit', 'Terrain USGS 3DEP · Photographs USDA NAIP'],
   ['normandy', 'Utah Beach to Carentan', 'Dark Water · Before Dawn · The Road Inland', 'Terrain and 1950s photographs IGN Géoplateforme'],
   ['wonders', 'Canyon of Wonders', 'Red Stone · River Below · Two Moons · Gate of Light', 'Grand Canyon, Bryce Canyon and Sequoia, USGS and USDA · Verdon Gorge, IGN'],

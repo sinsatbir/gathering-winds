@@ -475,6 +475,7 @@ if (globalThis.__gwProgress) globalThis.__gwProgress(0.78);
 const boats = FEATURES.boats ? new Boats(scene, uniforms, makeRng(11)) : null;
 markLayer('boats');
 const buildings = FEATURES.buildings ? new Buildings(scene, uniforms, groundAt, { isMobile }) : null;
+if (buildings && terrain.chunkUniforms) buildings.photoOf = (x, z) => terrain.chunkUniforms(Math.floor((x - MAPB.x0) / 1000) * 1000 + MAPB.x0 + 500, Math.floor((z - MAPB.z1) / 1000) * 1000 + MAPB.z1 + 500);
 const landmarks = null;
 // a map with a flying area: the bank of cloud round its edge
 if (CLOUD_WALL) buildCloudWall(scene, uniforms, CLOUD_WALL, groundAt);
@@ -1605,7 +1606,7 @@ function loadingTick() {
   const photos = !!built.photosReady && (!PHOTO || overviewReady) && (!built.nearReady || performance.now() > 40000 || built.nearReady(beginAt().x, beginAt().z, 2200));
   const bird = !flock.P || !flock.P.waiting;
   // the forest around the start is grown before the game is shown (given up on after 30 s)
-  const forest = (!trees || !show3D.trees || trees.readyNear(camera.position) || performance.now() > 30000) && (!hedges || hedges.readyNear(camera.position) || performance.now() > 30000) && (!ww2 || ww2.ready || performance.now() > 30000) && (!lapland || lapland.ready || performance.now() > 30000);
+  const forest = (!trees || !show3D.trees || trees.readyNear(camera.position) || performance.now() > 30000) && (!buildings || !show3D.bldg || buildings.readyNear(camera.position) || performance.now() > 30000) && (!hedges || hedges.readyNear(camera.position) || performance.now() > 30000) && (!ww2 || ww2.ready || performance.now() > 30000) && (!lapland || lapland.ready || performance.now() > 30000);
   // never hold the title screen for more than ~45 s: on a slow connection the rest streams in
   // while the title shows (photos sharpen, trees appear)
   // (a map with a flying area downloads all its 3D city first: allowed up to 4 minutes)
@@ -1756,7 +1757,7 @@ function frameInner(ts) {
   if (boats && show3D.boats) boats.update(dt, uniforms.uTime.value, camera.position);
   live.update(dt, A.pos, camera);
   // Smooth mode (for high frame rates) draws buildings and trees over a shorter range
-  if (buildings && show3D.bldg) { buildings.R = CITY ? bldgDist * 0.85 : bldgDist; buildings.update(camera.position); }
+  if (buildings && show3D.bldg) { buildings.R = CITY ? bldgDist * 0.85 : bldgDist; buildings.loading = !loadDone; buildings.update(camera.position); }
   if (landmarks) landmarks.update(dt, uniforms.uTime.value, uniforms.uNight.value, buildings && buildings.mat.uniforms.uEnvOn.value ? buildings.mat.uniforms.uEnv.value : null);
   if (river3d && show3D.river) river3d.update(dt, camera.position);
   if (trees && show3D.trees) { trees.reach = treeDist; trees.near = isMobile ? 70 : FAST ? 120 : ULTRA ? 320 : 200; trees.most = isMobile ? 40 : FAST ? 110 : ULTRA ? 900 : 380; trees.dir = camera.getWorldDirection(trees.dir || new THREE.Vector3()); trees.loading = !loadDone; trees.update(camera.position); }
