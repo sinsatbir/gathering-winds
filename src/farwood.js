@@ -3,7 +3,7 @@
 // bark's own colours, how much sky reaches each spot and which way it faces, so the sun, the season, clouds, haze and the mountains' shadow fall on
 // it as on everything else. Two triangles a tree: a whole valley of forest costs less than a handful of close ones.
 import * as THREE from 'three';
-import { NOISE_TEX as NOISE, ATMOS } from './glsl.js';
+import { NOISE_TEX as NOISE, ATMOS, WIND } from './glsl.js';
 
 const COLS = 12, Q = 500, BASE = 'data/trees/';
 // what is the same for a tree close by and far off: its own shade of green (nudged towards its crown in the photo), the seasons, the light at its foot
@@ -15,6 +15,8 @@ float bl = dot(b, vec3(0.3, 0.59, 0.11)) / max(tl, 1e-4); b = clamp(b, tint * bl
     if (fall > 1.5) b = mix(b, pow(vec3(0.78, 0.55, 0.16), vec3(2.2)), uSeason.x * 0.9); else if (fall > 0.5) b = mix(b, seed > 0.6 ? vec3(0.302, 0.029, 0.002) : vec3(0.401, 0.133, 0.006), uSeason.x * 0.85);
     if (fall > 0.5) b = mix(b, vec3(0.106, 0.076, 0.056), uSeason.y); return b / tint * (1.0 - 0.15 * uWet);
   }
+  // in a gust the leaves turn up their pale undersides (a beech or maple far more than a spruce): a shimmer that runs through the wood
+  vec3 turned(float g, float fall) { return 1.0 + (g - 0.28) * mix(vec3(0.10, 0.10, 0.09), vec3(0.24, 0.21, 0.22), step(0.5, fall) * (1.0 - uSeason.y)); }
   void lightAt(vec2 xz, out vec3 l0, out vec3 l1) {
     float cs = cloudShadow(xz), ls = landSun(xz); vec3 sh = mix(vec3(0.72, 0.8, 0.95), vec3(1.0), ls);
     l0 = uPhotoLight * (1.0 - 0.15 * cs) * sh; l1 = uPhotoLight * ls * (1.0 - 0.6 * cs) * (1.0 - 0.15 * cs) * sh; l0 += vec3(1.5, 1.6, 2.0) * uFlash;
@@ -101,14 +103,19 @@ export class FarWood {
         uniform float uNear, uWet, uFall1, uFlash; uniform vec3 uTint1, uPhotoLight; uniform vec4 uSeason;
         ${NOISE}
         ${ATMOS}
+        ${WIND}
         ${TREE}
         varying vec2 vUv; varying vec4 vA; varying vec3 vN, vGain, vL0, vL1; varying vec4 vHz; varying vec3 vF;
         void main() {
           float h = iPos.w, seed = iCol.a, d = length(iPos.xyz + vec3(0.0, 0.5 * h, 0.0) - cameraPosition), fade = 1.0 - smoothstep(uNear * 0.7, uNear, d + seed * uNear * 0.3);
           if (fade <= 0.004) { gl_Position = vec4(0.0, 0.0, -2.0, 1.0); return; }
           float flip = sign(iTurn), a = abs(iTurn) - 10.0, wide = 0.88 + 0.24 * seed; mat2 R = mat2(cos(a), -sin(a), sin(a), cos(a)); vec3 p = position * (32767.0 / 16384.0); p.x *= flip; p.xz = R * p.xz * wide; vec4 n4 = aNS; vec3 n = n4.xyz; n.x *= flip; n.xz = R * n.xz;
-          float t = uTime * (0.8 + seed * 0.6) + seed * 40.0, bend = p.y * p.y; p.x += (sin(t) * 0.010 + aCol.a * sin(t * 2.7 + p.z * 23.0 + p.y * 17.0) * 0.0022) * bend; p.z += sin(t * 0.9 + 1.0) * 0.006 * bend;
-          vec3 w = iPos.xyz + p * h; vUv = uv; vA = vec4(aCol.a > 0.5 ? aCol.rgb * 2.0 : aCol.rgb * aCol.rgb, aCol.a); vN = n; vGain = gainOf(uTint1, uFall1, iCol, 0.0); lightAt(iPos.xz, vL0, vL1); vHz = hazeAt(w); vF = vec3(fade, max(n4.w, 0.0), uFall1 > 0.5 ? uSeason.y : 0.0);
+          // the whole tree leans with the gust, its outer boughs swing on their own, and the leaves flutter
+          float leafy = uFall1 > 0.5 ? 1.0 : 0.6, gu = gust(iPos.xz), t = uTime * (1.7 + seed * 0.5) + seed * 40.0, bend = p.y * p.y, out_ = min(length(p.xz) * 4.0, 1.0);
+          vec2 push = treeWind(iPos.xz, h, seed, gu, leafy) * bend; float k = min(1.0, 9.0 / h);
+          p += vec3(sin(t + p.z * 7.0 + p.y * 5.0), 0.7 * sin(t * 1.3 + p.x * 9.0 + 2.0), sin(t * 0.9 + p.x * 8.0 + 1.0)) * (0.0016 + 0.0062 * gu) * out_ * leafy;
+          p += vec3(sin(t * 5.3 + p.z * 61.0 + p.y * 47.0), sin(t * 6.1 + p.x * 53.0), 0.0) * aCol.a * (0.0008 + 0.0028 * gu) * k * leafy;
+          vec3 w = iPos.xyz + p * h; w.xz += push; w.y -= dot(push, push) / max(h, 3.0) * 0.5; vUv = uv; vA = vec4(aCol.a > 0.5 ? aCol.rgb * 2.0 : aCol.rgb * aCol.rgb, aCol.a); vN = n; vGain = gainOf(uTint1, uFall1, iCol, 0.0) * turned(gu, uFall1); lightAt(iPos.xz, vL0, vL1); vHz = hazeAt(w); vF = vec3(fade, max(n4.w, 0.0), uFall1 > 0.5 ? uSeason.y : 0.0);
           gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
         }`,
       fragmentShader: /* glsl */`
@@ -132,6 +139,7 @@ export class FarWood {
         uniform float uNear, uReach, uHalf[${N}], uRow[${N}], uFall[${N}], uWet, uFlash; uniform vec3 uTint[${N}]; uniform vec3 uPhotoLight; uniform vec4 uSeason;
         ${NOISE}
         ${ATMOS}
+        ${WIND}
         ${TREE}
         varying vec2 vC, vY; varying vec3 vCell; varying float vMix; varying vec3 vGain, vL0, vL1, vR, vU, vD; varying vec4 vHz; varying vec3 vF;
         void main() {
@@ -147,8 +155,10 @@ export class FarWood {
           // how tall the tree stands in the view, and in each picture: the pictures are stretched to agree
           float pr = radians(max(pitch, 0.0)), tall = cos(pr) + sin(pr) * hw * 1.6; vec2 p0 = radians(vec2(row, other) * 32.0 + 10.0), ti = cos(p0) + sin(p0) * hw * 1.6; float yy = position.y * max(1.0, tall / min(ti.x, ti.y));
           vC = vec2(position.x * flip * 0.5 + 0.5, 0.0); vY = vec2(-yy * ti / tall) * 0.5 + 0.5;
-          vec3 w = c + R * position.x * hw * h * wide + U * yy * 0.62 * h + D * min(hw * h * 0.6, 5.0); vR = R * flip; vU = U; vD = D;
-          vGain = gainOf(uTint[k], uFall[k], iCol, smoothstep(0.45, 1.0, d / uReach)); lightAt(iPos.xz, vL0, vL1);
+          vec3 w = c + R * position.x * hw * h * wide + U * yy * 0.62 * h + D * min(hw * h * 0.6, 5.0); float gu = gust(iPos.xz);
+          if (d < 1300.0) { vec2 push = treeWind(iPos.xz, h, seed, gu, uFall[k] > 0.5 ? 1.0 : 0.62); float t01 = clamp((w.y - iPos.y) / h, 0.0, 1.2); w.xz += push * (row > 1.5 ? 0.8 : t01 * mix(1.0, t01, 0.5)); }      // (the same gust that moves the close ones)
+          vR = R * flip; vU = U; vD = D;
+          vGain = gainOf(uTint[k], uFall[k], iCol, smoothstep(0.45, 1.0, d / uReach)) * turned(gu, uFall[k]); lightAt(iPos.xz, vL0, vL1);
           vHz = hazeAt(c); vF = vec3(1.0 - inn, outer, uFall[k] > 0.5 ? uSeason.y : 0.0);
           gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
         }`,

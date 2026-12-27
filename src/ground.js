@@ -16,7 +16,7 @@ export function groundTex(aniso, file = 'ground') {
 }
 
 export const GROUND_PARS = /* glsl */ `
-  uniform sampler2D uGround; uniform float uUnshade;`;
+  uniform sampler2D uGround, uWood; uniform float uUnshade;`;
 // before the photo is read: the scans at two sizes (their far copies fade to even grey by themselves), which also ruffle the photo's soft edges
 export const GROUND_READ = /* glsl */ `
   float gdist = length(cameraPosition - vW), gClose = 1.0 - smoothstep(380.0, 640.0, gdist); vec4 gA = vec4(0.5), gB = vec4(0.5); vec2 gWarp = vec2(0.0);
@@ -30,17 +30,22 @@ export const GROUND_LAY = /* glsl */ `
     float lw = dot(wide, LU), l0 = dot(col, LU), open = smoothstep(0.012, 0.05, lw);
     // a painted shadow is far darker than the land around it. Everything darker than that land is lifted towards it by the same share (so no
     // outline is left where a shadow ended), and deep shade takes the open ground's hue. Not water: that is dark by nature
+    float trees = texture2D(uWood, (vW.xz - uPhotoRect.xy) / uPhotoRect.zw).r;      // does a wood stand here?
+    if (uUnshade > 0.0 && trees < 0.6 && l0 < 0.03) {      // a shadow so wide that the land around it is dark as well: look further afield
+      vec3 far = pow(texture2D(uPhoto, (vW.xz - uPhotoRect.xy) / uPhotoRect.zw, 5.3).rgb, vec3(2.2)); float lf = dot(far, LU), deep = smoothstep(0.42, 0.18, l0 / max(lf, 0.004)) * (1.0 - smoothstep(0.3, 0.6, trees)) * smoothstep(0.0, 0.05, pow(far.g, 0.4545) - pow(far.b, 0.4545)); wide = mix(wide, max(wide, far * 0.9), deep); lw = dot(wide, LU); }
     float top = lw * mix(1.0, 1.28, open), k = uUnshade * (1.0 - smoothstep(520.0, 900.0, gdist));
     #ifdef USE_TILES
     if (l0 < top && uHasRiver > 0.5) k *= 1.0 - smoothstep(0.02, 0.2, texture2D(uRiver, (vW.xz - uPhotoRect.xy) / uPhotoRect.zw).b);
     #endif
-    top = max(top, 0.034); if (l0 < top && k > 0.0) { float r = l0 / top, up = mix(l0, top * (1.0 - (1.0 - r) * 0.34), k); vec3 hue = mix(col / max(l0, 0.001), wide / max(lw, 0.001), smoothstep(0.72, 0.28, r) * k); col = hue * up; }
+    top = max(top, 0.034); if (l0 < top && k > 0.0) { float r = l0 / top, up = mix(l0, top * (1.0 - (1.0 - r) * mix(0.20, 0.36, trees)), k); vec3 hue = mix(col / max(l0, 0.001), wide / max(lw, 0.001), smoothstep(0.72, 0.28, r) * k); col = hue * up; }
     // under a wood the photo shows treetops, and those stand here for real: beneath them lie needles, moss and earth
-    float under = (1.0 - smoothstep(0.03, 0.10, lw)) * smoothstep(1.5, 0.75, l0 / max(top, 0.002)) * k * step(0.004, uUnshade) * (1.0 - smoothstep(0.35, 0.6, 1.0 - n.y));
+    float under = smoothstep(0.35, 0.75, trees) * smoothstep(1.5, 0.75, l0 / max(top, 0.002)) * k * step(0.004, uUnshade) * (1.0 - smoothstep(0.35, 0.6, 1.0 - n.y));
     if (under > 0.01) { float ms = smoothstep(0.35, 0.65, vnoise(vW.xz * 0.055) * 0.65 + vnoise(vW.xz * 0.31) * 0.35 + (gB.g - 0.5) * 0.6); col = mix(col, mix(vec3(0.070, 0.055, 0.032), vec3(0.046, 0.062, 0.022), ms) * mix(0.85, 1.15, smoothstep(0.02, 0.07, l0)), under * 0.85); }
     if (gClose > 0.0) {
-      vec3 pc = pow(max(col, 0.0), vec3(1.0 / 2.2)); float lc = dot(pc, LU), gr = smoothstep(-0.012, 0.035, pc.g - max(pc.r, pc.b)), wood = 1.0 - smoothstep(0.018, 0.055, lw), pale = smoothstep(0.55, 0.8, lc), stony = smoothstep(0.16, 0.36, 1.0 - n.y);
+      vec3 pc = pow(max(col, 0.0), vec3(1.0 / 2.2)); float lc = dot(pc, LU), gr = smoothstep(-0.012, 0.035, pc.g - max(pc.r, pc.b)), wood = trees, pale = smoothstep(0.55, 0.8, lc), stony = smoothstep(0.16, 0.36, 1.0 - n.y);
       vec4 w = vec4(gr * (1.0 - wood), (0.35 + 0.65 * gr) * wood, 0.0, 0.0); float left = 1.0 - w.x - w.y; w.z = left * (1.0 - stony); w.w = left * stony;
       float a = dot(gA, w) - 0.5, b = dot(gB, w) - 0.5, amp = mix(1.0, 0.5, pale * (1.0 - stony)) * gClose, v = (a * 1.45 + b * 0.95) * amp;
       col *= exp(v * 1.9 - 0.08 * amp) * (1.0 + v * mix(vec3(0.10, 0.0, -0.22), vec3(0.34, 0.06, -0.30), w.x + w.y));      // (in the grass the high blades are straw-bright, the hollows deep green)
+      // wind over the meadows: the grass bends and shows its pale side, in the same gusts that move the trees
+      if (w.x > 0.25 && gdist < 640.0) { float gu = gust(vW.xz); col *= 1.0 + w.x * gClose * (gu - 0.3) * vec3(0.17, 0.15, 0.13); }
       gBump = v; } }`;

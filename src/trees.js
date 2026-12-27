@@ -8,7 +8,7 @@
 // coloured from the photo, sway in the wind, turn in autumn and carry snow in winter. They dissolve
 // in and out at the edge of the drawing distance instead of popping up.
 import * as THREE from 'three';
-import { NOISE_TEX as NOISE, ATMOS } from './glsl.js';
+import { NOISE_TEX as NOISE, ATMOS, WIND } from './glsl.js';
 import { FarWood } from './farwood.js';
 import { ORIGIN, TREE_BLUE, TREE_CONIFER, BASE, CHAPTER, WATERS, waterMask } from './world.js';
 // open sea (a water with a swell): dark patches in the photo there are not tree crowns
@@ -452,10 +452,10 @@ export class Trees {
       if (Math.hypot(cx - cam.x, cz - cam.z) > (this.src.flora ? this.src.flora.draw + 2800 : this.reach + 2100)) { if (t.crowns) this.wood.drop(t.crowns); for (const m of t.blocks) { if (this.src.flora) { this.src.flora.remove(m); continue; } this.group.remove(m, m.userData.far); m.geometry.dispose(); m.userData.far.geometry.dispose(); } this.tiles.delete(key); }
     }
   }
-  _list() { return this.listed || (this.listed = typeof DecompressionStream === 'undefined' ? Promise.resolve(null) : fetch(this.src.crowns + 'index.json').then((r) => (r.ok ? r.json() : null)).then((j) => j && { h: j.h && new Set(j.h), l: j.l && new Set(j.l) }).catch(() => null)); }
+  _list() { return this.listed || (this.listed = typeof DecompressionStream === 'undefined' ? Promise.resolve(null) : fetch(this.src.crowns + 'index.json?v=2').then((r) => (r.ok ? r.json() : null)).then((j) => j && { h: j.h && new Set(j.h), l: j.l && new Set(j.l), w: j.w }).catch(() => null)); }
   async _crowns(url, x0, z0) {
-    const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); const b = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), n = b.byteLength / 8, X = new Uint16Array(b, 0, n), Z = new Uint16Array(b, n * 2, n), C = new Uint8Array(b, n * 4), a = new Float32Array(n * 7);
-    for (let i = 0, j = 0; i < n; i++, j += 7) { a[j] = x0 + X[i] / 64; a[j + 1] = z0 + Z[i] / 64; a[j + 2] = (C[i] & 127) / 24; a[j + 3] = C[n + i]; a[j + 4] = C[2 * n + i]; a[j + 5] = C[3 * n + i]; a[j + 6] = C[i] >> 7; } return a;
+    const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); const b = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), w = ((await this.listed) || {}).w || 8, n = b.byteLength / w, X = new Uint16Array(b, 0, n), Z = new Uint16Array(b, n * 2, n), C = new Uint8Array(b, n * 4), a = new Float32Array(n * 7);
+    for (let i = 0, j = 0; i < n; i++, j += 7) { a[j] = x0 + X[i] / 64; a[j + 1] = z0 + Z[i] / 64; a[j + 2] = (C[i] & 127) / 24; a[j + 3] = C[n + i]; a[j + 4] = C[2 * n + i]; a[j + 5] = C[3 * n + i]; a[j + 6] = (C[i] >> 7) + (w > 8 ? C[4 * n + i] / 800 : 0); } return a;      // (conifer or not; behind the point the measured height, where a laser has measured it: metres / 200)
   }
   async _load(key) {
     this.tiles.set(key, { blocks: [] }); this.pending++;
@@ -464,7 +464,7 @@ export class Trees {
     const X = this.src.crowns && await this._list(), set = this.src.phone ? 'l' : 'h';
     if (X && X[set]) {
       if (!X[set].has(key)) { this.pending--; const t = this.tiles.get(key); if (t) t.count = 0; return; }
-      const arr = await this._crowns(`${this.src.crowns}${set}/${key}.bin`, E * 1000 - ORIGIN[0], ORIGIN[1] - (N + 1) * 1000).catch(() => null); if (arr) { this.pending--; this._grow(key, arr); return; }
+      const arr = await this._crowns(`${this.src.crowns}${set}/${key}.bin${X.w ? '?w=' + X.w : ''}`, E * 1000 - ORIGIN[0], ORIGIN[1] - (N + 1) * 1000).catch(() => null); if (arr) { this.pending--; this._grow(key, arr); return; }
     }
     try {
       let blob = null, low = false;
@@ -517,7 +517,7 @@ export class Trees {
         const seed = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
         const g0 = this.groundAt(x, z), asl = g0 + BASE;
         const stunt = 1 - 0.55 * smooth(TREELINE - 500, TREELINE, asl);               // smaller towards the tree line
-        const h = (sp.h[0] + rad * sp.h[1]) * (0.85 + 0.3 * seed) * stunt;
+        const real = (arr[i + 6] - (arr[i + 6] > 0.5 ? 1 : 0)) * 200, h = real > 1 ? real : (sp.h[0] + rad * sp.h[1]) * (0.85 + 0.3 * seed) * stunt;      // (as tall as it really is; guessed from the crown where nobody has measured)
         const y = g0 - 0.3;
         pos.set([x, y, z, h], j * 4);
         col.set([arr[i + 3] / 255, arr[i + 4] / 255, arr[i + 5] / 255, seed], j * 4);
@@ -630,6 +630,7 @@ export class Trees {
         uniform float uDraw;
         ${NOISE}
         ${ATMOS}
+        ${WIND}
         varying vec3 vW; varying vec3 vN; varying vec4 vCol; varying float vTrunk; varying float vY; varying vec2 vUv; varying float vFade; varying float vCs; varying float vLs;
         void main() {
           float h = iPos.w, seed = iCol.w;
@@ -650,8 +651,7 @@ export class Trees {
           mat2 R = mat2(cos(ang), -sin(ang), sin(ang), cos(ang));
           vec3 p = position; p.xz = R * p.xz;
           vec3 local = p * vec3(h * (0.88 + 0.24 * seed), h, h * (0.88 + 0.24 * fract(seed * 7.0)));
-          float sway = sin(uTime * (0.8 + seed * 0.6) + seed * 40.0 + iPos.x * 0.05) * 0.010 * h * position.y * position.y;
-          local.x += sway; local.z += sway * 0.6;
+          local.xz += treeWind(iPos.xz, h, seed, gust(iPos.xz), 0.8) * position.y * position.y;
           vec3 w = iPos.xyz + local;
           vW = w; vY = position.y; vTrunk = aTrunk; vCol = iCol; vUv = uv;
           vec3 nn = normal; nn.xz = R * nn.xz; vN = nn;

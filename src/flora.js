@@ -3,7 +3,7 @@
 // upright card that always shows the picture for the side you see, lit by the sun of the moment, so
 // thousands cost less than a few modelled ones. Boughs and vines are cards that stay where they grow.
 import * as THREE from 'three';
-import { NOISE_TEX as NOISE, ATMOS, SHADOW, LIT } from './glsl.js';
+import { NOISE_TEX as NOISE, ATMOS, WIND, SHADOW, LIT } from './glsl.js';
 import { loadTex, stamped } from './teximg.js';
 import { compressBitmap, canCompress, compressorBroken } from './texcomp.js';
 
@@ -40,6 +40,7 @@ export class Flora {
       vertexShader: /* glsl */ `attribute vec4 iP, iQ; attribute vec3 iL; uniform float uFar; uniform float uRH[16]; varying vec4 vHz; varying float vTn;
         ${NOISE}
         ${ATMOS}
+        ${WIND}
         ${SHADOW}
         ${CANOPY}
         ${LIT}
@@ -53,8 +54,8 @@ export class Flora {
           vec3 rt = vec3(cos(az), 0.0, -sin(az)), fw = vec3(sin(az) * ce, se, cos(az) * ce), up = cross(fw, rt);
           vec2 q = position.xy; float hh = (H * ce + 2.0 * R * se) * 1.05, ww = 2.0 * R * 1.06;
           vec3 w = c + rt * q.x * 0.5 * ww + up * q.y * 0.5 * hh; float t = q.y * 0.5 + 0.5;
-          float gust = sin(uTime * (0.7 + seed * 0.5) + seed * 40.0 + iP.x * 0.03) + 0.5 * sin(uTime * 1.9 + iP.z * 0.05 + seed * 9.0);
-          w.xz += (iL.xy * H + vec2(0.8, 0.5) * gust * 0.009 * H) * t * t;
+          float gu = gust(iP.xz), shiver = sin(uTime * (0.7 + seed * 0.5) + seed * 40.0 + iP.x * 0.03) + 0.5 * sin(uTime * 1.9 + iP.z * 0.05 + seed * 9.0);
+          w.xz += (iL.xy * H + WDIR * (shiver * (0.004 + 0.009 * gu) + 0.045 * gu) * min(H, 26.0)) * t * t;
           vC = vec2(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5); vW = w; vHz = hazeAt(w); vTn = vnoise(w.xz * 0.012 + 7.0); vR = rt; vU = up; vT = fw;
           float a8 = fract((az - iQ.y) / 6.28318 + 2.0) * 8.0, er = clamp((el * 57.2958 - 4.0) / 30.0, 0.0, 2.0);
           vG = vi > 12 && H < 12.0 && dist < 900.0 && fract(seed * 7.3) < 0.55 ? lit(c, seed) * uGlowK * (0.75 + 0.25 * sin(uTime * (0.5 + seed) + seed * 50.0)) : 0.0;

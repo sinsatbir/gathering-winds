@@ -1,7 +1,7 @@
 import { groundTex, GROUND_PARS, GROUND_READ, GROUND_LAY } from './ground.js';
 import * as THREE from 'three';
 import { MAP, height, WATER_Y, waterMask, PHOTO, CHAPTER } from './world.js';
-import { SHADOW, NOISE_TEX as NOISE, ATMOS } from './glsl.js';
+import { SHADOW, NOISE_TEX as NOISE, ATMOS, WIND } from './glsl.js';
 import { snowMaterial } from './northlight.js';
 import { compressBitmap, compressorBroken } from './texcomp.js';
 import { loadTex, stamped, fetchBlob, pics } from './teximg.js';
@@ -98,9 +98,6 @@ function makeMaterial(uniforms, photoTex) {
       #ifdef GW_GRAIN
       uniform sampler2D uGrain;
       #endif
-      #ifdef GW_GROUND
-      ${GROUND_PARS}
-      #endif
       #ifdef GW_CANOPY
       uniform sampler2D uCanopy, uFloor; uniform vec4 uCanopyRect; uniform float uCanopyOn;
       #endif
@@ -128,6 +125,10 @@ function makeMaterial(uniforms, photoTex) {
       ${NOISE}
       ${ATMOS}
       ${SHADOW}
+      #ifdef GW_GROUND
+      ${GROUND_PARS}
+      ${WIND}
+      #endif
       vec3 lin(vec3 c){ return pow(c, vec3(2.2)); }
       void main(){
         vec3 n = normalize(vN);
@@ -556,7 +557,7 @@ export function buildTiledTerrain(uniforms, { compress, fast, spacing, overviewT
     base.uniforms.uGrain = { value: t }; base.defines.GW_GRAIN = '';
   }
   if (canopy) { base.defines.GW_CANOPY = ''; base.uniforms.uFloor = { value: loadTex(stamped(detailTex.replace(/[^/]+$/, 'floor.webp')), { neutral: [116, 96, 48], aniso: 4 }) }; }         // Canyon of Wonders: the sequoias' shade on the ground
-  if (!canopy || fast || isMobile) { base.defines.GW_GROUND = ''; base.uniforms.uGround = { value: groundTex(isMobile ? 2 : fast ? 4 : 8) }; base.uniforms.uUnshade = { value: canopy ? 0 : isMobile ? 0.5 : 0.9 }; }      // (phones draw no tree shadows of their own: there half of the photo's stay)
+  if (CHAPTER !== 'lapland' && (!canopy || fast || isMobile)) { base.defines.GW_GROUND = ''; base.uniforms.uGround = { value: groundTex(isMobile ? 2 : fast ? 4 : 8) }; base.uniforms.uWood = { value: canopy ? new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) : loadTex(stamped((hiBase || 'data/kander/tiles_hi/').replace('tiles_hi/', 'wood.webp')), { flipY: false, neutral: [0, 0, 0], wrap: false }) }; if (canopy) base.uniforms.uWood.value.needsUpdate = true; base.uniforms.uUnshade = { value: canopy ? 0 : isMobile ? 0.5 : 0.9 }; }      // (phones draw no tree shadows of their own: there half of the photo's stay)
   const placeholder = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1);
   placeholder.needsUpdate = true;
   const group = new THREE.Group();

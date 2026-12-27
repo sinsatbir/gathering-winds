@@ -133,3 +133,15 @@ export const TRAIL = 14;
 export const LIT = /* glsl */ `
 uniform vec4 uTrail[${TRAIL}]; uniform float uGlowK;
 float lit(vec3 p, float sd){ float a = 0.0; for (int i = 0; i < ${TRAIL}; i++) { vec4 q = uTrail[i]; float age = uTime - q.w; if (age > 26.0) continue; vec3 e = p - q.xyz; e.y *= 0.55; float d = length(e), front = age * 150.0 + 20.0; a = max(a, smoothstep(330.0, 60.0, d) * smoothstep(front + 30.0, front - 60.0, d) * (1.0 - smoothstep(9.0, 26.0, age + sd * 5.0))); } return a; }`;
+
+// Gusts: broad fronts of wind that run over the land the way the clouds go, the same ones for every tree, bush and blade, so you can watch one cross a
+// whole forest. gust(): 0 calm .. 1 full; treeWind(): how far a point at height t (0 foot .. 1 top) of a plant h metres tall is pushed, in metres.
+// Tall trees lean slowly and swing back slowly, small ones shiver. stiff: 1 a broad leafy crown, less for a spire
+export const WIND = /* glsl */ `
+const vec2 WDIR = vec2(-0.4856, 0.8742);
+float gust(vec2 xz){ vec2 q = xz - WDIR * uTime * 12.0, a = vec2(dot(q, WDIR), dot(q, vec2(WDIR.y, -WDIR.x)));
+  return smoothstep(0.40, 0.80, vnoise(a * vec2(0.0105, 0.0052) + 31.0) * 0.72 + vnoise(a * vec2(0.031, 0.017) + 7.0) * 0.28) * (0.62 + 0.5 * uCloudCover); }
+vec2 treeWind(vec2 xz, float h, float seed, float g, float stiff){
+  float w = 6.2831 / (1.1 + 0.115 * h) , a = uTime * w * (0.9 + 0.2 * seed) + seed * 40.0, len = min(h, 34.0);
+  return (WDIR * (0.004 + 0.050 * g + (0.004 + 0.016 * g) * sin(a)) + vec2(WDIR.y, -WDIR.x) * (0.004 + 0.007 * g) * sin(a * 0.83 + 1.7)) * len * stiff; }
+`;
