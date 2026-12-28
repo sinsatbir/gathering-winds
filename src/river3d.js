@@ -159,7 +159,7 @@ export class River3D {
     const U = this.u;
     const mat = new THREE.ShaderMaterial({
       uniforms: {
-        uTime: U.uTime, uSunDir: U.uSunDir, uSunColor: U.uSunColor, uSkyColor: U.uSkyColor, uHaze: U.uHaze, uWallTex: U.uWallTex, uWallRect: U.uWallRect, uWallOn: U.uWallOn, uGold: U.uGold, uMistTex: U.uMistTex, uMistRect: U.uMistRect, uMistOn: U.uMistOn, uFogDensity: U.uFogDensity,
+        uTime: U.uTime, uSunDir: U.uSunDir, uSunColor: U.uSunColor, uSkyColor: U.uSkyColor, uHaze: U.uHaze, uWallTex: U.uWallTex, uWallRect: U.uWallRect, uWallOn: U.uWallOn, uGold: U.uGold, uMistTex: U.uMistTex, uMistRect: U.uMistRect, uMistOn: U.uMistOn, uFogDensity: U.uFogDensity, uDamp: U.uDamp,
         uNoiseTex: U.uNoiseTex, uCloudWind: U.uCloudWind, uCloudCover: U.uCloudCover, uPhotoLight: U.uPhotoLight, uFlash: U.uFlash, uRiver: U.uRiver,
         uPhoto: tu.uPhoto, uPhotoRect: tu.uPhotoRect,
         uDetail: { value: tu.uDetail.value }, uHasDetail: { value: tu.uHasDetail.value }, uDetailRect: { value: tu.uDetailRect.value },

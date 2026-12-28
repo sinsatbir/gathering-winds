@@ -619,7 +619,7 @@ export class Trees {
     const v3 = (a) => `vec3(${a.map((x) => x.toFixed(3)).join(', ')})`;
     return new THREE.ShaderMaterial({
       uniforms: {
-        uSunDir: u.uSunDir, uSunColor: u.uSunColor, uSkyColor: u.uSkyColor, uHaze: u.uHaze, uWallTex: u.uWallTex, uWallRect: u.uWallRect, uWallOn: u.uWallOn, uGold: u.uGold, uMistTex: u.uMistTex, uMistRect: u.uMistRect, uMistOn: u.uMistOn, uFogDensity: u.uFogDensity, uLandTex: u.uLandTex, uLandRect: u.uLandRect, uLandOn: u.uLandOn,
+        uSunDir: u.uSunDir, uSunColor: u.uSunColor, uSkyColor: u.uSkyColor, uHaze: u.uHaze, uWallTex: u.uWallTex, uWallRect: u.uWallRect, uWallOn: u.uWallOn, uGold: u.uGold, uMistTex: u.uMistTex, uMistRect: u.uMistRect, uMistOn: u.uMistOn, uFogDensity: u.uFogDensity, uDamp: u.uDamp, uLandTex: u.uLandTex, uLandRect: u.uLandRect, uLandOn: u.uLandOn,
         uNoiseTex: u.uNoiseTex, uTime: u.uTime, uCloudWind: u.uCloudWind, uCloudCover: u.uCloudCover, uPhotoLight: u.uPhotoLight,
         uSeason: u.uSeason, uWet: u.uWet, uSnowLine: u.uSnowLine, uFlash: u.uFlash, uDraw: this.uDraw, uAtlas: { value: this.atlas },
       },

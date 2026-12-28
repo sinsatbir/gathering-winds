@@ -235,7 +235,7 @@ export class Buildings {
     return new THREE.ShaderMaterial({
       side: THREE.DoubleSide,
       uniforms: {
-        uSunDir: u.uSunDir, uSunColor: u.uSunColor, uSkyColor: u.uSkyColor, uHaze: u.uHaze, uWallTex: u.uWallTex, uWallRect: u.uWallRect, uWallOn: u.uWallOn, uGold: u.uGold, uMistTex: u.uMistTex, uMistRect: u.uMistRect, uMistOn: u.uMistOn, uFogDensity: u.uFogDensity, uLandTex: u.uLandTex, uLandRect: u.uLandRect, uLandOn: u.uLandOn,
+        uSunDir: u.uSunDir, uSunColor: u.uSunColor, uSkyColor: u.uSkyColor, uHaze: u.uHaze, uWallTex: u.uWallTex, uWallRect: u.uWallRect, uWallOn: u.uWallOn, uGold: u.uGold, uMistTex: u.uMistTex, uMistRect: u.uMistRect, uMistOn: u.uMistOn, uFogDensity: u.uFogDensity, uDamp: u.uDamp, uLandTex: u.uLandTex, uLandRect: u.uLandRect, uLandOn: u.uLandOn,
         uTime: u.uTime, uNoiseTex: u.uNoiseTex, uCloudWind: u.uCloudWind, uCloudCover: u.uCloudCover, uPhotoLight: u.uPhotoLight, uNight: u.uNight,
         uSeason: u.uSeason, uWet: u.uWet, uSnowLine: u.uSnowLine, uFlash: u.uFlash,
         uDraw: { value: this.R }, tSkin: { value: groundTex(4, 'house') }, tMarks: { value: marksTex() }, tPhoto: { value: blank }, uPhotoAt: { value: new THREE.Vector4(0, 0, 1, 1) }, uPhotoOn: { value: 0 },
@@ -413,7 +413,7 @@ export class Buildings {
           // a glint of sky on glass and wet roofs
           vec3 V = normalize(cameraPosition - vW);
           float fres = pow(1.0 - max(dot(n, V), 0.0), 4.0);
-          c += (uSkyColor * 1.2 + uSunColor * 0.25 * pow(max(dot(reflect(-V, n), uSunDir), 0.0), 40.0) * (1.0 - cs)) * (spec + uWet * 0.15) * (0.3 + fres);
+          c += (uSkyColor * 1.2 + uSunColor * 0.25 * pow(max(dot(reflect(-V, n), uSunDir), 0.0), 40.0) * (1.0 - cs)) * (spec + uWet * (mat < 0.5 ? 0.34 : 0.10)) * (0.3 + fres);
           // lit windows after dusk
           c += vec3(1.0, 0.62, 0.3) * glow * uNight * 1.6;
           c = applyHaze(c, vW);

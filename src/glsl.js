@@ -53,7 +53,7 @@ uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 uniform vec3 uSkyColor;
 uniform vec3 uHaze;
-uniform float uFogDensity;
+uniform float uFogDensity, uDamp;
 uniform float uTime;
 uniform vec2 uCloudWind;
 uniform float uCloudCover;
@@ -91,6 +91,7 @@ vec4 hazeAt(vec3 wpos){ vec4 A = vec4(0.0, 0.0, 0.0, 1.0);
   }
   float f = 1.0 - exp(-pow(dist * uFogDensity, 1.35));
   float low = exp(-max(wpos.y, 0.0) / 300.0) * 0.08 * smoothstep(800.0, 2500.0, dist);
+  if (uDamp > 0.01) low += uDamp * 0.42 * exp(-max(wpos.y - 20.0, 0.0) / 130.0) * smoothstep(350.0, 2400.0, dist) * (0.35 + 1.1 * vnoise((wpos.xz + uTime * vec2(3.0, 1.4)) * 0.0021));      // after rain mist lies about the valley floor
   // fade fully into the haze before the view limit (camera far = 7500 m), so no terrain edge shows
   float edge = smoothstep(6000.0, 7400.0, dist);
   A = mix(A, vec4(hz, 0.0), clamp(max(f * (1.0 + 0.5 * min(1.0, uGold.r * 4.0) * ph) + low, edge), 0.0, mix(0.85, 1.0, edge)));

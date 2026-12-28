@@ -108,6 +108,7 @@ export class Flock {
     return M;
   }
 
+  halfSpan(b) { return halfSpanOf(this._specOf(b)) * b.scale; }
   _specOf(b) { return b.kind === 'raptor' ? KITE : b.kind === 'hunter' ? this.hunterSpec : this.spec; }
   _meshOf(b) { return b.kind === 'raptor' ? this.R : b.kind === 'hunter' ? this.H : this.P; }
 
@@ -1092,7 +1093,7 @@ export class Flock {
     let i = 0, ti = 0, ip = 0, ir = 0, ih = 0;
     for (const b of this.birds) {
       e.set(b.pitch + (b.flapPitch || 0), -b.heading, -b.bank);
-      q.setFromEuler(e);
+      q.setFromEuler(e); (b._q || (b._q = new THREE.Quaternion())).copy(q);
       sc.setScalar(b.lead && this.hideLead ? 0.0001 : b.scale);   // first-person view: you are the lead bird, so it isn't drawn
       hv3.copy(b.pos); hv3.y += b.heave || 0;
       m.compose(hv3, q, sc);

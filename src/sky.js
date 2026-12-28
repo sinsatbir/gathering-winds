@@ -29,9 +29,9 @@ const W = {
   clear:    { label: 'Clear',      cloud: 0.15, light: 1.0,  fog: 1.0, rain: 0, snow: 0, storm: 0, grey: 0 },
   clouds:   { label: 'Cloudy',     cloud: 0.6,  light: 0.85, fog: 1.2, rain: 0, snow: 0, storm: 0, grey: 0.25 },
   overcast: { label: 'Overcast',   cloud: 0.95, light: 0.62, fog: 1.7, rain: 0, snow: 0, storm: 0, grey: 0.6 },
-  rain:     { label: 'Rain',       cloud: 1.0,  light: 0.5,  fog: 2.3, rain: 1, snow: 0, storm: 0, grey: 0.75 },
+  rain:     { label: 'Rain',       cloud: 0.95, light: 0.58, fog: 1.9, rain: 0.5, snow: 0, storm: 0, grey: 0.65 },
   storm:    { label: 'Storm',      cloud: 1.0,  light: 0.36, fog: 2.6, rain: 1.4, snow: 0, storm: 1, grey: 0.9 },
-  snow:     { label: 'Snowfall',   cloud: 1.0,  light: 0.62, fog: 1.9, rain: 0, snow: 1, storm: 0, grey: 0.7 },
+  snow:     { label: 'Snowfall',   cloud: 1.0,  light: 0.62, fog: 2.4, rain: 0, snow: 1, storm: 0, grey: 0.7 },
 };
 const KEYS = ['clear', 'clouds', 'overcast', 'rain', 'storm', 'snow'];
 // over Normandy the storm keeps its lightning and thunder but brings only a light rain
@@ -39,6 +39,9 @@ if (CHAPTER === 'normandy') Object.assign(W.storm, { rain: 0.35, fog: 1.45, ligh
 // weather choices: 'auto' lets it change by itself (every 2.5-4 min); any other holds that weather
 export const WEATHER_OPTS = { auto: 'Changing', clear: 'Clear', clouds: 'Cloudy', overcast: 'Overcast', rain: 'Rain', storm: 'Storm', snow: 'Snowfall' };
 export const SEASON_LABELS = { summer: 'Summer', autumn: 'Autumn', winter: 'Winter', spring: 'Spring' };
+// what a season's sky doesn't have: no snowfall in summer; in winter it is too cold for rain (a storm is then a snowstorm)
+export const NO_WEATHER = { summer: 'snow', winter: 'rain' };
+export const weatherFits = (k, season) => k in WEATHER_OPTS && NO_WEATHER[season] !== k;
 const NEXT = { // plausible next weather for each season
   summer: { clear: ['clouds', 'clear'], clouds: ['clear', 'overcast', 'storm'], overcast: ['rain', 'clouds'], rain: ['clouds', 'storm'], storm: ['rain', 'clouds'], snow: ['clouds'] },
   autumn: { clear: ['clouds'], clouds: ['overcast', 'clear', 'rain'], overcast: ['rain', 'clouds'], rain: ['overcast', 'storm', 'clouds'], storm: ['rain'], snow: ['overcast'] },
@@ -63,8 +66,7 @@ export class Sky {
     this.cur = { ...W.clear };
     this.flash = 0; this.nextBolt = 8;
     this.exposure = 0.85;
-    this._precip();
-    this._bolt();
+    this.boltT = 0;
     this._dome();
   }
 
@@ -255,12 +257,12 @@ export class Sky {
   // menu choices: weather held or left to change, season changed mid-flight (weather kept),
   // applied at once (used from the pause menu, where nothing is moving)
   setWeatherMode(k, now) {
-    this.weatherMode = k in WEATHER_OPTS ? k : 'auto';
-    if (this.weatherMode !== 'auto') this.setWeather(this.weatherMode);
-    if (now) this.fade = 1;
+    this.weatherMode = weatherFits(k, this.season) ? k : 'auto';
+    if (this.weatherMode !== 'auto') this.setWeather(this.weatherMode); else if (NO_WEATHER[this.season] === this.to) this.setWeather(this.season === 'winter' ? 'snow' : 'clouds');
+    if (now) { this.fade = 1; const c = W[this.to]; if (c.rain > 0.3 && this.season !== 'winter') this.u.uWet.value = 1; }
   }
   changeSeason(s, now) {
-    this.season = s;
+    this.season = s; if (NO_WEATHER[s] === this.weatherMode || NO_WEATHER[s] === this.to) this.setWeatherMode(NO_WEATHER[s] === this.weatherMode ? 'auto' : this.weatherMode, now);
     if (now) this.u.uSeason.value.set(s === 'autumn' ? 1 : 0, s === 'winter' ? 1 : 0, s === 'spring' ? 1 : 0, 0);
   }
   _blendKey() { return this.fade < 0.5 ? this.from : this.to; }
@@ -281,70 +283,6 @@ export class Sky {
   }
   get night() { return this._night || 0; }
 
-  _precip() {
-    // rain: short falling streaks; snow: soft flakes. Both live in a box around the view.
-    const NR = 4200, NS = 14000;
-    this.rain = { n: NR, p: new Float32Array(NR * 6), seed: new Float32Array(NR * 3) };
-    for (let i = 0; i < NR * 3; i++) this.rain.seed[i] = this.rng();
-    const rg = new THREE.BufferGeometry();
-    rg.setAttribute('position', new THREE.BufferAttribute(this.rain.p, 3).setUsage(THREE.DynamicDrawUsage));
-    this.rainMat = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false,
-      uniforms: { uA: { value: 0 }, uCol: { value: new THREE.Vector3(0.7, 0.75, 0.8) } },
-      vertexShader: `varying float vF; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); float d = -mv.z;
-        vF = smoothstep(5.0, 30.0, d) * (1.0 - smoothstep(220.0, 400.0, d)); gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `uniform float uA; uniform vec3 uCol; varying float vF; void main(){ float a = uA * vF; if (a < 0.005) discard; gl_FragColor = vec4(uCol, a); }`,
-    });
-    this.rainMesh = new THREE.LineSegments(rg, this.rainMat);
-    this.rainMesh.frustumCulled = false; this.rainMesh.renderOrder = 9;
-    this.scene.add(this.rainMesh);
-
-    this.snow = { n: NS, p: new Float32Array(NS * 3), seed: new Float32Array(NS * 3) };
-    for (let i = 0; i < NS * 3; i++) this.snow.seed[i] = this.rng();
-    const sg = new THREE.BufferGeometry();
-    sg.setAttribute('position', new THREE.BufferAttribute(this.snow.p, 3).setUsage(THREE.DynamicDrawUsage));
-    // each flake keeps its own size (a few big wet clumps among many small ones) and spin phase
-    const fs = new Float32Array(NS);
-    // a real mix: mostly fine powder, a good share of medium flakes, a few big wet clumps
-    for (let i = 0; i < NS; i++) { const r = this.rng(), q = this.rng();
-      fs[i] = r < 0.62 ? 0.18 + q * 0.27 : r < 0.92 ? 0.5 + q * 0.5 : 1.1 + q * 0.9; }
-    sg.setAttribute('aFlake', new THREE.BufferAttribute(fs, 1)); this.snow.fs = fs;
-    this.snowMat = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false,
-      uniforms: { uScale: { value: 400 }, uA: { value: 0 }, uLight: { value: new THREE.Vector3(1, 1, 1) } },
-      // flakes: soft, slightly irregular blobs a few centimetres across (drawn a little larger so
-      // they read); near ones big and blurry, far ones tiny specks fading into the haze
-      vertexShader: `uniform float uScale; attribute float aFlake; varying float vF; varying float vS;
-        void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); float d = -mv.z;
-          gl_PointSize = clamp(0.65 * aFlake * uScale / max(d, 1.0), 1.3, 1.5 + aFlake * 6.0);
-          vF = smoothstep(3.0, 10.0, d) * (1.0 - smoothstep(55.0, 90.0, d)) * (0.8 + 0.2 * min(1.0, aFlake));
-          vS = aFlake;
-          gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `uniform float uA; uniform vec3 uLight; varying float vF; varying float vS;
-        void main(){ vec2 q = gl_PointCoord - 0.5;
-          // a soft round blur, a little drawn out along its fall (motion), never a hard-edged shape
-          q.y *= 0.72;
-          float r2 = dot(q, q) * 4.0;
-          float a = exp(-r2 * 3.6) * uA * vF * (0.7 + 0.3 * min(1.0, vS));
-          if (a < 0.008) discard;
-          gl_FragColor = vec4(uLight, a); }`,
-    });
-    this.snowMesh = new THREE.Points(sg, this.snowMat);
-    this.snowMesh.frustumCulled = false; this.snowMesh.renderOrder = 9;
-    this.scene.add(this.snowMesh);
-  }
-
-  _bolt() {
-    const g = new THREE.BufferGeometry();
-    this.boltPos = new Float32Array(40 * 2 * 3);
-    g.setAttribute('position', new THREE.BufferAttribute(this.boltPos, 3));
-    this.boltMat = new THREE.LineBasicMaterial({ color: 0xeef2ff, transparent: true, opacity: 0, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
-    this.boltMesh = new THREE.LineSegments(g, this.boltMat);
-    this.boltMesh.frustumCulled = false; this.boltMesh.renderOrder = 9;
-    this.scene.add(this.boltMesh);
-    this.boltT = 0;
-  }
-
   _strike(camera, groundAt, onThunder) {
     // a jagged bolt from the cloud base to the ground, somewhere ahead in view
     const fwd = new THREE.Vector3(); camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
@@ -363,9 +301,7 @@ export class Sky {
         segs.push([px, py, pz, px + (this.rng() - 0.5) * 220, py - 80 - this.rng() * 160, pz + (this.rng() - 0.5) * 220]);
       }
     }
-    this.boltPos.fill(0);
-    segs.slice(0, 40).forEach((s, i) => this.boltPos.set(s, i * 6));
-    this.boltMesh.geometry.attributes.position.needsUpdate = true;
+    if (this.fall) this.fall.strike(segs, close);
     this.boltT = close ? 0.45 : 0.32; this.flash = close ? 1.5 : 1;
     const dist = Math.hypot(x - camera.position.x, z - camera.position.z);
     if (onThunder) setTimeout(() => onThunder(Math.min(1, 1400 / dist), close), Math.min(6000, dist / 340 * 1000 * (close ? 1 : 0.6)));
@@ -401,13 +337,11 @@ export class Sky {
     // winter turns rain into snow, summer warmth melts it into rain
     let rain = c.rain, snow = c.snow;
     if (this.season === 'winter') { snow = Math.max(snow, rain); rain = 0; }
-    // snowline (game height = real altitude - 440 m): in summer only the high peaks get snow,
-    // below it falls as rain; spring and autumn bring it down to the upper pastures
+    // snowline (game height = real altitude - 440 m): in summer only the high peaks get snow, spring and autumn bring it down to the
+    // upper pastures. While it snows it comes all the way down to the valley, and draws back slowly afterwards
     const snowLine = { winter: -1e5, autumn: 1650, spring: 1450, summer: 2500 }[this.season] - BASE;
-    u.uSnowLine.value = snowLine;
-    const camY = camera.position.y;
-    const snowHere = snow * sstep(snowLine - 150, snowLine + 150, camY);
-    rain = Math.max(rain, (snow - snowHere) * 0.8); snow = snowHere;
+    const low = this.season !== 'summer' && c.snow > 0.05; this.line = this.line === undefined || this.season === 'winter' ? snowLine : low ? Math.min(this.line, Math.max(-400, this.line - dt * 60)) : Math.min(snowLine, this.line + dt * 9); if (low && this.fade >= 1) this.line = Math.min(this.line, -400);
+    u.uSnowLine.value = this.line;
     // no rain or snow once you're above the cloud tops
     rain *= 1 - (this.above || 0); snow *= 1 - (this.above || 0);
     // fresh snow settles over a couple of minutes and melts away slowly after (not in winter)
@@ -456,6 +390,10 @@ export class Sky {
     u.uSeason.value.lerp(this._seasonV, Math.min(1, dt * 0.5));
     u.uSeason.value.w = this.snowCover;
     u.uWet.value = Math.min(1, Math.max(u.uWet.value + (rain > 0.3 ? dt / 25 : -dt / 90), 0));
+    // mist creeps about the valley floor while the land is wet
+    if (u.uDamp) u.uDamp.value += ((ALIEN || NORTH || BATTLE ? 0 : u.uWet.value * (0.45 + 0.55 * Math.min(1, rain * 1.5)) * (1 - ab)) - u.uDamp.value) * Math.min(1, dt * 0.15);
+    // the birds: feathers get wet in the rain and dry in the wind, snow settles on their backs and is shaken off
+    if (u.uBirdWx) { const w = u.uBirdWx.value; w.x += ((rain > 0.1 ? Math.min(1, 0.55 + rain * 0.5) : 0) - w.x) * Math.min(1, dt * (rain > 0.1 ? 0.22 : 0.04)); w.y += (Math.min(1, snow) - w.y) * Math.min(1, dt * (snow > 0.1 ? 0.07 : 0.3)); }
     this.renderer.setClearColor(new THREE.Color(haze.x, haze.y, haze.z).convertLinearToSRGB(), 1);
     // ---- the sky dome
     {
@@ -487,7 +425,7 @@ export class Sky {
     // ---- lightning
     this.flash = Math.max(0, this.flash - dt * 5);
     this.boltT = Math.max(0, this.boltT - dt);
-    this.boltMat.opacity = this.boltT > 0 ? Math.min(1, this.boltT * 6) * (0.6 + 0.4 * Math.sin(this.boltT * 90)) : 0;
+if (this.fall) this.fall.bolt = this.boltT > 0 ? Math.min(1, this.boltT * 6) * (0.6 + 0.4 * Math.sin(this.boltT * 90)) : 0;
     if (c.storm > 0.6) {
       this.nextBolt -= dt;
       if (this.nextBolt <= 0) { this._strike(camera, groundAt, onThunder); this.nextBolt = 5 + this.rng() * 11; }
@@ -495,53 +433,11 @@ export class Sky {
     u.uFlash.value = this.flash * (0.7 + 0.3 * Math.sin(this.flash * 40));
     this.domeU.uFlashK.value = u.uFlash.value;
 
-    // ---- precipitation around the point between camera and flock
-    const cx = lerp(camera.position.x, focus.x, 0.55), cy = lerp(camera.position.y, focus.y, 0.55), cz = lerp(camera.position.z, focus.z, 0.55);
-    const t = u.uTime.value;
-    const BX = 420, BY = 520;
-    const light = Math.min(1.4, 0.35 + (u.uSunColor.value.x + u.uSkyColor.value.x * 2) * 0.3) + this.flash;
-    this.rainMat.uniforms.uA.value = Math.min(0.3, rain * 0.22) * (0.5 + 0.5 * Math.min(1, light));
-    this.rainMat.uniforms.uCol.value.set(u.uHaze.value.x * 1.4 + 0.25, u.uHaze.value.y * 1.4 + 0.27, u.uHaze.value.z * 1.4 + 0.3).multiplyScalar(Math.min(1.2, 0.5 + light * 0.6));
-    this.rainMesh.visible = rain > 0.02;
-    if (this.rainMesh.visible) {
-      const R = this.rain, n = Math.floor(R.n * Math.min(1, rain));
-      const wx = 9 + 14 * c.storm, wz = 4;
-      for (let i = 0; i < R.n; i++) {
-        const k = i * 6;
-        if (i >= n) { R.p.fill(0, k, k + 6); continue; }
-        const sx = R.seed[i * 3], sy = R.seed[i * 3 + 1], sz = R.seed[i * 3 + 2];
-        const fall = (sy * BY + t * 48) % BY;
-        const x = wrap(sx * 2 * BX + t * wx, cx, BX), z = wrap(sz * 2 * BX + t * wz, cz, BX);
-        const y = cy + BY / 2 - fall;
-        R.p[k] = x; R.p[k + 1] = y; R.p[k + 2] = z;
-        const len = 2.5 + sx * 3; R.p[k + 3] = x - wx * len / 48; R.p[k + 4] = y + len; R.p[k + 5] = z - wz * len / 48;
-      }
-      this.rainMesh.geometry.attributes.position.needsUpdate = true;
-    }
-    this.snowMesh.visible = snow > 0.02;
-    // flakes are lit by the same light as everything else: white by day, dim and blue in
-    // moonlight at night (they no longer glow), and a little less dense to the eye in the dark
-    const nt = this.u.uNight.value, PL = this.u.uPhotoLight.value, HZ = this.u.uHaze.value;
-    this.snowMat.uniforms.uA.value = Math.min(0.9, snow) * (1 - 0.35 * nt);
-    this.snowMat.uniforms.uLight.value.set(Math.min(1, Math.max(0.16, PL.x / 2.05 + HZ.x * 0.6)), Math.min(1, Math.max(0.19, PL.y / 2.05 + HZ.y * 0.6)), Math.min(1, Math.max(0.26, PL.z / 2.05 + HZ.z * 0.6))).multiplyScalar(Math.min(1, 0.55 + 0.45 * light));   // at night: faint moonlit grey-blue
-    if (this.snowMesh.visible) {
-      // Snow works exactly like the rain (same box around the view, same wind slant, it falls
-      // straight through the air as you fly), only slower and as soft flakes that flutter a little
-      const S = this.snow, n = Math.floor(S.n * Math.min(1, snow));
-      const wx = 5 + 10 * c.storm, wz = 2.5, SX = 85, SY = 170;   // a tighter box than the rain, around the camera itself: flakes only read up close
-      const kx = lerp(camera.position.x, focus.x, 0.25), ky = lerp(camera.position.y, focus.y, 0.25), kz = lerp(camera.position.z, focus.z, 0.25);
-      for (let i = 0; i < S.n; i++) {
-        if (i >= n) { S.p[i * 3 + 1] = -1e5; continue; }
-        const sx = S.seed[i * 3], sy = S.seed[i * 3 + 1], sz = S.seed[i * 3 + 2];
-        const v = 3.5 + S.fs[i] * 2.5 + sx * 1.5;    // ~4-9 m/s: fine powder drifts slowest, big clumps drop faster
-        const fall = (sy * SY + t * v) % SY;
-        const ph = sx * 40 + sz * 17, w = 1.2 + sz * 1.6;
-        const fl = Math.sin(t * w + ph) * (1 + sy * 1.5), fl2 = Math.cos(t * w * 0.8 + ph) * (0.8 + sz);
-        S.p[i * 3] = wrap(sx * 2 * SX + t * wx + fl, kx, SX);
-        S.p[i * 3 + 1] = ky + SY / 2 - fall;
-        S.p[i * 3 + 2] = wrap(sz * 2 * SX + t * wz + fl2, kz, SX);
-      }
-      this.snowMesh.geometry.attributes.position.needsUpdate = true;
+    // ---- falling snow and rain (precip.js), in the light of the air round them; never quite black at night
+    if (this.fall) {
+      const H = u.uHaze.value, S = u.uSunColor.value, k = rain > snow ? 1.22 : 1.06, m = rain > snow ? 0.5 : 1; tmp.set(Math.max(0.05 * m, H.x * k + S.x * 0.05), Math.max(0.062 * m, H.y * k + S.y * 0.05), Math.max(0.085 * m, H.z * k + S.z * 0.05));
+      if (NORTH) { const q = 0.095 + 0.68 * u.uPhotoLight.value.y / 0.86; tmp.set(Math.max(tmp.x, q * 0.84), Math.max(tmp.y, q * 0.95), Math.max(tmp.z, q * 1.14)); }      // over white land the snow throws the light back up at them
+      this.fall.update(dt, { rain, snow }, c.storm, tmp);
     }
     // exposure: a touch brighter at night so the moonlit valley still reads
     if (!NORTH) this.renderer.toneMappingExposure = this.exposure * lerp(1, 1.6, night);

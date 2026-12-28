@@ -466,7 +466,7 @@ export function makeBirdMaterial(shared, spec) {
       uniform vec3 cBody, cHead, cHead2, cBeak, cCovert, cFlight, cPrim, cTail, cLegs;
       uniform float uEdge, uHand, uMark;
       uniform vec3 cBand, cRump, cTail2, cIrid, cIrid2, cSpeck; uniform vec4 uBand;
-      uniform float uHasBand, uHasRump, uHasTail2, uIrid, uSpeck, uStreak;
+      uniform vec2 uBirdWx; uniform float uHasBand, uHasRump, uHasTail2, uIrid, uSpeck, uStreak;
       ${NOISE}
       ${ATMOS}
       // overlapping feathers laid like scales: tone of one feather in a staggered grid
@@ -603,6 +603,7 @@ export function makeBirdMaterial(shared, spec) {
         }
         float rim = pow(1.0 - abs(dot(n, v)), 3.0);
         c += uSkyColor * rim * (0.06 + vTint.y * 0.08);
+        c = mix(c * (1.0 - 0.26 * uBirdWx.x) + uSkyColor * uBirdWx.x * (0.05 * max(n.y, 0.0) + 0.35 * pow(1.0 - abs(dot(n, v)), 4.0)), (uSkyColor * 1.2 + uSunColor * 0.3) * 0.75, uBirdWx.y * 0.5 * smoothstep(0.80, 0.99, n.y));      // wet feathers, snow on the back
         c = applyHaze(c, vW);
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>

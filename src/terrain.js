@@ -443,7 +443,7 @@ function makeMaterial(uniforms, photoTex) {
         }
         // winter: snow on everything that isn't too steep; dark conifers poke through
         // open meadows take a full cover, forests and built-up areas keep their structure
-        float snowAmt = 0.0, flatness = 0.0;
+        float snowAmt = 0.0, flatness = 0.0, puddle = 0.0;
         if (uSeason.y + uSeason.w + uWet > 0.001) {
         flatness = 1.0 - smoothstep(0.32, 0.62, slope + (vnoise(p * 0.08) - 0.5) * 0.15);
         snowAmt = uSeason.y * flatness;
@@ -471,8 +471,8 @@ function makeMaterial(uniforms, photoTex) {
         // and on flat ground the wet surface and puddles catch the sky
         // only a few, on really flat bare ground (roads, yards, field tracks), soft-edged, and faint
         if (uWet > 0.001) {
-          float puddle = uWet * flatness * flatness * (1.0 - veg) * smoothstep(0.72, 0.9, vnoise(p * 0.22) * 0.75 + vnoise(p * 0.9) * 0.25) * (1.0 - snowAmt);
-          col = mix(col, uSkyColor * 0.55 + uHaze * 0.25, puddle * 0.2);
+          puddle = uWet * flatness * flatness * (1.0 - veg * 0.8) * smoothstep(0.60, 0.74, vnoise(p * 0.22) * 0.72 + vnoise(p * 0.9) * 0.28) * (1.0 - snowAmt) * (1.0 - conifer) * (1.0 - smoothstep(260.0, 700.0, camD));      // (further off they are smaller than a pixel)
+          col *= 1.0 - 0.35 * puddle;
         }
         }
         light = uPhotoLight * (0.68 + 0.5 * sun) * (1.0 - 0.38 * cs);
@@ -511,6 +511,18 @@ function makeMaterial(uniforms, photoTex) {
         #endif
         vec3 c = col * light;
         #ifdef USE_PHOTO
+        if (uWet > 0.01) {      // wet ground is smooth ground: toward the horizon it shows the sky, puddles show it everywhere, trembling under the drops
+          vec3 wv = normalize(cameraPosition - vW), wn = n; float nv = max(dot(wn, wv), 0.0);
+          vec3 wr = reflect(-wv, wn), wsky = mix(uHaze * 1.05, uSkyColor * 1.5, clamp(wr.y * 1.4, 0.0, 1.0)); c = mix(c, wsky, uWet * flatness * (1.0 - snowAmt) * (0.42 - 0.24 * veg) * pow(1.0 - nv, 4.0));
+          if (puddle > 0.01) { vec2 rp = vec2(0.0);
+            if (camD < 160.0) for (int i = 0; i < 2; i++) { vec2 q = vW.xz * (i == 0 ? 1.3 : 2.1) + float(i) * 7.7, id = floor(q); float h = hash12(id), t = fract(uTime * 1.4 + h * 9.0); vec2 e = fract(q) - 0.5 - (vec2(h, fract(h * 31.0)) - 0.5) * 0.4; float d = length(e); rp += e / max(d, 0.02) * sin((d - t * 0.5) * 44.0) * exp(-abs(d - t * 0.5) * 20.0) * (1.0 - t) * 0.22; }
+            rp *= 1.0 - smoothstep(60.0, 160.0, camD); vec3 pn = normalize(vec3(rp.x, 1.0, rp.y)), pr = reflect(-wv, pn); float pf = 0.05 + 0.95 * pow(1.0 - max(dot(pn, wv), 0.0), 5.0);
+            c = mix(c, mix(uHaze * 1.05, uSkyColor * 1.5, clamp(pr.y * 1.3, 0.0, 1.0)) + uSunColor * pow(max(dot(pr, uSunDir), 0.0), 220.0) * 1.5 * (1.0 - cs), puddle * clamp(0.16 + pf * 1.2, 0.0, 0.9)); }
+        }
+        if (snowAmt > 0.2) {      // snow crystals: single flakes that flash as the sun, the flake and the eye line up; as large as the distance lets them be seen
+          float gz = 0.10 * exp2(floor(log2(max(camD, 24.0) / 24.0))); vec2 gq = vW.xz / gz, gi = floor(gq); float gh = hash12(gi);
+          if (gh > 0.86) { vec3 wv = normalize(cameraPosition - vW), hv = normalize(wv + uSunDir), gn = normalize(n + (vec3(hash12(gi + 3.1), 0.5, hash12(gi + 8.7)) - 0.5) * 1.1); float g = smoothstep(0.985, 1.0, dot(gn, hv)) * smoothstep(0.5, 0.12, length(fract(gq) - 0.5)); c += uSunColor * g * snowAmt * (1.0 - cs) * 1.3 * (1.0 - smoothstep(900.0, 2200.0, camD)); }
+        }
         c += uSunColor * riverGlint * 0.9 * (1.0 - cs);
         #endif
         if (lostInCloud(vW, gl_FragCoord.xy)) discard;

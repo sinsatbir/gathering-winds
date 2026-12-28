@@ -125,17 +125,18 @@ const el = (tag, attrs = {}, ...kids) => {
 };
 
 // a row of choices (radio group): arrows move, the choice applies at once
-function choiceRow(label, options, get, set, hideLabel) {
+// off (optional): which of them can't be chosen just now
+function choiceRow(label, options, get, set, hideLabel, off) {
   const row = el('div', { class: 'choices', role: 'radiogroup', 'aria-label': label });
   const btns = options.map(([v, text]) => el('button', { type: 'button', class: 'chip', role: 'radio', 'data-v': v, onclick: () => { set(v); sync(); } }, text));
   row.append(...btns);
-  const sync = () => { const cur = get(); btns.forEach((b) => { const on = b.dataset.v === cur; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; }); };
+  const sync = () => { const cur = get(); btns.forEach((b) => { const on = b.dataset.v === cur; if (off) { b.disabled = off(b.dataset.v); b.setAttribute('aria-disabled', b.disabled); } b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; }); };
   row.addEventListener('keydown', (e) => {
-    const i = btns.findIndex((b) => b.dataset.v === get());
+    const L = btns.filter((b) => !b.disabled), i = L.findIndex((b) => b.dataset.v === get());
     const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
     if (!d) return;
     e.preventDefault(); e.stopPropagation();
-    const b = btns[(i + d + btns.length) % btns.length]; b.click(); b.focus();
+    const b = L[(i + d + L.length) % L.length]; b.click(); b.focus();
   });
   sync();
   // a plain On / Off choice sits on the right of its label, like the 3D switches
@@ -264,11 +265,12 @@ export function buildSettings(o) {
         (v) => o.speed.label(Math.round(12 + v * 38)), (v) => o.speed.hint(Math.round(12 + v * 38))))] : [])))] : []),
     sect('Which bird', groupRow.node, birdCar.node, birdNote));
   const toggle = (t) => add(switchRow(t.label, t.hint, () => o.show3D[t.key], (v) => o.set3D(t.key, v))), some = (keys) => keys.map((k) => o.toggles.find((t) => t.key === k)).filter(Boolean).map(toggle);
+  const wxRow = choiceRow('Weather', o.weathers, () => o.get().weather, o.on.weather, false, o.weatherOff), wxNote = el('p', { class: 'sw-intro wx-note' }), wxSync = () => { wxNote.textContent = o.weatherNote(); wxNote.hidden = !wxNote.textContent; }; syncs.push(wxSync); wxSync();
   const world = el('section', { class: 'tab-panel', id: 'tab-world', role: 'tabpanel', hidden: true },
     sect('Sky and season',
       add(choiceRow('Time of day', o.times, () => o.get().time, o.on.time)),
-      add(choiceRow('Weather', o.weathers, () => o.get().weather, o.on.weather)),
-      add(choiceRow('Season', o.seasons, () => o.get().season, o.on.season))),
+      add(wxRow), wxNote,
+      add(choiceRow('Season', o.seasons, () => o.get().season, (v) => { o.on.season(v); wxRow.sync(); wxSync(); }))),
     sect('Life around you',
       add(choiceRow('Predators', [['off', 'Off'], ['rare', 'Rare'], ['normal', 'Normal']], () => o.world.pred.get(), o.world.pred.set)),
       ...some(WORLD_TOGGLES),

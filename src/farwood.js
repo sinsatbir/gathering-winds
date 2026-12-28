@@ -32,7 +32,7 @@ const SHADE = /* glsl */`
 export class FarWood {
   constructor(group, u, species, map, phone) {
     this.group = group; this.ready = false; this.failed = false; const K = this.kinds = Object.keys(species); this.n = K.length; this.species = species; this.models = {}; this.nearMat = {};
-    const all = { uSunDir: u.uSunDir, uSunColor: u.uSunColor, uSkyColor: u.uSkyColor, uHaze: u.uHaze, uWallTex: u.uWallTex, uWallRect: u.uWallRect, uWallOn: u.uWallOn, uGold: u.uGold, uMistTex: u.uMistTex, uMistRect: u.uMistRect, uMistOn: u.uMistOn, uFogDensity: u.uFogDensity, uLandTex: u.uLandTex, uLandRect: u.uLandRect, uLandOn: u.uLandOn,
+    const all = { uSunDir: u.uSunDir, uSunColor: u.uSunColor, uSkyColor: u.uSkyColor, uHaze: u.uHaze, uWallTex: u.uWallTex, uWallRect: u.uWallRect, uWallOn: u.uWallOn, uGold: u.uGold, uMistTex: u.uMistTex, uMistRect: u.uMistRect, uMistOn: u.uMistOn, uFogDensity: u.uFogDensity, uDamp: u.uDamp, uLandTex: u.uLandTex, uLandRect: u.uLandRect, uLandOn: u.uLandOn,
       uNoiseTex: u.uNoiseTex, uTime: u.uTime, uCloudWind: u.uCloudWind, uCloudCover: u.uCloudCover, uPhotoLight: u.uPhotoLight, uSeason: u.uSeason, uWet: u.uWet, uFlash: u.uFlash, uNear: { value: 100 }, tLeaf: { value: null } };
     this.all = all; this.uni = { ...all, uReach: { value: 1500 }, tColour: { value: null }, tForm: { value: null }, uCell: { value: new THREE.Vector2(160, 256) }, uRows: { value: 1 }, uHalf: { value: K.map(() => 0.3) }, uRow: { value: K.map(() => 0) }, uTint: { value: K.map((k) => new THREE.Vector3(...species[k].tint)) }, uFall: { value: K.map((k) => species[k].fall || 0) } };
     this.quad = new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0]), 3);

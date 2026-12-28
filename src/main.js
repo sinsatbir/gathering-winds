@@ -1,3 +1,5 @@
+import { Precip } from './precip.js';
+import { BIRD_WX } from './bird-models.js';
 import './blobcache.js';                 // big files kept on this computer between visits (first, before anything loads)
 import { scoreFiles } from './score-files.js';   // the opening music, asked for before the map
 import * as THREE from 'three';
@@ -13,7 +15,7 @@ import { buildCloudWall } from './cloudwall.js';
 import { waterMask, isWater, waterLevelAt } from './world.js';
 import { setUnderHeight, solidFor, underAt } from './world.js';
 import { CITY, solidAt, setBuildingHeight, valleyDir, headingOf, groundAt, LAKE, WATERS, GOAL, SUN, PHOTO, NAME, CHAPTER, CREDIT, ARRIVE_GATE, nearRoute, progress, ROUTE_LENGTH, LIVING, FEATURES, AT, START } from './world.js';
-import { Sky, SEASONS, TIMES, TIME_LABELS, WEATHER_OPTS, SEASON_LABELS } from './sky.js';
+import { Sky, SEASONS, TIMES, TIME_LABELS, WEATHER_OPTS, SEASON_LABELS, weatherFits } from './sky.js';
 import { Living } from './living.js';
 import { Boats } from './boats.js';
 import { Buildings } from './buildings.js';
@@ -302,6 +304,7 @@ function present() {
     }
   }
   renderer.render(blitScene, blitCam); blitQuad.material = blitMat;
+  if (sky.fall) sky.fall.draw(camera, sceneRT, flock);          // snow and rain on top, sharp, whatever size the picture under it has
   Object.assign(renderer.info.render, keep);                // stats show the scene, not the upscale pass
 }
 applyPixelRatio();
@@ -323,7 +326,7 @@ const uniforms = {
   uSunColor: { value: new THREE.Vector3(3.3, 3.0, 2.6) },
   uSkyColor: { value: new THREE.Vector3(0.3, 0.38, 0.52) },
   uHaze: { value: new THREE.Vector3(0.46, 0.57, 0.72) },
-  uFogDensity: { value: 0.0001 },
+  uFogDensity: { value: 0.0001 }, uDamp: { value: 0 }, uBirdWx: BIRD_WX,
   uTime: { value: 0 },
   uCloudWind: { value: new THREE.Vector2(5, -9) },
   uCloudCover: { value: 0.3 }, uCloudBase: { value: 1700 }, uWake: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, -99, 0)) }, uWakeOn: { value: 0 },
@@ -456,6 +459,7 @@ const fx = new Effects(scene, uniforms);
 markLayer('effects');
 if (globalThis.__gwProgress) globalThis.__gwProgress(0.74);
 const sky = new Sky(scene, uniforms, renderer, SUN, makeRng(77));
+sky.fall = new Precip(renderer, uniforms, { phone: isMobile, plus: PHONE_PLUS });
 markLayer('sky and other');
 let savedSeason = null;
 try { savedSeason = localStorage.getItem('gw-season'); } catch (e) { /* storage unavailable */ }
@@ -756,7 +760,7 @@ addEventListener('keydown', (e) => {
   if (game.paused) return;
   if (game.mode === 'fly') {
     if (e.code === 'KeyB') cycleBird();
-    if (e.code === 'KeyR') { const k = Object.keys(WEATHER_OPTS); chooseWeather(k[(k.indexOf(sky.weatherMode || 'auto') + 1) % k.length]); toast(`Weather: ${WEATHER_OPTS[sky.weatherMode]}`); }
+    if (e.code === 'KeyR') { const k = Object.keys(WEATHER_OPTS).filter((q) => weatherFits(q, sky.season)); chooseWeather(k[(k.indexOf(sky.weatherMode || 'auto') + 1) % k.length]); toast(`Weather: ${WEATHER_OPTS[sky.weatherMode]}`); }
     if (e.code === 'KeyN') cycleTime();
     if (e.code === 'KeyC') cycleView();
     if (e.code === 'KeyZ' || e.code === 'KeyX') { setZoom(rig.userZoom * (e.code === 'KeyZ' ? 0.85 : 1.18)); toast(`Zoom ${Math.round(100 / rig.userZoom)}%`); }
@@ -1312,7 +1316,7 @@ function chooseBird(key, inFlight) {
   else if (audio.ctx) loadClip(audio.ctx, key);
   if (inFlight && !game.paused) toast(`Flying as ${SPECIES[key].label.replace(/^[A-Z]/, (c) => (/^(Indian|Formosan)/.test(SPECIES[key].label) ? c : c.toLowerCase()))}s`);
 }
-function chooseSeason(k) { sky.changeSeason(k, true); store('gw-season', k); syncOptions(); refreshSky(); }
+function chooseSeason(k) { const was = sky.weatherMode; sky.changeSeason(k, true); store('gw-season', k); if (sky.weatherMode !== was) store(WX_KEY, sky.weatherMode); syncOptions(); refreshSky(); }
 function pickTime(k, quiet) { sky.setTime(k); store(TIME_KEY, k); syncOptions(); refreshSky(); if (!quiet) toast(TIME_LABELS[k]); }
 function chooseWeather(k) { sky.setWeatherMode(k, true); store(WX_KEY, k); syncOptions(); refreshSky(); }
 // the browser can suspend the sound (another tab, an audio device change): any key or click brings it back
@@ -1426,7 +1430,7 @@ settings = buildSettings({
   species: SPECIES, groups: GROUPS, maps: MAPS,
   seasons: SEASONS.map((k) => [k, SEASON_LABELS[k]]),
   times: Object.keys(TIMES).map((k) => [k, TIME_LABELS[k]]),
-  weathers: Object.entries(WEATHER_OPTS),
+  weathers: Object.entries(WEATHER_OPTS), weatherOff: (k) => !weatherFits(k, sky.season), weatherNote: () => ({ summer: 'No snowfall in summer: choose another season for it.', winter: 'In winter it is too cold for rain: it falls as snow.' })[sky.season] || '',
   get: () => ({ bird: flock.speciesName, season: sky.season, time: sky.timeMode || 'cycle', weather: sky.weatherMode || 'auto', map: curMap }),
   inFlight: () => game.mode === 'fly',
   progress: { line: progressStore.line, any: progressStore.any, keeps: KEEPS, forget: () => { progressStore.forget(); if (game.mode === 'title') { const had = !!resume; resume = null; if (had) { flock.reset(); rig.init = false; } } paintStart(); } },
@@ -1828,7 +1832,6 @@ function frameInner(ts) {
   if (ground44) ground44.update(uniforms.uTime.value, dt, camera.position);
   if (battle44 && calm < 0.3) battle44.update(uniforms.uTime.value, dt, camera.position, focus);
   if (sound44 && audio.ctx) { if (!audio.battle) { audio.battle = audio.ctx.createGain(); audio.battle.gain.value = 1; audio.battle.connect(audio.fx); audio.battleRing = audio.space.group(audio.fxRing); } audio.battle.gain.value = damp(audio.battle.gain.value, ending.on ? 0.05 : scoreFiles && vol.music && !audio.muted ? 0.6 : 1, ending.on ? 0.5 : 1, dt); /* the battle stays behind the music */ audio.space.level(audio.battleRing, audio.battle.gain.value); sound44.attach(audio.ctx, audio.battle, audio.amb, audio.battleRing); sound44.listen(camera); sound44.update(uniforms.uTime.value, air44 && air44.near); }
-  sky.snowMat.uniforms.uScale.value = ptScale;
   if (game.mode === 'fly' && (frame.n || 0) % 2 === 0) {
     radar.draw(A, rig.yaw, flock.birds, uniforms.uTime.value, {
       zones: predators.zones.filter((z) => z.found), hunter: predators.hunterPos(), balloons: balloons.enabled ? balloons.list : [], plane: aircraft.near(A, 2400), planes: air44 ? air44.radar : null, ships: ww2 ? ww2.radarShips : null,

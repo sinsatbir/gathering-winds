@@ -371,8 +371,24 @@ export function makeRiggedModelMaterial(spec, res, S, shared) {
           mat3 F2; vec3 pr = vec3(abs(position.x), position.y, position.z);
           vec3 q = poseM(pr, F2); q.x *= aSeg.y; transformed = q;
         } else if (aSeg.w != 0.0) { vec3 nb = vec3(0.0, 1.0, 0.0); transformed = poseBody(position, nb); }`);
+    weathered(sh);
   };
   return mat;
+}
+
+// what the weather does to feathers (x: wet, y: snow on the back), set by the sky and shared by every bird
+export const BIRD_WX = { value: new THREE.Vector2() };
+function weathered(sh) {
+  sh.uniforms.uBirdWx = BIRD_WX;
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 uBirdWx;').replace('#include <opaque_fragment>', `
+    if (uBirdWx.x + uBirdWx.y > 0.01) {
+      vec3 wN = normalize(normal), wV = normalize(vViewPosition), wU = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), wS = hemisphereLights[0].skyColor; float wy = dot(wN, wU), wn = abs(dot(wN, wV));
+      // wet: the colours deepen, and a film of water shines with the sky, most where you look along it
+      outgoingLight *= 1.0 - 0.26 * uBirdWx.x; outgoingLight += wS * uBirdWx.x * (0.035 * max(wy, 0.0) + 0.30 * pow(1.0 - wn, 4.0)) + directionalLights[0].color * uBirdWx.x * 0.10 * pow(max(dot(wN, normalize(directionalLights[0].direction + wV)), 0.0), 60.0);
+      // snow lies on what faces the sky
+      outgoingLight = mix(outgoingLight, (wS * 0.9 + directionalLights[0].color * 0.22) * 0.8, uBirdWx.y * 0.5 * smoothstep(0.80, 0.99, wy));
+    }
+    #include <opaque_fragment>`);
 }
 
 // The models are painted with flat vertex colours. This material lays natural plumage over them,
@@ -445,6 +461,7 @@ export function makeBirdModelMaterial(S) {
           outgoingLight += diffuseColor.rgb * rimL * 0.12;
         }
         #include <opaque_fragment>`);
+    weathered(sh);
   };
   return mat;
 }
