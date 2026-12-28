@@ -50,6 +50,7 @@ import { Lakes, rexSites } from './valley.js';
 import { Air44 } from './air44.js';
 import { Fx44 } from './fx44.js';
 import { LandShade, CastShade, Finish, POST_PARS, postUniforms } from './lightfx.js';
+import { Lens } from './lens.js';
 import { Sound44 } from './sound44.js';
 import { Space, Care, MODES, roomFor51, walkRound } from './space.js';
 import { Ground44 } from './ground44.js';
@@ -247,7 +248,13 @@ const bloomMat = new THREE.ShaderMaterial({
       } else c = texture2D(tSrc, vUv).rgb * 0.227 + (texture2D(tSrc, vUv + uD * 1.385).rgb + texture2D(tSrc, vUv - uD * 1.385).rgb) * 0.316 + (texture2D(tSrc, vUv + uD * 3.231).rgb + texture2D(tSrc, vUv - uD * 3.231).rgb) * 0.0703;
       gl_FragColor = vec4(c, 1.0); }`,
 });
-let marks = null; let preRender = null, landShade = null, castShade = null; const finish = new Finish(POST, HALF_OK);
+let marks = null; let preRender = null, landShade = null, castShade = null; const finish = new Finish(POST, HALF_OK), lens = HALF_OK ? new Lens(isMobile, !SPLIT) : null; finish.lens = lens;
+// the shutter and the lens (lens.js) over the picture `tex` of w × h: gives back what to go on with
+function throughLens(tex, w, h) {
+  if (!lens || !(show3D.blur || show3D.soft) || !finish._ready(renderer, 'lens', [lens.mat])) return tex;
+  const t = lens.run(renderer, tex, w, h, sceneRT.depthTexture, camera, show3D, flock, halfSpanOf(flock.spec), sky.night || 0, game.paused); if (t === tex) return tex;
+  const m = blitQuad.material; blitQuad.material = lens.mat; renderer.setRenderTarget(t); renderer.render(blitScene, blitCam); renderer.setRenderTarget(null); blitQuad.material = m; return t.texture;
+}
 function present() {
   renderer.info.reset();
   const c = renderer.domElement;
@@ -283,7 +290,7 @@ function present() {
   }
   if (HALF_OK) finish.run(renderer, sceneRT, camera, show3D, sky.mood, uniforms.uSunColor.value, uniforms.uSunDir.value); blitQuad.material = blitMat;
   blitMat.uniforms.uBloom.value = glow ? BLOOM.k : 0; blitMat.uniforms.uT.value = (blitMat.uniforms.uT.value + 5.588) % 64;
-  blitMat.uniforms.tSrc.value = sceneRT.texture;
+  blitMat.uniforms.tSrc.value = SPLIT ? sceneRT.texture : throughLens(sceneRT.texture, w, h);
   blitMat.uniforms.uTexel.value.set(1 / w, 1 / h);
   // gentle: only enough to undo the softness of scaling up (strong sharpening made photos and
   // foliage look grainy); none at full resolution
@@ -303,7 +310,7 @@ function present() {
       U.uOk.value = taa.ok ? 1 : 0; U.uT.value = B.uT.value;
       blitQuad.material = taaMat; renderer.setRenderTarget(dst); renderer.render(blitScene, blitCam); renderer.setRenderTarget(null);
       taa.vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); taa.cam.copy(camera.position); taa.ok = true;
-      const E = endMat.uniforms; E.tSrc.value = dst.texture; E.uTexel.value.set(1 / HW, 1 / HH); E.uSharp.value = 0.11 * SHARPEN; E.uT.value = B.uT.value; blitQuad.material = endMat;
+      const E = endMat.uniforms; E.tSrc.value = throughLens(dst.texture, HW, HH); E.uTexel.value.set(1 / HW, 1 / HH); E.uSharp.value = 0.11 * SHARPEN; E.uT.value = B.uT.value; blitQuad.material = endMat;
     }
   }
   renderer.render(blitScene, blitCam); blitQuad.material = blitMat;
@@ -924,16 +931,17 @@ function updateChaseCamera(dt, approach) {
   // small birds: bring the camera in so they still read; Z / X adjust the zoom by hand
   const birdZoom = Math.max(0.45, Math.min(1, halfSpanOf(flock.spec) / 8.8));
   rig.wide = damp(rig.wide || 1, rig.now === 'top' ? 1.35 : 1, 0.8, dt);      // from straight above: a little higher, to take in the shape of the place
-  dist *= CAM_SCALE * birdZoom * rig.userZoom * rig.wide;
+  rig.closeK = damp(rig.closeK || 1, show3D.close && rig.now !== 'top' ? 0.38 : 1, 1.2, dt); const zoomK = rig.userZoom * rig.closeK;      // (Cinematic › Closer camera)
+  dist = Math.max(dist * CAM_SCALE * birdZoom * zoomK * rig.wide, rig.closeK < 0.98 ? Math.min(dist, halfSpanOf(flock.spec) * 5) : 0);
   rig.dist = damp(rig.dist, dist, 1.5, dt);
   const pitchT = THREE.MathUtils.degToRad(rig.now === 'top' ? THREE.MathUtils.lerp(76, 60, approach) : rig.now === 'overhead' ? THREE.MathUtils.lerp(38, 36, approach)
     : THREE.MathUtils.lerp(portrait ? 17 : 15, 14, approach));
-  rig.pitch = damp(rig.pitch, pitchT, 1.0, dt);
+  rig.pitch = damp(rig.pitch, pitchT + (1 - rig.closeK) * (rig.now === 'horizon' ? 0.26 : 0), 1.0, dt);      // (close behind the bird, a little higher, so that the land still fills the picture)
 
   const near = rig.distUse === undefined ? 1 : Math.min(1, rig.distUse / Math.max(1, rig.dist));   // pulled in close: look less far ahead too
   rig.leadK = damp(rig.leadK === undefined ? 1 : rig.leadK, rig.now === 'top' ? 0.45 : 1, 1, dt);
-  const lead = (portrait ? 150 : 110) * birdZoom * rig.userZoom * near * rig.leadK;
-  const look = new THREE.Vector3(A.pos.x + camFwd.x * lead, A.pos.y - 20, A.pos.z + camFwd.z * lead);
+  const lead = (portrait ? 150 : 110) * birdZoom * zoomK * near * rig.leadK;
+  const look = new THREE.Vector3(A.pos.x + camFwd.x * lead, A.pos.y - 20 * rig.closeK, A.pos.z + camFwd.z * lead);
   if (approach > 0) look.lerp(new THREE.Vector3(GOAL.x, A.pos.y - 60, GOAL.z), approach * 0.4);   // the flock stays in the picture
   if (!rig.init) { rig.look.copy(look); rig.init = true; }
   rig.look.x = damp(rig.look.x, look.x, 2.5, dt); rig.look.y = damp(rig.look.y, look.y, 2.5, dt); rig.look.z = damp(rig.look.z, look.z, 2.5, dt);
@@ -942,7 +950,7 @@ function updateChaseCamera(dt, approach) {
   // distance (so the birds stay big on screen); only climb if even straight down is blocked
   // ground clearance for the camera: less when it is closer in (smaller birds / zoomed in)
   if (rig.distUse === undefined) rig.distUse = rig.dist;
-  const clear = (CITY ? 40 : 90 * Math.min(1, rig.distUse / Math.max(1, rig.dist) + 0.1)) * Math.max(0.4, Math.min(1, birdZoom * rig.userZoom)) * (1 - 0.86 * (A.low || 0));      // (low: skimming a lake)
+  const clear = (CITY ? 40 : 90 * Math.min(1, rig.distUse / Math.max(1, rig.dist) + 0.1)) * Math.max(0.4, Math.min(1, birdZoom * zoomK)) * (1 - 0.86 * (A.low || 0));      // (low: skimming a lake)
   // in a city the camera keeps clear of the buildings too (and its view of the flock passes between them)
   // (sculpted rock with open air under or beside it only counts where the line of sight really meets it)
   const solid = CITY ? solidAt : groundAt, rocks = !!FEATURES.rocks;
@@ -1002,7 +1010,7 @@ function updateChaseCamera(dt, approach) {
   // skimming a lake: the camera comes down with the birds, close to the water, so the ripples and the light in the waves can be seen
   rig.sBlend = damp(rig.sBlend || 0, rig.now === 'top' ? 0 : THREE.MathUtils.smoothstep(A.low || 0, 0.55, 1), A.low > 0.55 ? 0.9 : 1.4, dt);
   if (rig.sBlend > 0.002) {
-    const zk = Math.max(0.55, Math.min(1.6, birdZoom * rig.userZoom)) * (portrait ? 1.35 : 1), D = (rig.now === 'overhead' ? 66 : 90) * zk, H = (rig.now === 'overhead' ? 46 : 21) * zk;
+    const zk = Math.max(0.55, Math.min(1.6, birdZoom * rig.userZoom * (rig.closeK || 1))) * (portrait ? 1.35 : 1), D = (rig.now === 'overhead' ? 66 : 90) * zk, H = (rig.now === 'overhead' ? 46 : 21) * zk;
     const cp = new THREE.Vector3(A.pos.x - camFwd.x * D, A.pos.y + H, A.pos.z - camFwd.z * D); cp.y = Math.max(cp.y, solidFor(cp.x, cp.z, cp.y) + 5);
     camera.position.lerp(cp, rig.sBlend);
     camera.lookAt(new THREE.Vector3(A.pos.x + camFwd.x * 45, A.pos.y - 1, A.pos.z + camFwd.z * 45).lerp(rig.look, 1 - rig.sBlend));
@@ -1411,7 +1419,8 @@ const SOFTEST = PHONE_PLUS ? 0.4 : 0.5; if (FAST) renderScale = PHONE_PLUS ? 0.6
 const show3D = { trees: true, bldg: true, river: true, traffic: true, boats: true };
 for (const k of ['trees', 'bldg', 'river', 'traffic', 'boats']) try { show3D[k] = localStorage.getItem('gw-' + k) !== 'off'; } catch (e) { /* storage unavailable */ }
 // light (lightfx.js): what this device starts with, until the player says otherwise
-const LIGHT = { film: true, rays: !isMobile, mirror: true, shade: !isMobile, ao: !isMobile && (!FAST || ['kander', 'crater', 'school'].includes(CHAPTER)) }, ownLight = {};
+const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const LIGHT = { blur: !isMobile && !FAST && !CALM, soft: false, close: false, film: true, rays: !isMobile, mirror: true, shade: !isMobile, ao: !isMobile && (!FAST || ['kander', 'crater', 'school'].includes(CHAPTER)) }, ownLight = {};
 for (const k in LIGHT) { let v = null; try { v = localStorage.getItem('gw-' + k); } catch (e) { /* storage unavailable */ } ownLight[k] = !!v; show3D[k] = v ? v !== 'off' : LIGHT[k]; }
 // a computer that stays below 25 fps even with the picture at its softest: the light it started with goes, one part at a time (never what the
 // player chose). A part whose going makes no difference comes back: then something else is the brake, a 30 fps power saver for one
@@ -1419,7 +1428,7 @@ let strainSecs = 0, easing = null; const easeTried = new Set(); function easeLig
   const set = (k, v) => { show3D[k] = v; apply3D(); if (settings) settings.sync(); };
   if (easing) { if (game.mode !== 'fly' || ++easing.t < 8) return; if (mean > easing.mean * 0.9 && !ownLight[easing.k]) set(easing.k, true); else console.info('light: ' + easing.k + ' stays off, this device is short of time'); easing = null; strainSecs = 0; return; }
   strainSecs = softest && mean > 40 && game.mode === 'fly' ? strainSecs + 1 : Math.max(0, strainSecs - 1); if (strainSecs < 8) return; strainSecs = 0;
-  const k = ['ao', 'shade', 'rays'].find((x) => show3D[x] && !ownLight[x] && !easeTried.has(x)); if (!k) { if (trees && trees.wood && treeDist > 800 && !ownTrees) { treeDist = Math.max(600, Math.round(treeDist * 0.6)); if (settings) settings.sync(); console.info('trees: drawn out to ' + treeDist + ' m, this device is short of time'); } return; } easeTried.add(k); easing = { k, mean, t: 0 }; set(k, false);
+  const k = ['soft', 'blur', 'ao', 'shade', 'rays'].find((x) => show3D[x] && !ownLight[x] && !easeTried.has(x)); if (!k) { if (trees && trees.wood && treeDist > 800 && !ownTrees) { treeDist = Math.max(600, Math.round(treeDist * 0.6)); if (settings) settings.sync(); console.info('trees: drawn out to ' + treeDist + ' m, this device is short of time'); } return; } easeTried.add(k); easing = { k, mean, t: 0 }; set(k, false);
 }
 const apply3D = () => {
   uniforms.uMirror.value = show3D.mirror ? (FAST || isMobile ? 14 : 22) : 0;
@@ -1481,6 +1490,7 @@ settings = buildSettings({
   toggles: [
     { key: 'trees', label: '3D trees' }, { key: 'bldg', label: '3D buildings' }, { key: 'river', label: '3D river', hint: 'Moving water surface' },
     { key: 'film', label: 'Film colours', hint: 'Each map has its own mood' }, { key: 'rays', label: 'Rays of sun', hint: 'When the sun is low and ahead of you' }, ...(landShade ? [{ key: 'mirror', label: 'Mountains mirrored in the lakes' }] : []), { key: 'shade', label: 'Shadows', hint: 'Of mountains, trees and houses' }, { key: 'ao', label: 'Soft shade in corners', hint: 'Under trees, between houses, in cracks' },
+    ...(lens ? [{ key: 'blur', label: 'Flight motion blur', hint: 'The land streaks past you' }, { key: 'soft', label: 'Soft background', hint: 'Far land out of focus' }] : []), { key: 'close', label: 'Closer camera', hint: 'Right behind your bird' },
     { key: 'traffic', label: 'Road and rail traffic' }, { key: 'boats', label: 'Boats on the lakes' },
   ],
   controls: { api: controls, actions: ACTIONS, keyName, fixed: FIXED_KEYS, isTouch: isMobile, edit: () => layoutEd.open() },
@@ -1790,7 +1800,7 @@ function frameInner(ts) {
   {
     const hands = input.calling || Math.abs(input.turn) > 0.05 || Math.abs(input.pitch) > 0.05, fly = game.mode === 'fly' && !game.arrived;
     currents.update(dt, A, hands, flock.solids, !fly || !!autopilot); A.handsOff = fly && currents.idle > 0.35; if (!fly) A.wind = null;
-    if (autocam && rig.view === 'auto') rig.now = autocam.update(dt, A, !hands && !(predators.alarm > 0.2) && !(flock.alarm > 0.3) && game.mode === 'fly', uniforms.uSunDir.value);
+    if (autocam && rig.view === 'auto') rig.now = autocam.update(dt, A, !hands && !(predators.alarm > 0.2) && !(flock.alarm > 0.3) && game.mode === 'fly', uniforms.uSunDir.value); if (show3D.close && rig.view === 'auto' && rig.now === 'fpv') rig.now = 'horizon';      // (who asks for a camera close to the bird wants to see the bird)
   }
   flock.update(dt, game.mode === 'title' ? { calling: false, turn: 0, pitch: 0 } : input, autopilot);
   if (visitors && game.mode === 'fly' && !game.callHint) { game.callHint = true; setTimeout(callHint, 7000); }
@@ -1967,6 +1977,6 @@ function jumpNearEnd(back = 1500) {
 }
 
 // exposed for automated tests
-window.__game = { hedges, programme, school, CALLS, callUp, aircraft, balloons, currents, ending, autocam, rig, frame, AT, ROUTE_LENGTH, lapland, visitors, BLOOM, terrain, sceneRT: () => sceneRT, ROUTE, underAt, WATERS, waterMask, isWater, get audio() { return audio; }, jumpNearEnd, THREE, solidAt, layoutEd, show3D, apply3D, present, finish, get landShade() { return landShade; }, get castShade() { return castShade; }, forceEnv: () => { const c = aircraft.cur; aircraft.cur = aircraft.cur || {}; envAt = -1e9; aircraftEnv(1e9); aircraft.cur = c; }, balloons, aircraft, predators, river3d, get village() { return village; }, trees, groundAt, clouds, boats, buildings, live, flock, game, input, camera, startFlight: () => startFlight(true), renderer, sky, living, uniforms, rig, scene, progress, ROUTE_LENGTH, AT, DRAFTS, draftAt };
+window.__game = { lens, hedges, programme, school, CALLS, callUp, aircraft, balloons, currents, ending, autocam, rig, frame, AT, ROUTE_LENGTH, lapland, visitors, BLOOM, terrain, sceneRT: () => sceneRT, ROUTE, underAt, WATERS, waterMask, isWater, get audio() { return audio; }, jumpNearEnd, THREE, solidAt, layoutEd, show3D, apply3D, present, finish, get landShade() { return landShade; }, get castShade() { return castShade; }, forceEnv: () => { const c = aircraft.cur; aircraft.cur = aircraft.cur || {}; envAt = -1e9; aircraftEnv(1e9); aircraft.cur = c; }, balloons, aircraft, predators, river3d, get village() { return village; }, trees, groundAt, clouds, boats, buildings, live, flock, game, input, camera, startFlight: () => startFlight(true), renderer, sky, living, uniforms, rig, scene, progress, ROUTE_LENGTH, AT, DRAFTS, draftAt };
 // download the other birds' models in the background, so switching to one shows it fully textured at once
 { const pf = () => (loadDone ? setTimeout(() => prefetchBirdModels(flock.speciesName), 5000) : setTimeout(pf, 1000)); setTimeout(pf, 3000); }   // all bird models, once the map is in

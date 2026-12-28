@@ -179,7 +179,7 @@ function sliderRow(label, get, set, disabledNote, fmt, hint) {
 }
 
 // where each on/off switch lives: life on the ground and water under World, the land and the light under Graphics (anything new lands in Light)
-const WORLD_TOGGLES = ['traffic', 'boats'], LAND_TOGGLES = ['trees', 'bldg', 'river'];
+const WORLD_TOGGLES = ['traffic', 'boats'], LAND_TOGGLES = ['trees', 'bldg', 'river'], CINE_TOGGLES = ['blur', 'soft', 'close'];
 const kmLabel = (m) => (m >= 1000 ? `${(m / 1000).toFixed(m % 1000 ? (m % 100 ? 2 : 1) : 0)} km` : `${m} m`);
 // a picker of cards (map, bird): a grid that wraps to the panel's width; arrow keys step through it
 function carousel(label, items, get, set, renderCard, inCells = false) {      // inCells: each card in a box of its own, so that a question can open right under it
@@ -306,7 +306,8 @@ export function buildSettings(o) {
       ...some(['trees']), ...reach('trees', 'Tree distance', o.treeDist, 300, 3000, 50),
       ...some(['bldg']), ...reach('bldg', 'Building distance', o.bldgDist, 400, 4000, 100),
       ...some(['river'])),
-    sect('Light', ...o.toggles.filter((t) => !WORLD_TOGGLES.includes(t.key) && !LAND_TOGGLES.includes(t.key)).map(toggle)),
+    sect('Cinematic', el('p', { class: 'sw-intro' }, 'Like a film camera flying along. The first two cost some frame rate.'), ...some(CINE_TOGGLES)),
+    sect('Light', ...o.toggles.filter((t) => !WORLD_TOGGLES.includes(t.key) && !LAND_TOGGLES.includes(t.key) && !CINE_TOGGLES.includes(t.key)).map(toggle)),
     sect('Performance', add(switchRow('Show speed numbers', matchMedia('(pointer: coarse)').matches ? 'Frames a second, sharpness and graphics chip, in a corner while you fly' : 'Frames a second, sharpness and graphics chip, in a corner while you fly (F in flight)', () => o.perf.get(), (v) => o.perf.set(v)))));
 
   // ---- Audio

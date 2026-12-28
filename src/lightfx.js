@@ -106,7 +106,7 @@ export class Finish {
   }
   _rt(name, w, h) { let t = this[name]; if (!t || t.width !== w || t.height !== h) { if (t) t.dispose(); t = this[name] = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, type: this.half ? THREE.HalfFloatType : THREE.UnsignedByteType }); t.texture.generateMipmaps = false; } return t; }
   // Building these programs can take Windows a second or more the first time, and the graphics driver again at the first use (hence one drawing out of sight). They are built beside the game, and a part joins the picture once it is ready
-  waiting(on) { const S = this.built || {}; return !!((on.ao && S.ao !== 2) || (on.rays && S.rays !== 2)); }      // the loading screen waits for the parts this map starts with
+  waiting(on) { const S = this.built || {}; return !!((on.ao && S.ao !== 2) || (on.rays && S.rays !== 2) || (this.lens && (on.blur || on.soft) && S.lens !== 2)); }      // the loading screen waits for the parts this map starts with
   _ready(r, name, list) {
     const S = this.built || (this.built = {}); if (S[name]) return S[name] === 2; S[name] = 1; const rt = r.getRenderTarget(), sc = new THREE.Scene(); for (const m of list) { const q = new THREE.Mesh(quad.geometry, m); q.frustumCulled = false; sc.add(q); }
     r.setRenderTarget(this._rt('r0', 8, 8)); const done = () => { const o = r.getRenderTarget(), t = this._rt('r0', 8, 8); for (const m of list) draw(r, m, t); r.setRenderTarget(o); S[name] = 2; }; try { r.compileAsync(sc, cam2).then(done, done); } catch (e) { done(); } r.setRenderTarget(rt); return false;
