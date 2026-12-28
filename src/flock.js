@@ -1065,6 +1065,9 @@ export class Flock {
     const fk = spec.wing.tipsU && spec.wing.tipsU.length > 1 ? 1 : 0.25;
     W4[1] = fk * Math.max(-0.1, Math.min(0.6, 0.3 * glide + 0.45 * spread + 0.25 * turn - 0.6 * tuck - 0.35 * up));
     W4[2] = 0.42 * A * dn - 0.2 * A * up + 0.05 * glide * (1 + 0.6 * g1);
+    // how much the feather tips shiver: hardly at a calm cruise, more with speed, most in a dive, a boost or rough air
+    const sp = Math.hypot(b.vel.x, b.vel.y, b.vel.z) / 42;
+    W4[3] = damp(W4[3], Math.min(1.6, 0.16 + 0.55 * Math.max(0, sp - 0.9) + 0.75 * tuck + (diving ? 0.35 : 0) + (boosting ? 0.35 : 0) + 0.5 * Math.min(1, lane) + 0.12 * Math.abs(g1)), 3, dt);
   }
 
   // Push everything to the GPU. sunDir: THREE.Vector3 toward the sun.

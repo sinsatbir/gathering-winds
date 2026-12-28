@@ -14,6 +14,7 @@
 //
 // All of it is worked out in the graphics chip; the processor only sends a few numbers a frame.
 import * as THREE from 'three';
+import { TONE_GLSL } from './tone.js';
 import { CHAPTER } from './world.js';
 import { LAMPS } from './northlight.js';
 
@@ -24,8 +25,8 @@ const KIND = {
   rain: { box: [8, 26, 85], share: [0.22, 0.36, 0.42], size: 0.012, fall: 10, shutter: 1 / 42, carry: 0.82 },
 };
 const TONE = /* glsl */`
-  uniform float uAgx;
-  vec3 screen(vec3 c) { c = clamp(uAgx > 0.5 ? AgXToneMapping(c) : ACESFilmicToneMapping(c), 0.0, 1.0); return mix(pow(c, vec3(0.41666)) * 1.055 - 0.055, c * 12.92, vec3(lessThanEqual(c, vec3(0.0031308)))); }`;
+  uniform float uTone;${TONE_GLSL}
+  vec3 screen(vec3 c) { c = gwTone(c, uTone); return mix(pow(c, vec3(0.41666)) * 1.055 - 0.055, c * 12.92, vec3(lessThanEqual(c, vec3(0.0031308)))); }`;
 
 export class Precip {
   constructor(renderer, uniforms, { phone = false, plus = false } = {}) {
@@ -54,7 +55,7 @@ export class Precip {
     g.setAttribute('aA', new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute('aB', new THREE.InstancedBufferAttribute(b, 4)); g.instanceCount = N;
     const north = NORTH && this.u.tGlow, U = k.U = {
       uOff: { value: [0, 1, 2].map(() => new THREE.Vector3()) }, uBox: { value: new THREE.Vector3(...K.box) }, uMid: { value: new THREE.Vector3() }, uPh: { value: new THREE.Vector3() }, uT: { value: 0 }, uV: { value: new THREE.Matrix3() }, uSpin: { value: new THREE.Vector3() }, uEye: { value: new THREE.Vector3() },
-      uGo: { value: new THREE.Vector3() }, uSh: { value: K.shutter }, uTan: { value: new THREE.Vector2() }, uRes: { value: new THREE.Vector2() }, uPx: { value: 1 }, uSize: { value: K.size }, uFall: { value: K.fall }, uA: { value: 1 }, uL: { value: this.light }, uHard: { value: 1 }, tDepth: { value: null }, uZ: { value: new THREE.Vector3() }, uAgx: { value: 0 },
+      uGo: { value: new THREE.Vector3() }, uSh: { value: K.shutter }, uTan: { value: new THREE.Vector2() }, uRes: { value: new THREE.Vector2() }, uPx: { value: 1 }, uSize: { value: K.size }, uFall: { value: K.fall }, uA: { value: 1 }, uL: { value: this.light }, uHard: { value: 1 }, tDepth: { value: null }, uZ: { value: new THREE.Vector3() }, uTone: { value: 0 },
       uSunDir: this.u.uSunDir, uSunColor: this.u.uSunColor, uNight: this.u.uNight, uFlash: this.u.uFlash, ...(north ? { tGlow: this.u.tGlow, uGlowR: this.u.uGlowR, uGlowY: this.u.uGlowY, uPool: this.u.uPool, uPoolC: this.u.uPoolC } : {}) };
     k.mat = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false, uniforms: U, defines: { ...(snow ? { SNOW: 1 } : {}), ...(north ? { NORTH: 1 } : {}) },
       vertexShader: /* glsl */`#include <tonemapping_pars_fragment>
@@ -115,7 +116,7 @@ export class Precip {
     k.mesh = new THREE.Mesh(g, k.mat); k.mesh.frustumCulled = false; k.mesh.renderOrder = 1;
 
     // the veils: fall too far away to see one by one. Laid out by direction, so it hangs still in the world when you look about
-    const V = k.V = { tDepth: U.tDepth, uZ: U.uZ, uInv: { value: new THREE.Matrix3() }, uTan: U.uTan, uT: { value: 0 }, uA: { value: 0 }, uL: U.uL, uAgx: U.uAgx, uSunDir: U.uSunDir, uSunColor: U.uSunColor, uFlash: U.uFlash, uNoise: this.u.uNoiseTex, uSl: { value: 0 }, uStep: { value: 1 } };
+    const V = k.V = { tDepth: U.tDepth, uZ: U.uZ, uInv: { value: new THREE.Matrix3() }, uTan: U.uTan, uT: { value: 0 }, uA: { value: 0 }, uL: U.uL, uTone: U.uTone, uSunDir: U.uSunDir, uSunColor: U.uSunColor, uFlash: U.uFlash, uNoise: this.u.uNoiseTex, uSl: { value: 0 }, uStep: { value: 1 } };
     k.veil = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false, uniforms: V, defines: snow ? { SNOW: 1 } : {},
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: /* glsl */`#include <tonemapping_pars_fragment>
@@ -163,7 +164,7 @@ export class Precip {
       const q = this.q.copy(this.lastQ).invert().multiply(cam.quaternion); if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w); this.spin.lerp(v.set(q.x, q.y, q.z).multiplyScalar(2 / dt).clampLength(0, 3), jump ? 0 : k); this.last.copy(cam.position); this.lastQ.copy(cam.quaternion);
     }
     const bolt = this.boltMesh && this.bolt > 0.01; if (this.boltMesh) this.boltMesh.visible = bolt; if (!this.on && !bolt) return; const r = this.r, w = r.domElement.width, h = r.domElement.height, T = Math.tan(cam.fov * Math.PI / 360) / cam.zoom, px = r.getPixelRatio() * Math.max(1, Math.min(w, h) / r.getPixelRatio() / 760), D = src && src.depthTexture; cam.getWorldDirection(this.fwd);
-    const n = cam.near, f = cam.far, agx = r.toneMapping === THREE.AgXToneMapping ? 1 : 0;
+    const n = cam.near, f = cam.far, tone = r.toneMapping;
     for (const name in this.kinds) {
       const k = this.kinds[name], K = KIND[name], a = this.amt[name]; if (!k.ready) continue; k.mesh.visible = k.veil.visible = a > 0.02; if (a <= 0.02) continue; const U = k.U, rain = name === 'rain', lean = rain ? 1.6 : 1;
       // the fall goes partly along with you: as fast as you fly, all of it rushing past would hide the land
@@ -171,12 +172,12 @@ export class Precip {
       U.uGo.value.set(this.wind.x * lean - this.vel.x * (1 - K.carry), -K.fall - this.vel.y * (1 - K.carry), this.wind.z * lean - this.vel.z * (1 - K.carry));
       K.box.forEach((B, i) => U.uOff.value[i].set(mod(O.x - cam.position.x, 2 * B), mod(O.y - cam.position.y, 2 * B), mod(O.z - cam.position.z, 2 * B)));
       const c = cam.position; U.uPh.value.set(mod(c.y * 0.19 + c.z * 0.11, TAU), mod(c.x * 0.23 + c.y * 0.13, TAU), mod(c.z * 0.17 + c.x * 0.09, TAU));
-      U.uMid.value.copy(this.fwd).multiplyScalar(0.72); U.uT.value = this.t; U.uV.value.setFromMatrix4(cam.matrixWorldInverse); U.uSpin.value.copy(this.spin); U.uEye.value.copy(c); U.uTan.value.set(T * cam.aspect, T); U.uRes.value.set(w, h); U.uPx.value = px; U.uSize.value = K.size * (this.phone && !rain ? 1.3 : 1); U.uAgx.value = agx;
+      U.uMid.value.copy(this.fwd).multiplyScalar(0.72); U.uT.value = this.t; U.uV.value.setFromMatrix4(cam.matrixWorldInverse); U.uSpin.value.copy(this.spin); U.uEye.value.copy(c); U.uTan.value.set(T * cam.aspect, T); U.uRes.value.set(w, h); U.uPx.value = px; U.uSize.value = K.size * (this.phone && !rain ? 1.3 : 1); U.uTone.value = tone;
       const hard = rain ? Math.min(1, Math.max(0, (a - 0.45) / 0.65)) : 1; U.uHard.value = hard; U.uSh.value = rain ? 1 / (66 - 24 * hard) : K.shutter;
       U.uA.value = Math.min(1, a * (rain ? 2 : 1.3)); k.mesh.geometry.instanceCount = Math.floor(this.N[name] * Math.min(1, rain ? 0.12 + 0.36 * Math.min(1, a / 0.5) + 0.52 * hard : 0.25 + 0.75 * a)); U.tDepth.value = D || null; U.uZ.value.set(D ? n * f / (f - n) : 0, f / (f - n), n);
       const V = k.V; V.uInv.value.setFromMatrix4(cam.matrixWorld); V.uT.value = this.t % 4000; V.uA.value = Math.min(1, a) * (rain ? 0.55 + 0.45 * hard : 1); V.uSl.value = -0.12 - 0.02 * this.wind.x; V.uStep.value = 2 * T / h * 0.75;
     }
-    const E0 = { w, h, T, px, D, n, f, agx, cam }; this._drawHits(E0, flock); if (bolt) this._drawBolt(E0);
+    const E0 = { w, h, T, px, D, n, f, tone, cam }; this._drawHits(E0, flock); if (bolt) this._drawBolt(E0);
     const auto = r.autoClear; r.autoClear = false; r.setRenderTarget(null); r.render(this.scene, cam); r.autoClear = auto;
   }
 
@@ -186,7 +187,7 @@ export class Precip {
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     const a = new Float32Array(N * 4), b = new Float32Array(N); for (let i = 0; i < N; i++) { a.set([rnd(), rnd(), rnd(), rnd()], i * 4); const q = rnd(); b[i] = q < k ? 0 : q < k + 0.32 ? 1 : q < k + 0.38 ? 2 : 3; }      // on the land, on a bird, the mist over its back, what its wings throw off
     g.setAttribute('aS', new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute('aK', new THREE.InstancedBufferAttribute(b, 1)); g.instanceCount = N;
-    const U = H.U = { tDepth: { value: null }, uZ: { value: new THREE.Vector3() }, uTan: { value: new THREE.Vector2() }, uRes: { value: new THREE.Vector2() }, uPx: { value: 1 }, uT: { value: 0 }, uA: { value: 0 }, uV: { value: new THREE.Matrix3() }, uIV: { value: new THREE.Matrix3() }, uGo: { value: this.vel }, uL: { value: this.light }, uAgx: { value: 0 }, uFlash: this.u.uFlash, uSunColor: this.u.uSunColor,
+    const U = H.U = { tDepth: { value: null }, uZ: { value: new THREE.Vector3() }, uTan: { value: new THREE.Vector2() }, uRes: { value: new THREE.Vector2() }, uPx: { value: 1 }, uT: { value: 0 }, uA: { value: 0 }, uV: { value: new THREE.Matrix3() }, uIV: { value: new THREE.Matrix3() }, uGo: { value: this.vel }, uL: { value: this.light }, uTone: { value: 0 }, uFlash: this.u.uFlash, uSunColor: this.u.uSunColor,
       uB: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uBV: { value: Array.from({ length: 8 }, () => new THREE.Vector3(0, 0, -1)) }, uBR: { value: Array.from({ length: 8 }, () => new THREE.Vector3(1, 0, 0)) }, uMost: { value: new THREE.Vector3() }, uBN: { value: 0 } };
     const mat = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false, uniforms: U,
       vertexShader: /* glsl */`#include <tonemapping_pars_fragment>
@@ -234,7 +235,7 @@ export class Precip {
   }
   _drawHits(E, flock) {
     const H = this.hits; if (!H || !H.ready) return; const a = this.amt.rain; H.mesh.visible = a > 0.05 && !!E.D; if (!H.mesh.visible) return; const U = H.U, c = E.cam.position;
-    U.tDepth.value = E.D; U.uZ.value.set(E.n * E.f / (E.f - E.n), E.f / (E.f - E.n), E.n); U.uTan.value.set(E.T * E.cam.aspect, E.T); U.uRes.value.set(E.w, E.h); U.uPx.value = E.px; U.uT.value = this.t % 3000; U.uAgx.value = E.agx; U.uV.value.setFromMatrix4(E.cam.matrixWorldInverse); U.uIV.value.setFromMatrix4(E.cam.matrixWorld);
+    U.tDepth.value = E.D; U.uZ.value.set(E.n * E.f / (E.f - E.n), E.f / (E.f - E.n), E.n); U.uTan.value.set(E.T * E.cam.aspect, E.T); U.uRes.value.set(E.w, E.h); U.uPx.value = E.px; U.uT.value = this.t % 3000; U.uTone.value = E.tone; U.uV.value.setFromMatrix4(E.cam.matrixWorldInverse); U.uIV.value.setFromMatrix4(E.cam.matrixWorld);
     U.uA.value = Math.min(1, 0.45 + 0.6 * a); H.mesh.geometry.instanceCount = Math.floor(H.N * Math.min(1, 0.3 + 0.7 * a));
     const L = []; if (flock) for (const b of flock.birds) { const d = b.pos.distanceTo(c); if (d < 190 && !(b.lead && flock.hideLead)) L.push([d, b]); } L.sort((p, q) => p[0] - q[0]); const n = Math.min(8, L.length); U.uBN.value = n; { const q = H.mesh.geometry.instanceCount / Math.max(1, n), s = 0.45 + 0.55 * Math.min(1, a); U.uMost.value.set(26 * s / (q * 0.32), 7 * s / (q * 0.06), 34 * s / (q * (this.phone ? 0.2 : 0.12))); }      // (so many on each bird, however many birds there are)
     for (let i = 0; i < n; i++) { const b = L[i][1]; U.uB.value[i].set(b.pos.x - c.x, b.pos.y + (b.heave || 0) - c.y, b.pos.z - c.z, Math.min(16, flock.halfSpan(b))); U.uBV.value[i].copy(b.vel); if (b.vel.lengthSq() < 1) U.uBV.value[i].set(0, 0, -1); U.uBR.value[i].set(1, 0, 0).applyQuaternion(b._q || this.q0 || (this.q0 = new THREE.Quaternion())); }

@@ -52,7 +52,7 @@ sound is packaged in `public/data/`.
 - **Camera view:** the round button at the top-left, or C: Auto (the start setting: it picks the best view for each place), overhead (from above and behind), top (straight down), horizon, bird's-eye (first person). Z / X zoom.
 - **Rivers of air:** let go of the controls and long drafts carry the flock along the route in parts, up over the ridges and down into the valleys. Lose your way for a while and a wind comes to carry you back. Steer at any time to leave one.
 - **The end of a stage** is a scene of its own, with a button to the next stage; "Keep flying here" stays on. Lapland ends with the end titles.
-- **P** pause (Help and Settings are in the pause menu) · **M** map · **V** sound · **T** tone mapping · **F** stats · **B** next bird · **R** weather · **N** time of day.
+- **P** pause (Help and Settings are in the pause menu) · **M** map · **V** sound · **T** picture tone (six looks, also in Settings › Graphics) · **F** stats · **B** next bird · **R** weather · **N** time of day.
 - Normandy only: **Shift+1 to 5** call in a glider, paratroopers, fighters, bombers or a German jet.
 - Lapland only: **Shift+1** the sleigh · **2** a reindeer herd · **3** fireworks · **4** the northern lights at their strongest · **5** snowfall · **G** shooting stars.
 - The Settings panel (O) has map, bird, world, graphics, audio, controls, tutorial, help and credits.

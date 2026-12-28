@@ -294,9 +294,11 @@ export function buildSettings(o) {
   const zoom = document.getElementById('zoom-field');
   const compRow = o.comp && unavailable(choiceRow('Photo compression', o.comp.phone ? [['off', 'Off (finest photos)'], ['on', 'On (less memory, cooler phone)']] : [['on', 'On (much faster)'], ['off', 'Off (finest photos)']], () => o.comp.get(), o.comp.set), o.comp.na);
   const reach = (key, label, d, lo, hi, step) => (d ? [add(sliderRow(label, () => (d.get() - lo) / (hi - lo), (v) => d.set(Math.round((lo + v * (hi - lo)) / step) * step), null, (v) => kmLabel(Math.round((lo + v * (hi - lo)) / step) * step)))] : []);
+  const toneHint = () => o.tone.list.find((t) => t.id === o.tone.get()).hint, toneTip = el('p', { class: 'sw-hint', 'aria-live': 'polite' }, toneHint()); syncs.push(() => { toneTip.textContent = toneHint(); });
   const gfx = el('section', { class: 'tab-panel', id: 'tab-graphics', role: 'tabpanel', hidden: true },
     sect('Picture',
       add(choiceRow('Quality', [['auto', o.gfxAutoLabel ? o.gfxAutoLabel() : 'Auto'], ['fast', 'Fast (laptop graphics)'], ['smooth', 'Smooth (highest fps)'], ['sharp', 'Sharp (best detail)'], ['ultra', 'Ultra (strong graphics card)']], () => o.gfx.get(), o.gfx.set)),
+      add(choiceRow('Tone', o.tone.list.map((t) => [t.id, t.label]), () => o.tone.get(), (v) => { o.tone.set(v); toneTip.textContent = toneHint(); })), toneTip,
       ...(compRow ? [add(compRow)] : [])),
     sect('Camera',
       add(choiceRow('Camera view', [['auto', 'Auto (best view for each place)'], ['overhead', 'Overhead (classic)'], ['top', 'Top (straight down)'], ['horizon', 'Horizon (sky and sun)'], ['fpv', "Bird's-eye (first person)"]], () => o.cam.get(), o.cam.set)),

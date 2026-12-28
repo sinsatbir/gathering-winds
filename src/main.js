@@ -63,6 +63,7 @@ import { Aircraft, updateAircraftEnv, warmAircraft } from './aircraft.js';
 import { Visitors, VISITORS, SUMMON } from './visitors.js';
 import { Predators, FeatherPuff } from './predators.js';
 import { controls, applyTouchLayout, ACTIONS, keyName, FIXED_KEYS } from './controls.js';
+import { TONES, toneOf, TONE_GLSL } from './tone.js';
 import { applyPlaces, placeCalls, nearPause, layoutEditor } from './layout.js';
 import { Radar } from './hud.js';
 import { makeRng } from './noise.js';
@@ -110,8 +111,8 @@ const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: true }); // stencil: bird shadows don't stack
 renderer.info.autoReset = false;
 renderer.setClearColor(0xa9bccb);
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.85;
+let tone = TONES[0]; try { tone = toneOf(localStorage.getItem('gw-tone')); } catch (e) { /* storage unavailable */ }
+renderer.toneMapping = tone.three; renderer.toneMappingExposure = tone.exposure;
 let renderScale = 1;
 const applyPixelRatio = () => renderer.setPixelRatio(Math.min(devicePixelRatio, MAX_DPR));   // the canvas stays sharp; renderScale sizes the off-screen picture
 // ---- the off-screen picture and the sharpening upscale to the screen
@@ -169,11 +170,11 @@ const blitMat = new THREE.ShaderMaterial({
 // ordinary 8-bit colour, with a grain that hides the steps), then a pass over the screen that only smooths edges, sharpens and scales up (5 plain reads a pixel)
 const SPLIT = !SAMPLES && HALF_OK; let toneRT = null;
 const VUV = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
-const toneMat = new THREE.ShaderMaterial({ uniforms: { ...POST, tSrc: { value: null }, tBloom: { value: null }, uBloom: { value: 0 }, uAgx: { value: 0 } }, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: VUV,
+const toneMat = new THREE.ShaderMaterial({ uniforms: { ...POST, tSrc: { value: null }, tBloom: { value: null }, uBloom: { value: 0 } }, defines: { TONE: tone.three + '.0' }, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: VUV,
   fragmentShader: `#include <tonemapping_pars_fragment>
-    uniform sampler2D tSrc, tBloom; uniform float uBloom, uAgx; varying vec2 vUv;
+    uniform sampler2D tSrc, tBloom; uniform float uBloom; varying vec2 vUv;${TONE_GLSL}
     ${POST_PARS}
-    vec3 tm(vec3 c) { return clamp(uAgx > 0.5 ? AgXToneMapping(c) : ACESFilmicToneMapping(c), 0.0, 1.0); }
+    vec3 tm(vec3 c) { return gwTone(c, TONE); }
     void main() {
       vec3 o = tm(texture2D(tSrc, vUv).rgb);
       if (uBloom > 0.0) o = 1.0 - (1.0 - o) * (1.0 - tm(texture2D(tBloom, vUv).rgb) * uBloom);
@@ -297,7 +298,7 @@ function present() {
   blitMat.uniforms.uSharp.value = SHARPEN * (renderScale > 0.95 ? 0 : 0.12 + (1 - renderScale) * 0.3);
   if (SPLIT) {
     if (!toneRT || toneRT.width !== w || toneRT.height !== h) { if (toneRT) toneRT.dispose(); toneRT = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false }); toneRT.texture.generateMipmaps = false; }
-    const T = toneMat.uniforms, L = lastMat.uniforms, B = blitMat.uniforms; T.tSrc.value = sceneRT.texture; T.tBloom.value = B.tBloom.value; T.uBloom.value = B.uBloom.value; T.uAgx.value = renderer.toneMapping === THREE.AgXToneMapping ? 1 : 0;
+    const T = toneMat.uniforms, L = lastMat.uniforms, B = blitMat.uniforms; T.tSrc.value = sceneRT.texture; T.tBloom.value = B.tBloom.value; T.uBloom.value = B.uBloom.value;
     blitQuad.material = toneMat; renderer.setRenderTarget(toneRT); renderer.render(blitScene, blitCam); renderer.setRenderTarget(null);
     L.tSrc.value = toneRT.texture; L.uTexel.value.copy(B.uTexel.value); L.uSharp.value = B.uSharp.value; L.uT.value = B.uT.value; blitQuad.material = lastMat;
     if (TAA) {
@@ -469,7 +470,7 @@ flock.camera = camera; // lets lone birds join when they line up with the flock 
 const fx = new Effects(scene, uniforms);
 markLayer('effects');
 if (globalThis.__gwProgress) globalThis.__gwProgress(0.74);
-const sky = new Sky(scene, uniforms, renderer, SUN, makeRng(77));
+const sky = new Sky(scene, uniforms, renderer, SUN, makeRng(77)); sky.exposure = tone.exposure;
 sky.fall = new Precip(renderer, uniforms, { phone: isMobile, plus: PHONE_PLUS });
 markLayer('sky and other');
 let savedSeason = null;
@@ -1137,12 +1138,12 @@ function showPerf(on) { statsEl.classList.toggle('hidden', !on); store('gw-perf'
 let toastTimer;
 function longToast(msg, ms) { toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms); }
 function toast(msg) { toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1400); }
-function toggleToneMapping() {
-  renderer.toneMapping = renderer.toneMapping === THREE.AgXToneMapping ? THREE.ACESFilmicToneMapping : THREE.AgXToneMapping;
-  sky.exposure = renderer.toneMapping === THREE.AgXToneMapping ? 1.15 : 0.85;
-  scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
-  toast(renderer.toneMapping === THREE.AgXToneMapping ? 'Tone mapping: AgX' : 'Tone mapping: ACES Filmic');
+// the scene itself is drawn in light, not in screen colours, so only the last passes change with the tone
+function setTone(id) {
+  const was = tone.exposure; tone = toneOf(id); renderer.toneMapping = tone.three; sky.exposure = tone.exposure; renderer.toneMappingExposure *= tone.exposure / was;
+  toneMat.defines.TONE = tone.three + '.0'; toneMat.needsUpdate = true; store('gw-tone', tone.id); if (game.paused) present();
 }
+function toggleToneMapping() { setTone(TONES[(TONES.indexOf(tone) + 1) % TONES.length].id); if (settings) settings.sync(); toast(`Tone: ${tone.label}`); }
 
 // open another stage: the page starts again with that map
 function goTo(id) { try { sessionStorage.setItem('gw-chapter', id); } catch (e) { /* storage unavailable */ } const u = new URL(location.href); u.searchParams.set('chapter', id); location.href = u.toString(); }
@@ -1484,6 +1485,7 @@ settings = buildSettings({
   bldgDist: buildings ? { get: () => bldgDist, set: (m) => { bldgDist = m; store('gw-bldgdist', String(m)); } } : null,
   marks: { looks: LOOKS, bright: BRIGHT, size: SIZE, get: () => ({ look: marks.look, bright: marks.bright, size: marks.size }), set: (k, v) => { marks[k] = v; store(k === 'look' ? 'gw-marks' : 'gw-marks-' + k, String(v)); if (game.paused) present(); } },
   stats: visits || { get: visitsOn, set: (v) => store('gw-count', v ? 'on' : 'off') },
+  tone: { list: TONES, get: () => tone.id, set: setTone },
   perf: { get: () => !statsEl.classList.contains('hidden'), set: showPerf },
   feedback: () => ({ map: MAPS.find((m) => m.id === CHAPTER)?.name || CHAPTER, device: isMobile ? 'Phone or tablet' : 'Computer', screen: `${innerWidth} x ${innerHeight}`, quality: gfxChoice, version: VERSION }),
   show3D, set3D: (k, v) => { show3D[k] = v; if (k in ownLight) ownLight[k] = true; store('gw-' + k, v ? 'on' : 'off'); apply3D(); if (game.paused) present(); },
@@ -1934,7 +1936,7 @@ function frameInner(ts) {
       `birds ${flock.gathered + 1}/${flock.total + 1}  alt ${(A.pos.y - groundAt(A.pos.x, A.pos.z)).toFixed(0)} m  ${(Math.hypot(A.vel.x, A.vel.z)).toFixed(0)} m/s\n` +
       (pics.got < pics.want || pics.tries ? `pictures ${pics.got}/${pics.want}  retried ${pics.tries}  ${pics.last}\n` : '') +
       (buildings && buildings.diag ? buildings.diag() + '\n' : '') +
-      `${renderer.toneMapping === THREE.AgXToneMapping ? 'AgX' : 'ACES'}${isMobile ? '' : '  [F] stats [T] tone [V] sound [M] map'}`;
+      `${tone.label}${isMobile ? '' : '  [F] stats [T] tone [V] sound [M] map'}`;
   }
 }
 if (globalThis.__gwProgress) globalThis.__gwProgress(0.82);

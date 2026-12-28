@@ -188,6 +188,21 @@ async function birdModelGeometryFull(key, S) {
   return { geometry: g, frames: M.length, glide };
 }
 
+// Every feather bends on its own. A feather is a card of its own in the mesh, three points across and a few along, so the loose pieces of the mesh are the
+// feathers. Per point: how far along the feather (0 where it is held .. 1 at its tip), how far to the side of its shaft, a number of its own, its length
+function featherLife(g, part, S) {
+  const n = part.count, I = g.index.array, up = new Int32Array(n).map((_, i) => i), P = g.attributes.position, out = new Float32Array(n * 4);
+  const root = (i) => { while (up[i] !== i) { up[i] = up[up[i]]; i = up[i]; } return i; };
+  for (let i = 0; i < I.length; i += 3) { const a = root(I[i]), b = root(I[i + 1]), c = root(I[i + 2]), m = Math.min(a, b, c); up[a] = up[b] = up[c] = m; }
+  for (let i = 0, j; i < n; i = j) {
+    const r = root(i); for (j = i + 1; j < n && root(j) === r; j++); const k = j - i, rows = k / 3; if ((k !== 15 && k !== 18 && k !== 21 && k !== 30) || (part.getX(i) !== 1 && part.getX(i) !== 2)) continue;
+    const v = (q) => [P.getX(q), P.getY(q), P.getZ(q)], A = v(i + 1), B = v(j - 2), L = Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2]); if (L < 0.05 * S || L > 1.2 * S) continue;
+    // (its upper and its lower face have the same tip, and so the same number)
+    const h = Math.sin(Math.round(B[0] / S * 70) * 12.9898 + Math.round(B[2] / S * 70) * 78.233) * 43758.5453, id = h - Math.floor(h);
+    for (let q = i; q < j; q++) { const row = Math.floor((q - i) / 3), c = v(i + row * 3 + 1), e = v(q), side = (q - i) % 3 - 1; out.set([row / (rows - 1), side * Math.hypot(e[0] - c[0], e[1] - c[1], e[2] - c[2]) * (A[0] < 0 ? -1 : 1), id, L], q * 4); }
+  }
+  return out;
+}
 // A static textured model whose wings bend in the vertex shader: per vertex, aSeg = (span 0..1
 // from the shoulder, side -1/+1 or 0 for the body, chord offset from the wing's mid line, 0).
 function riggedGeometry(src, S, cfg) {
@@ -289,7 +304,8 @@ function riggedGeometry(src, S, cfg) {
     }
   }
   g.setAttribute('aSeg', new THREE.BufferAttribute(seg, 4));
-  return { geometry: g, frames: 0, glide: 0, rig: true, map: src.userData.map, relief: src.userData.relief, ao: !!g.attributes.aAO, cut: src.userData.cut, cfg, tipZ: midAt(1), x0, z0, y0: y0h, zN, yN, zT, yT };
+  if (src.userData.cut && part) g.setAttribute('aFl', new THREE.BufferAttribute(featherLife(g, part, S), 4));
+  return { geometry: g, frames: 0, glide: 0, rig: true, map: src.userData.map, relief: src.userData.relief, ao: !!g.attributes.aAO, cut: src.userData.cut, fl: !!g.attributes.aFl, cfg, tipZ: midAt(1), x0, z0, y0: y0h, zN, yN, zT, yT };
 }
 // Lambert with the model's own photo texture, the wings posed by the articulated wing
 export function makeRiggedModelMaterial(spec, res, S, shared) {
@@ -301,9 +317,9 @@ export function makeRiggedModelMaterial(spec, res, S, shared) {
   const R = S - res.x0, f = (x) => x.toFixed(5);
   // the joint positions are written into the shader text, so each species needs its own program
   // (three.js otherwise reuses the first one compiled: same onBeforeCompile source)
-  mat.customProgramCacheKey = () => 'rig:' + [res.x0, res.z0, res.y0 || 0, res.zN, res.yN, res.zT, res.yT, S, uE, uW, res.ao, cfg.gloss, cfg.irid, cfg.train, cfg.soft].map((v) => (+v || 0).toFixed(5)).join(',');
+  mat.customProgramCacheKey = () => 'rig:' + [res.x0, res.z0, res.y0 || 0, res.zN, res.yN, res.zT, res.yT, S, uE, uW, res.ao, cfg.gloss, cfg.irid, cfg.train, cfg.soft, res.fl].map((v) => (+v || 0).toFixed(5)).join(',');
   mat.onBeforeCompile = (sh) => {
-    if (cfg.train) sh.uniforms.uTime = (shared && shared.uTime) || { value: 0 };
+    if (cfg.train || res.fl) sh.uniforms.uTime = (shared && shared.uTime) || { value: 0 };
     // no two birds of a flock are quite the same colour; and between body, wing and feathers less of the sky gets in
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vOwn; ${res.ao ? 'varying float vAO;' : ''}`).replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= vOwn;');
@@ -320,10 +336,19 @@ export function makeRiggedModelMaterial(spec, res, S, shared) {
       #include <opaque_fragment>`);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-        ${cfg.train ? 'uniform float uTime;' : ''}
+        ${cfg.train || res.fl ? 'uniform float uTime;' : ''}
         attribute vec4 aSeg; attribute vec4 aWing; attribute vec4 aWing2; attribute vec4 aWing3; attribute vec4 aWing4;
         varying vec3 vOwn; ${res.ao ? 'attribute float aAO; varying float vAO;' : ''}
         ${wingSpineGLSL(uE * R, (uW - uE) * R, Math.max(0.12 * R, R - uW * R), 0.12 * R)}
+        ${res.fl ? `attribute vec4 aFl;
+        // what the air does to one feather, held at its base. Pressing down, the load bends its tip up; on the way up it trails behind and turns about its shaft,
+        // so the wing opens like a blind and lets the air through; and in fast or rough air its tip shivers (aWing4.w: how much)
+        float feather(float hand){
+          float t2 = aFl.x * aFl.x, tw = aWing2.z, rise = clamp(-tw * 3.2, 0.0, 1.0), id = aFl.z * 6.2832, ph = float(gl_InstanceID) * 2.4;
+          float bend = aFl.w * t2 * (0.30 * aWing4.z * (1.0 - 0.6 * hand) + 0.012 * sin(uTime * 2.1 + id + ph) * aWing4.w);
+          float turn = aFl.y * aFl.x * (0.62 * rise * (0.35 + 0.65 * hand) * (0.8 + 0.4 * aFl.z) - 0.10 * clamp(tw * 3.0, 0.0, 1.0));
+          float shiver = aFl.w * t2 * aWing4.w * (0.017 * sin(uTime * (58.0 + 17.0 * aFl.z) + id + ph) + 0.009 * sin(uTime * (91.0 + 23.0 * aFl.z) + id * 3.0));
+          return bend + turn + shiver; }` : ''}
         // rest-pose point p (right-wing frame, x>0) -> posed; frame columns for the normal
         vec3 poseM(vec3 p, out mat3 F){
           const float X0 = ${f(res.x0)}, Z0 = ${f(res.z0)}, Y0 = ${f(res.y0 || 0)};
@@ -378,9 +403,9 @@ export function makeRiggedModelMaterial(spec, res, S, shared) {
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         { float id = float(gl_InstanceID); vec3 k = fract(sin(vec3(id * 12.9898 + 1.3, id * 78.233 + 4.1, id * 39.425 + 2.7)) * 43758.5453) - 0.5; vOwn = 1.0 + 0.13 * k.x + 0.05 * vec3(k.y, 0.0, k.z); ${res.ao ? 'vAO = aAO;' : ''} }
         if (aSeg.y != 0.0) {
-          mat3 F2; vec3 pr = vec3(abs(position.x), position.y, position.z);
+          mat3 F2; vec3 pr = vec3(abs(position.x), position.y, position.z);${res.fl ? ' if (aFl.w > 0.0) pr.y += feather(smoothstep(0.45, 0.8, aSeg.x));' : ''}
           vec3 q = poseM(pr, F2); q.x *= aSeg.y; transformed = q;
-        } else if (aSeg.w != 0.0) { vec3 nb = vec3(0.0, 1.0, 0.0); transformed = poseBody(position, nb); }`);
+        } else if (aSeg.w != 0.0) { vec3 nb = vec3(0.0, 1.0, 0.0), pt = position;${res.fl ? ' if (aFl.w > 0.0) pt.y += 0.7 * aFl.w * aFl.x * aFl.x * aWing4.w * (0.016 * sin(uTime * (47.0 + 13.0 * aFl.z) + aFl.z * 6.2832 + float(gl_InstanceID)) + 0.02 * sin(uTime * 2.6 + float(gl_InstanceID)));' : ''} transformed = poseBody(pt, nb); }`);
     weathered(sh);
   };
   return mat;
