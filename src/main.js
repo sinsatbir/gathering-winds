@@ -776,9 +776,19 @@ controls.onChange(layControls);
 const layoutEd = layoutEditor({ onRadar: () => { radar.size = 0; }, onClose: () => { if (settings) settings.sync(); const b = document.getElementById('open-layout'); if (b) b.focus(); } });
 // the thumb stick: turn, climb and dive with one thumb
 const stick = { x: 0, y: 0, id: null }, stickEl = document.getElementById('stick'), knob = stickEl.querySelector('i');
-{ const set = (e) => { const r = stickEl.getBoundingClientRect(), R = r.width * 0.36; let x = (e.clientX - r.left - r.width / 2) / R, y = (e.clientY - r.top - r.height / 2) / R; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } knob.style.transform = `translate3d(${(x * R).toFixed(1)}px, ${(y * R).toFixed(1)}px, 0)`; const dz = (v) => Math.sign(v) * Math.max(0, Math.abs(v) - 0.16) / 0.84; stick.x = dz(x); stick.y = dz(y); };
-  stickEl.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); stickEl.setPointerCapture(e.pointerId); stick.id = e.pointerId; stickEl.classList.add('on'); set(e); }); stickEl.addEventListener('pointermove', (e) => { if (e.pointerId === stick.id) set(e); });
-  const off = (e) => { if (e.pointerId !== stick.id) return; stick.id = null; stick.x = stick.y = 0; knob.style.transform = ''; stickEl.classList.remove('on'); }; for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) stickEl.addEventListener(k, off); stickEl.addEventListener('contextmenu', (e) => e.preventDefault()); }
+{ const set = (e) => { const r = stickEl.getBoundingClientRect(), R = r.width * 0.36; let x = (e.clientX - r.left - r.width / 2) / R, y = (e.clientY - r.top - r.height / 2) / R; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
+    if (document.body.dataset.stick === 'cross') { const a = Math.round(Math.atan2(y, x) / (Math.PI / 4)) * Math.PI / 4, on = l > 0.3; x = on ? Math.round(Math.cos(a)) : 0; y = on ? Math.round(Math.sin(a)) : 0; }   // a cross pad: eight ways, all or nothing
+    knob.style.transform = `translate3d(${(x * R).toFixed(1)}px, ${(y * R).toFixed(1)}px, 0)`; const dz = (v) => Math.sign(v) * Math.max(0, Math.abs(v) - 0.16) / 0.84; stick.x = dz(x); stick.y = dz(y); };
+  let t0 = 0, tap = -1e9, fast = false;                    // one hand: a tap and a hold on the stick boosts, for the thumb has nothing else free
+  const take = (e) => { e.preventDefault(); e.stopPropagation(); if (stick.id !== null) return; stickEl.setPointerCapture(e.pointerId); stick.id = e.pointerId; t0 = e.timeStamp; stickEl.classList.add('on'); if (controls.touch().preset === 'one' && t0 - tap < 320) { fast = boostBtn = true; boostEl.classList.add('on'); } set(e); };
+  stickEl.addEventListener('pointerdown', take);
+  // a floating stick: it comes to the thumb, anywhere on its half of the picture (the other half still calls the flock)
+  addEventListener('pointerdown', (e) => {
+    const D = document.body.dataset; if (e.target !== canvas || e.pointerType !== 'touch' || D.stick !== 'float' || D.ctl !== 'on' || stick.id !== null || game.mode !== 'fly' || game.paused || (e.clientX < innerWidth / 2) !== (D.hand !== 'left')) return;
+    if (callsOpen()) showCalls(false); const r = stickEl.getBoundingClientRect(); stickEl.style.transform = `translate(${(e.clientX - r.left - r.width / 2).toFixed(1)}px, ${(e.clientY - r.top - r.height / 2).toFixed(1)}px)`; take(e);
+  }, true);
+ stickEl.addEventListener('pointermove', (e) => { if (e.pointerId === stick.id) set(e); });
+  const off = (e) => { if (e.pointerId !== stick.id) return; stick.id = null; stick.x = stick.y = 0; knob.style.transform = ''; stickEl.style.transform = ''; const t = e.timeStamp; tap = t - t0 < 230 ? t : -1e9; if (fast) { fast = boostBtn = false; boostEl.classList.remove('on'); } stickEl.classList.remove('on'); }; for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) stickEl.addEventListener(k, off); stickEl.addEventListener('contextmenu', (e) => e.preventDefault()); }
 // a controller's buttons, each once per press
 const padWas = [];
 function padButtons(pad) {

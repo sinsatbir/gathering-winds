@@ -9,6 +9,38 @@ const ITEMS = [['stick', 'stick', 'Thumb stick'], ['up', 'alt-up', 'Climb', 0.34
 const BY = Object.fromEntries(ITEMS.map((i) => [i.id, i])), ALT = ['up', 'boost', 'down'], THUMB = ['stick', 'call', ...ALT], MIN = 34, MARGIN = 4;
 const hud = document.getElementById('hud'), alt = document.getElementById('alt'), clone = (o) => JSON.parse(JSON.stringify(o || {}));
 const PROPS = ['position', 'left', 'right', 'top', 'bottom', 'width', 'height', 'fontSize', 'margin', 'flexDirection'], wipe = (e) => { for (const p of PROPS) e.style[p] = ''; };
+
+// ---- ready-made layouts. Each place is [edge, x, top or bottom, y, size]: h the hand that has the buttons, o the other one, c the middle, l the left;
+// in pixels from the safe edges of the screen. `css`: the style sheet already puts these ones there (they are here for the little pictures).
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), CAM = ['l', 10, 't', 10, 44];
+export const PRESETS = [
+  { id: 'console', name: 'Two thumbs', note: 'Stick on one side, boost on the other', css: true, at: () => ({ stick: ['o', 22, 'b', 22, 136], boost: ['h', 14, 'b', 18, 78], call: ['h', 106, 'b', 26, 54], cam: CAM }) },
+  { id: 'fan', name: 'Action game', note: 'A big boost button, the others in a fan round it', at: () => ({ stick: ['o', 20, 'b', 28, 140], boost: ['h', 18, 'b', 26, 88], call: ['h', 116, 'b', 22, 56], cam: ['h', 102, 'b', 98, 52] }) },
+  { id: 'one', name: 'One hand', note: 'Everything under one thumb. Double-tap and hold the stick to boost', at: (W, H) => { if (W > H) return { stick: ['h', 18, 'b', 18, 140], boost: ['h', 174, 'b', 22, 66], call: ['h', 158, 'b', 106, 56], ...(H < 370 ? {} : { cam: ['h', 84, 'b', 172, 54] }) };
+    const b = 24 + clamp(H - 600, 0, 110); return { stick: ['h', 10, 'b', b, 146], boost: ['h', 12, 'b', b + 170, 64], call: ['h', 12, 'b', b + 246, 58], ...(H < 640 ? {} : { cam: ['h', 12, 'b', b + 316, 58] }) }; } },
+  { id: 'retro', name: 'Retro handheld', note: 'A cross pad and two round buttons', at: (W, H) => { if (W > H) return { stick: ['o', 20, 'b', 30, 150], boost: ['h', 20, 'b', 92, 74], call: ['h', 104, 'b', 34, 74], cam: ['c', 0, 'b', 14, 44] };
+    const b = 78 + clamp((H - 600) * 0.4, 0, 90); return { stick: ['o', 18, 'b', b, 154], boost: ['h', 18, 'b', b + 66, 74], call: ['h', 98, 'b', b + 8, 74], cam: ['c', 0, 'b', 18, 44] }; } },
+  { id: 'float', name: 'Floating stick', note: 'The stick comes to wherever your thumb lands', css: true, at: () => ({ stick: ['o', 22, 'b', 22, 136], boost: ['h', 14, 'b', 18, 78], call: ['h', 106, 'b', 26, 54], cam: CAM }) },
+  { id: 'drag', name: 'Drag to steer', note: 'No stick: drag the picture, and ▲ » ▼ to climb, boost and dive', css: true, at: () => ({ up: ['h', 14, 'b', 162, 58], boost: ['h', 14, 'b', 90, 58], down: ['h', 14, 'b', 18, 58], call: ['h', 84, 'b', 26, 54], cam: CAM }) },
+];
+const PRE = Object.fromEntries(PRESETS.map((p) => [p.id, p]));
+const spot = (q, side, W, H, a) => { const [e, dx, v, dy, s] = q, right = e === 'h' ? side !== 'left' : e === 'o' ? side === 'left' : false; return { x: e === 'c' ? (W - s) / 2 : right ? a.r - dx - s : a.l + dx, y: v === 'b' ? a.b - dy - s : a.t + dy, s }; };
+const preset = (id) => { const t = controls.touch(), p = PRE[t.preset]; return p && !p.css && document.body.dataset.ctl === 'on' ? p.at(innerWidth, innerHeight)[id] || null : null; };
+// a small picture of a layout, for the settings (t: preset, side, layout, places)
+export function layoutPicture(t) {
+  const wide = innerWidth > innerHeight, W = wide ? 844 : 390, H = wide ? 390 : 780, y0 = wide ? 0 : 230, a = { l: 0, t: 0, r: W, b: H }, P = { ...(PRE[t.preset] || PRE.console).at(W, H) }, o = wide ? 'wide' : 'tall', out = [];
+  const B = {}; for (const k in P) B[k] = spot(P[k], t.side, W, H, a);
+  for (const g of [`${t.layout}-${o}`, o]) for (const k in (t.places && t.places[g]) || {}) { const [fx, dx, fy, dy, s] = t.places[g][k]; if (k in B) B[k] = { x: fx ? W - dx - s : dx, y: fy ? H - dy - s : dy, s }; }
+  const ring = (b, f, w) => `<circle cx="${b.x + b.s / 2}" cy="${b.y + b.s / 2}" r="${b.s / 2}" fill="${f}" stroke="#fff" stroke-opacity="0.85" stroke-width="${w}"/>`, w = wide ? 5 : 4;
+  for (const k in B) { const b = B[k], x = b.x + b.s / 2, y = b.y + b.s / 2, r = b.s / 2;
+    if (k === 'stick' && t.preset === 'retro') { const q = r * 0.33; out.push(`<path d="M${x - q} ${y - r}h${2 * q}v${r - q}h${r - q}v${2 * q}h${q - r}v${r - q}h${-2 * q}v${q - r}h${q - r}v${-2 * q}h${r - q}z" fill="#fff" fill-opacity="0.3" stroke="#fff" stroke-width="${w}" stroke-linejoin="round"/>`); }
+    else if (k === 'stick') out.push(ring(b, 'rgba(20,28,36,0.35)', w).replace('/>', t.preset === 'float' ? ' stroke-dasharray="16 14"/>' : '/>'), `<circle cx="${x}" cy="${y}" r="${r * 0.44}" fill="#fff" fill-opacity="0.75"/>`);
+    else { const f = r * 0.42, I = { boost: `M${x - f} ${y - f}l${f} ${f}l${-f} ${f}M${x} ${y - f}l${f} ${f}l${-f} ${f}`, up: `M${x - f} ${y + f * 0.6}L${x} ${y - f * 0.7}L${x + f} ${y + f * 0.6}`, down: `M${x - f} ${y - f * 0.6}L${x} ${y + f * 0.7}L${x + f} ${y - f * 0.6}`, call: `M${x} ${y - f * 1.2}L${x + f * 0.35} ${y - f * 0.35}L${x + f * 1.2} ${y}L${x + f * 0.35} ${y + f * 0.35}L${x} ${y + f * 1.2}L${x - f * 0.35} ${y + f * 0.35}L${x - f * 1.2} ${y}L${x - f * 0.35} ${y - f * 0.35}Z`, cam: `M${x - f} ${y + f * 0.5}h${2 * f}M${x - f * 0.55} ${y + f * 0.5}a${f * 0.55} ${f * 0.55} 0 0 1 ${f * 1.1} 0` }[k];
+      out.push(ring(b, k === 'boost' ? 'rgba(255,212,107,0.55)' : 'rgba(20,28,36,0.45)', w), I ? `<path d="${I}" fill="none" stroke="#fff" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>` : ''); } }
+  const h = H - y0, m = (f) => y0 + h * f;
+  return `<svg viewBox="0 ${y0} ${W} ${h}" aria-hidden="true"><rect y="${y0}" width="${W}" height="${h}" fill="#86a9c4"/><path d="M0 ${m(0.52)}L${W * 0.2} ${m(0.27)}L${W * 0.36} ${m(0.45)}L${W * 0.6} ${m(0.2)}L${W} ${m(0.5)}V${H}H0Z" fill="#5f7f8f"/><path d="M0 ${m(0.62)}Q${W * 0.3} ${m(0.46)} ${W * 0.55} ${m(0.6)}T${W} ${m(0.56)}V${H}H0Z" fill="#4a6a4f"/><path d="M${W * 0.44} ${m(0.42)}q${W * 0.03} ${-h * 0.05} ${W * 0.06} 0q${W * 0.03} ${-h * 0.05} ${W * 0.06} 0" fill="none" stroke="#fff" stroke-width="${w}" stroke-linecap="round"/>${out.join('')}</svg>`;
+}
+
 let draft = null;                                            // the places while the editor is open
 const all = () => draft || controls.touch().places || {};
 const group = (id) => { const o = innerWidth > innerHeight ? 'wide' : 'tall'; return THUMB.includes(id) ? `${controls.touch().layout}-${o}` : o; };
@@ -19,7 +51,7 @@ const used = (id) => { const t = controls.touch(); if (!THUMB.includes(id)) retu
 const probe = document.createElement('div'); probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)'; document.body.append(probe);
 function area() { const c = getComputedStyle(probe), n = (v) => (parseFloat(v) || 0) + MARGIN; return { l: n(c.paddingLeft), t: n(c.paddingTop), r: innerWidth - n(c.paddingRight), b: innerHeight - n(c.paddingBottom) }; }
 const fit = (x, y, s, a = area()) => { s = Math.min(s, a.r - a.l, a.b - a.t); return { x: Math.min(a.r - s, Math.max(a.l, x)), y: Math.min(a.b - s, Math.max(a.t, y)), s }; };
-function boxOf(id) { const p = place(id); if (!p) return null; const [fx, dx, fy, dy, s] = p; return fit(fx ? innerWidth - dx - s : dx, fy ? innerHeight - dy - s : dy, s); }
+function boxOf(id) { const p = place(id); if (!p) { const q = preset(id); if (!q) return null; const a = area(), b = spot(q, controls.touch().side, innerWidth, innerHeight, { l: a.l - MARGIN, t: a.t - MARGIN, r: a.r + MARGIN, b: a.b + MARGIN }); return fit(b.x, b.y, b.s); } const [fx, dx, fy, dy, s] = p; return fit(fx ? innerWidth - dx - s : dx, fy ? innerHeight - dy - s : dy, s); }
 
 let onRadar = () => {};
 export function applyPlaces() {
@@ -42,7 +74,7 @@ export function applyPlaces() {
 // the list of things to call opens beside its button, wherever that is
 export function placeCalls(list) {
   for (const p of ['left', 'right', 'top', 'bottom', 'maxHeight']) list.style[p] = '';
-  if (document.body.dataset.ctl !== 'on' || !place('call')) return;
+  if (document.body.dataset.ctl !== 'on' || !boxOf('call')) return;
   const r = BY.call.el.getBoundingClientRect(), a = area(), low = r.top + r.height / 2 > innerHeight / 2, right = r.left + r.width / 2 > innerWidth / 2;
   const w = Math.min(270, innerWidth - 32) + 18, S = list.style, px = (v) => `${Math.max(v, a.l)}px`;
   if (right) { S.left = 'auto'; S.right = px(Math.min(innerWidth - r.right, innerWidth - w)); } else { S.right = 'auto'; S.left = px(Math.min(r.left, innerWidth - w)); }

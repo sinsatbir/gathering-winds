@@ -49,6 +49,11 @@ body[data-layout="pad"] #alt-up, body[data-layout="pad"] #alt-down { display: no
 #stick i { position: absolute; left: 50%; top: 50%; width: 44%; height: 44%; margin: -22%; border-radius: 50%; background: rgba(255, 255, 255, 0.24); border: 1px solid rgba(255, 255, 255, 0.6); transform: translate3d(0, 0, 0); pointer-events: none; }
 #stick::before { content: ""; position: absolute; inset: 7%; border-radius: 50%; background: conic-gradient(from -8deg, rgba(255,255,255,0.55) 0 16deg, transparent 16deg 90deg, rgba(255,255,255,0.55) 90deg 106deg, transparent 106deg 180deg, rgba(255,255,255,0.55) 180deg 196deg, transparent 196deg 270deg, rgba(255,255,255,0.55) 270deg 286deg, transparent 286deg); -webkit-mask: radial-gradient(closest-side, transparent 92%, #000 93%); mask: radial-gradient(closest-side, transparent 92%, #000 93%); }
 #stick.on { background: rgba(20, 28, 36, 0.3); } #stick.show { display: block; } body[data-layout="buttons"] #stick { display: none !important; }
+body[data-stick="float"] #stick:not(.on) { opacity: 0.5; border-style: dashed; }
+/* a cross pad */
+body[data-stick="cross"][data-ctl="on"] #toast { bottom: 72px; }
+body[data-stick="cross"] #stick, body[data-stick="cross"] #stick.on { border: 0; border-radius: 18%; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M39 2h22a5 5 0 0 1 5 5v27h27a5 5 0 0 1 5 5v22a5 5 0 0 1-5 5H66v27a5 5 0 0 1-5 5H39a5 5 0 0 1-5-5V66H7a5 5 0 0 1-5-5V39a5 5 0 0 1 5-5h27V7a5 5 0 0 1 5-5z' fill='%23141c24' fill-opacity='.42' stroke='%23fff' stroke-opacity='.6'/%3E%3Cpath d='M50 10l7 10H43zM50 90l7-10H43zM10 50l10-7v14zM90 50l-10-7v14z' fill='%23fff' fill-opacity='.75'/%3E%3C/svg%3E") center / 100% no-repeat; }
+body[data-stick="cross"] #stick::before { display: none; } body[data-stick="cross"] #stick i { width: 30%; height: 30%; margin: -15%; opacity: 0; } body[data-stick="cross"] #stick.on i { opacity: 0.8; }
 body[data-hand="left"] #stick { left: auto; right: max(22px, env(safe-area-inset-right)); }
 #call-btn { position: fixed; z-index: 5; display: none; right: calc(max(14px, env(safe-area-inset-right)) + 92px * var(--k, 1)); bottom: calc(max(18px, env(safe-area-inset-bottom)) + 8px); width: calc(54px * var(--k, 1)); height: calc(54px * var(--k, 1)); padding: 0; border-radius: 50%; align-items: center; justify-content: center; background: rgba(20, 28, 36, 0.22); border-color: rgba(255, 255, 255, 0.45); touch-action: manipulation; }
 #call-btn.show { display: flex; } #call-btn svg { width: 48%; height: 48%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; pointer-events: none; }
@@ -215,7 +220,13 @@ button.link { font-size: 14px; padding: 6px 14px; background: transparent; borde
 .cname { font-weight: 600; font-size: 13px; line-height: 1.25; }
 .cgroup { font-size: 11px; color: var(--ink-2); }
 .bird-note { margin: 0; min-height: 1.2em; font-size: 13px; color: var(--ink-2); font-style: italic; }
-.map-note .link { padding: 4px 8px; font-size: 13px; }
+.card-cell { display: grid; align-content: start; gap: 8px; min-width: 0; } .pick-grid .card-cell .map-card { width: 100%; }
+.card-cell.asking .map-card { border-color: var(--accent); }
+/* the question under a picked map */
+.map-ask { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding-bottom: 4px; } .map-ask-t { flex: 1 0 100%; text-align: center; font-size: 12px; line-height: 1.35; color: var(--ink-2); }
+.map-ask .chip { flex: 1 1 auto; padding: 8px 12px; } .map-ask .go { background: var(--accent); border-color: var(--accent); color: #1d2630; font-weight: 600; }
+/* ready-made touch layouts */
+.lay-grid .strip { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } .lay-card { align-content: start; } .lay-card[hidden] { display: none; } .lay-card .cgroup { line-height: 1.35; } .lay-pic { display: block; width: 100%; margin-bottom: 4px; } .lay-pic svg { display: block; width: 100%; height: auto; border-radius: 8px; }
 /* switches and sliders */
 .sw-intro { margin: 0; font-size: 13px; color: var(--ink-2); }
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.07); cursor: pointer; }

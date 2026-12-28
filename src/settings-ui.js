@@ -9,6 +9,7 @@
 // Built for touch, mouse and keyboard alike: big targets, swipeable carousels, arrow keys move
 // within a control (tabs, carousels, choice rows), Tab moves between controls, 1-9 jump to a
 // tab, Esc or Done closes. Everything applies at once and is remembered.
+import { PRESETS, layoutPicture } from './layout.js';
 
 const lin2s = (c) => Math.round(255 * Math.pow(Math.max(0, Math.min(1, c)), 1 / 2.2));
 const css = (c, k = 1) => `rgb(${lin2s(c[0] * k)},${lin2s(c[1] * k)},${lin2s(c[2] * k)})`;
@@ -179,20 +180,20 @@ function sliderRow(label, get, set, disabledNote, fmt, hint) {
 const WORLD_TOGGLES = ['traffic', 'boats'], LAND_TOGGLES = ['trees', 'bldg', 'river'];
 const kmLabel = (m) => (m >= 1000 ? `${(m / 1000).toFixed(m % 1000 ? (m % 100 ? 2 : 1) : 0)} km` : `${m} m`);
 // a picker of cards (map, bird): a grid that wraps to the panel's width; arrow keys step through it
-function carousel(label, items, get, set, renderCard) {
+function carousel(label, items, get, set, renderCard, inCells = false) {      // inCells: each card in a box of its own, so that a question can open right under it
   const strip = el('div', { class: 'strip', role: 'listbox', 'aria-label': label, tabindex: 0 });
   const prev = el('button', { type: 'button', class: 'car-arrow', 'aria-label': `Previous ${label.toLowerCase()}`, onclick: () => step(-1) }, '‹');
   const next = el('button', { type: 'button', class: 'car-arrow', 'aria-label': `Next ${label.toLowerCase()}`, onclick: () => step(1) }, '›');
   let shown = items;
-  const cards = new Map();
+  const cards = new Map(), cells = new Map();
   const build = (list, scroll = true) => {
-    shown = list; strip.replaceChildren(); cards.clear();
+    shown = list; strip.replaceChildren(); cards.clear(); cells.clear();
     for (const it of list) {
       const c = renderCard(it);
       c.setAttribute('role', 'option'); c.classList.add('card-item');
       if (!it.disabled) c.addEventListener('click', () => { set(it.id); sync(true); });
       else c.setAttribute('aria-disabled', 'true');
-      cards.set(it.id, c); strip.append(c);
+      cards.set(it.id, c); if (inCells) { const w = el('div', { class: 'card-cell', role: 'presentation' }, c); cells.set(it.id, w); strip.append(w); } else strip.append(c);
     }
     sync(scroll);
   };
@@ -214,7 +215,7 @@ function carousel(label, items, get, set, renderCard) {
   build(items);
   // laid out as a responsive grid of cards (wraps to fit the panel); arrow keys still step through
   void prev; void next;
-  return { node: el('div', { class: 'pick-grid' }, strip), build, sync };
+  return { node: el('div', { class: 'pick-grid' }, strip), build, sync, cell: (id) => cells.get(id) };
 }
 
 export function buildSettings(o) {
@@ -238,20 +239,22 @@ export function buildSettings(o) {
   const groupRow = choiceRow('Bird group', groups.map((g) => [g, g]), () => group, (g) => {
     group = g; birdCar.build(g === 'All' ? birdItems : birdItems.filter((b) => b.group === g), false);
   }, true);
-  const mapNote = el('p', { class: 'bird-note map-note' });
+  // another map while a flight is on: the question opens right under the picture that was picked
+  const mapAsk = el('div', { class: 'map-ask', role: 'group', 'aria-label': 'Change the map?' }), stay = () => { const c = mapAsk.parentNode; mapAsk.remove(); if (c) c.classList.remove('asking'); };
   const mapNotes = [], mapLine = (m) => { const n = el('span', { class: 'cgroup cnote' }); mapNotes.push([n, m]); return n; };
   const FORGET = 'Forget my saved flights and finished stages', forget = el('button', { type: 'button', class: 'link forget', onclick: () => { if (!forget.sure) { forget.sure = true; forget.textContent = 'Tap again to forget them for good'; return; } o.progress.forget(); syncAll(); } }, FORGET);
   const mapCar = carousel('Map', o.maps.filter((m) => m.id !== 'school'),      // (the tutorial has a tab of its own)
      () => o.get().map, (v) => {
     const m = o.maps.find((x) => x.id === v);
-    if (v === o.get().map) return;
+    stay(); if (v === o.get().map) return;
     if (o.inFlight()) {
-      mapNote.replaceChildren(o.progress.keeps ? `Your flight here is saved, and you can come back to it. Go to ${m.name}? ` : `Switching to ${m.name} ends this one. `, el('button', { type: 'button', class: 'link', onclick: () => o.on.map(v) }, 'Switch map'), ' · ', el('button', { type: 'button', class: 'link', onclick: () => { mapNote.textContent = ''; mapCar.sync(true); } }, 'Stay'));
+      mapAsk.replaceChildren(el('span', { class: 'map-ask-t', role: 'status' }, o.progress.keeps ? 'Your current flight is saved.' : 'This ends your current flight.'), el('button', { type: 'button', class: 'chip go', 'aria-label': `Switch map to ${m.name}`, onclick: () => o.on.map(v) }, 'Switch map'), el('button', { type: 'button', class: 'chip', onclick: () => { const c = mapCar.cell(v).firstChild; stay(); c.focus({ preventScroll: true }); } }, 'Stay'));
+      const c = mapCar.cell(v); c.append(mapAsk); c.classList.add('asking'); requestAnimationFrame(() => mapAsk.scrollIntoView({ block: 'nearest' }));
     } else o.on.map(v);
-  }, (m) => el('button', { type: 'button', class: 'map-card' + (m.disabled ? ' soon' : '') }, el('span', { class: 'map-thumb', style: m.thumb }), el('span', { class: 'cname' }, m.name), el('span', { class: 'cgroup' }, m.sub), mapLine(m)));
-  syncs.push(() => { for (const [n, m] of mapNotes) n.textContent = o.progress.line(m.id); forget.hidden = !o.progress.any(); forget.textContent = FORGET; forget.sure = false; });
+  }, (m) => el('button', { type: 'button', class: 'map-card' + (m.disabled ? ' soon' : '') }, el('span', { class: 'map-thumb', style: m.thumb }), el('span', { class: 'cname' }, m.name), el('span', { class: 'cgroup' }, m.sub), mapLine(m)), true);
+  syncs.push(() => { stay(); for (const [n, m] of mapNotes) n.textContent = o.progress.line(m.id); forget.hidden = !o.progress.any(); forget.textContent = FORGET; forget.sure = false; });
   const mapP = el('section', { class: 'tab-panel', id: 'tab-map', role: 'tabpanel' },
-    el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Map'), mapCar.node, mapNote, el('p', { class: 'sw-hint' }, 'Your flight is saved in this browser as you fly, one for each map.'), forget));
+    el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Map'), mapCar.node, el('p', { class: 'sw-hint' }, 'Your flight is saved in this browser as you fly, one for each map.'), forget));
   const birdP = el('section', { class: 'tab-panel', id: 'tab-bird', role: 'tabpanel', hidden: true },
     // how big the birds are drawn and how fast they cruise (game defaults vs real life)
     ...(o.birdScale || o.speed ? [sect('Size and speed', el('div', { class: 'two-up' },
@@ -329,17 +332,26 @@ export function buildSettings(o) {
     syncKeys(); L.btn.focus();
   };
   const T = () => K.touch();
+  // the ready-made layouts, each with a small picture of the screen as it would look now (upright or sideways, right- or left-handed)
+  function layoutCards() {
+    const row = el('div', { class: 'strip', role: 'radiogroup', 'aria-label': 'Layout' }), cur = () => (T().places ? 'mine' : T().preset);
+    const cards = [...PRESETS, { id: 'mine', name: 'My own', note: 'The way you arranged it' }].map((p) => { const pic = el('span', { class: 'lay-pic' }), b = el('button', { type: 'button', class: 'card-item lay-card', role: 'radio', 'data-v': p.id, onclick: () => { K.setPreset(p.id); sync(); } }, pic, el('span', { class: 'cname' }, p.name), el('span', { class: 'cgroup' }, p.note)); row.append(b); return { p, pic, b }; });
+    const sync = () => { const t = T(), c = cur(); for (const { p, pic, b } of cards) { const on = p.id === c; if (p.id === 'mine') b.hidden = !t.places && !t.mine; if (!b.hidden) pic.innerHTML = layoutPicture(p.id === 'mine' ? (t.places ? t : t.mine) : { preset: p.id, layout: p.id === 'drag' ? 'buttons' : 'pad', side: t.side }); b.setAttribute('aria-checked', on); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; } };
+    row.addEventListener('keydown', (e) => { const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0; if (!d) return; e.preventDefault(); e.stopPropagation(); const L = cards.filter((c) => !c.b.hidden), i = L.findIndex((c) => c.p.id === cur()), n = L[(i + d + L.length) % L.length].b; n.click(); n.focus(); });
+    K.onChange(sync); addEventListener('resize', () => { if (row.offsetParent) sync(); }); sync();
+    return { node: el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Layout'), el('div', { class: 'pick-grid lay-grid' }, row)), sync };
+  }
   const touchRows = [
     choiceRow('Show them', [['auto', 'When I play by touch'], ['always', 'Always'], ['never', 'Never']], () => T().show, (v) => K.setTouch('show', v)),
-    choiceRow('Layout', [['pad', 'Thumb stick, like a controller'], ['buttons', 'Buttons, and drag to steer']], () => T().layout, (v) => K.setTouch('layout', v)),
-    choiceRow('Buttons for', [['right', 'Right thumb'], ['left', 'Left thumb']], () => T().side, (v) => K.setTouch('side', v)),
+    layoutCards(),
+    choiceRow('Hand', [['right', 'Right-handed'], ['left', 'Left-handed']], () => T().side, (v) => K.setTouch('side', v)),
   ];
   const keyField = el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Keys'), keyNote, keyGrid);
   const onScreen = el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'On-screen controls'),
-    el('p', { class: 'sw-intro' }, 'Put the thumb controls, the radar and the other buttons anywhere on the screen, and make each one as big as you like. Upright and sideways screens keep their own places.'),
-    el('button', { type: 'button', class: 'chip open-layout', id: 'open-layout', onclick: () => C.edit() }, 'Move and resize on the screen'),
-    el('p', { class: 'sw-intro' }, 'With keys and mouse or a game controller the thumb controls stay out of the picture; touch the screen and they come back.'),
-    ...touchRows.map((r) => add(r)));
+    el('p', { class: 'sw-intro' }, 'Pick a layout, then move or resize anything in it if you like. With keys and mouse or a game controller they stay out of the picture; touch the screen and they come back.'),
+    ...touchRows.map((r) => add(r)),
+    el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Make it your own'), el('button', { type: 'button', class: 'chip open-layout', id: 'open-layout', onclick: () => C.edit() }, 'Move and resize on the screen'),
+      el('p', { class: 'sw-intro' }, 'Put any control, the radar and the other buttons where you want them, as big as you like. Upright and sideways screens keep their own places.')));
   const ctl = el('section', { class: 'tab-panel', id: 'tab-controls', role: 'tabpanel', hidden: true },
     ...(C.isTouch ? [onScreen, keyField] : [keyField, onScreen]),
     el('button', { type: 'button', class: 'link reset-controls', onclick: () => { K.reset(); syncAll(); } }, 'Reset controls to default'));
@@ -397,7 +409,7 @@ export function buildSettings(o) {
   }
   function close() {
     if (listening) finishListen(null);
-    panel.classList.add('hidden'); mapNote.textContent = '';
+    panel.classList.add('hidden'); stay();
     o.onClose && o.onClose();
     if (lastFocus && lastFocus.focus) lastFocus.focus();
   }

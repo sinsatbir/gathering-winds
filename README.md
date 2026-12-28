@@ -30,7 +30,7 @@ sound is packaged in `public/data/`.
 
 ## Controls
 - The first time, the game opens with **First Flight**, a short tutorial over Lake Thun that shows the controls one at a time. It is always there in Settings > Tutorial (`?chapter=school`).
-- **Keys and mouse, touch, or a game controller:** what is on the screen follows what you use. By touch: a thumb stick, a boost button and ✦ to call something (a second layout with ▲ » ▼ buttons is in Settings > Controls). **Move and resize on the screen**, in the same place, lets you drag every control and the radar where you want it and pull its corners to resize it; upright and sideways screens keep their own places. With keys, mouse or a controller those stay out of the picture.
+- **Keys and mouse, touch, or a game controller:** what is on the screen follows what you use. By touch: a thumb stick, a boost button and ✦ to call something (six ready-made layouts are in Settings > Controls: two thumbs, action game, one hand, retro handheld, floating stick, drag to steer). **Move and resize on the screen**, in the same place, lets you drag every control and the radar where you want it and pull its corners to resize it; upright and sideways screens keep their own places. With keys, mouse or a controller those stay out of the picture.
 - **Progress** is saved in your browser as you fly (one flight for each map, and the stages you have finished), so a refresh or a closed tab loses nothing. It stays on that device and is never sent anywhere.
 - **Light** (Settings > Graphics): shadows of mountains, trees and houses, soft shade in corners, rays of a low sun, mountains mirrored in the lakes, and each map's own film colours. Each has its own switch.
 - **Ground close up**: the shadows painted into the aerial photos are taken out near the camera, and scanned meadow, forest floor, gravel and scree (Poly Haven, CC0; `tools/ground`) hold up when you skim the land.
@@ -68,6 +68,8 @@ sound is packaged in `public/data/`.
 - Quality is automatic (render scale adapts to the frame rate); `?scale=1` fixes it, F shows the technical readout.
 
 ## Data sources and credits
+
+**Made by** Satbir Singh (creator and director), with Claude by Anthropic (programming and rendering), Google Gemini (research, ideas and help along the way) and Google Flow Music (original music).
 - **Kander:** terrain and imagery © swisstopo (swissALTI3D 2025, SWISSIMAGE 2024, trees from swissSURFACE3D); the houses are the real ones, roof by roof, from swissBUILDINGS3D 3.0 (© swisstopo); what kind each is, a few sheds, churches and meadows © OpenStreetMap contributors (ODbL); roof tiles, boards, plaster and stone from Poly Haven (CC0).
 - **Crater Lake:** USGS 3DEP elevation and USDA NAIP aerial photography via The National Map (public domain); trees from the laser survey of the Oregon Department of Geology and Mineral Industries (DOGAMI), Oregon Lidar Consortium.
 - **Normandy:** IGN Géoplateforme (RGE ALTI, historical aerial photographs coloured with BD ORTHO), Licence Ouverte Etalab 2.0.
