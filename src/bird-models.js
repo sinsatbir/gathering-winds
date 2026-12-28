@@ -61,6 +61,8 @@ const SHINE = { stork: 0.2, macaw: [0.55, 0.3], crane: 0.2, flamingo: 0.3, swall
   starling: [0.9, 0.9], sootyshearwater: 0.3, swift: [0.4, 0.1], shorttailshearwater: 0.3, dunlin: 0.2, redknot: 0.2, godwit: 0.2, pectoral: 0.2, greatsnipe: 0.22, wheatear: 0.2, quelea: 0.25, siberiancrane: 0.15 };
 for (const [k, v] of Object.entries(SHINE)) { const [gloss, irid] = Array.isArray(v) ? v : [v, 0]; Object.assign(BIRD_MODELS[k], { gloss, irid, relief: 1.25, soft: 1 }); }
 
+// Wings and tails: since Dec 28 every bird has real flight and tail feathers, cards of their own with cut-out edges (tools/birds/feathers.py), laid
+// behind the coverts of these models in the bird's own colours. The parts come with the file: 0 body, 1 wing, 2 tail, 3 legs trailing under the tail.
 const cache = {};
 // the model files' text, fetched once (switching birds then only decodes, without a download)
 const texts = {};
@@ -211,7 +213,7 @@ function riggedGeometry(src, S, cfg) {
   const y0h = ys.length ? ys[ys.length >> 1] : 0;
   // legs, feet and the lower flanks hang below the wing near the body: they stay with the body,
   // so claws and belly never flap with the wings
-  const isLeg = (i) => !part && cfg.legCut !== 0 && Math.abs(pos.getX(i)) < 0.36 * S && pos.getY(i) < y0h - 0.07 * S;
+  const isLeg = (i) => part ? part.getX(i) === 3 : cfg.legCut !== 0 && Math.abs(pos.getX(i)) < 0.36 * S && pos.getY(i) < y0h - 0.07 * S;
   const isWing = (i) => part ? part.getX(i) === 1 && Math.abs(pos.getX(i)) > x0 : Math.abs(pos.getX(i)) > x0 && !isTail(i) && !isLeg(i);
   // wings modelled raised (a photo taken mid-stroke): swing each wing down about its shoulder
   // so the rest pose is level, and the wing joints add the stroke from there
