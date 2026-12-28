@@ -263,6 +263,7 @@ export function buildSettings(o) {
         (v) => o.birdScale.label(o.birdScale.fromSlider(v)), (v) => o.birdScale.hint(o.birdScale.fromSlider(v))))] : []),
       ...(o.speed ? [add(sliderRow('Flight speed', () => (o.speed.get() - 12) / 38, (v) => o.speed.set(Math.round(12 + v * 38)), null,
         (v) => o.speed.label(Math.round(12 + v * 38)), (v) => o.speed.hint(Math.round(12 + v * 38))))] : [])))] : []),
+    sect('Birds to gather', add(switchRow('Rings round birds you can gather', 'One thin ring round each of the nearest. The radar always shows them all', () => o.marks.get(), (v) => o.marks.set(v)))),
     sect('Which bird', groupRow.node, birdCar.node, birdNote));
   const toggle = (t) => add(switchRow(t.label, t.hint, () => o.show3D[t.key], (v) => o.set3D(t.key, v))), some = (keys) => keys.map((k) => o.toggles.find((t) => t.key === k)).filter(Boolean).map(toggle);
   const wxRow = choiceRow('Weather', o.weathers, () => o.get().weather, o.on.weather, false, o.weatherOff), wxNote = el('p', { class: 'sw-intro wx-note' }), wxSync = () => { wxNote.textContent = o.weatherNote(); wxNote.hidden = !wxNote.textContent; }; syncs.push(wxSync); wxSync();

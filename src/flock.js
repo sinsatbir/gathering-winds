@@ -228,25 +228,6 @@ export class Flock {
       vertexShader: /* glsl */ `attribute float aAlpha; attribute float aWarm; varying float vA; varying float vW; void main(){ vA = aAlpha; vW = aWarm; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
       fragmentShader: /* glsl */ `varying float vA; varying float vW; void main(){ vec3 c = mix(vec3(0.85, 0.9, 0.95), vec3(1.0, 0.9, 0.72) * 1.15, vW); gl_FragColor = vec4(c * vA, vA); }`,
     });
-    // a faint breath of light round each lone bird, "this one can join you": no ring, small, and gone when it is near
-    // enough to be seen for what it is (the radar shows them all)
-    this.haloPos = new Float32Array(MAX_BIRDS * 3);
-    this.haloA = new Float32Array(MAX_BIRDS);
-    const hg = new THREE.BufferGeometry();
-    hg.setAttribute('position', new THREE.BufferAttribute(this.haloPos, 3).setUsage(THREE.DynamicDrawUsage));
-    hg.setAttribute('aAlpha', new THREE.BufferAttribute(this.haloA, 1).setUsage(THREE.DynamicDrawUsage));
-    this.haloMat = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      uniforms: { uScale: { value: 400 } },
-      vertexShader: /* glsl */ `attribute float aAlpha; uniform float uScale; varying float vA;
-        void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); float d = -mv.z; vA = aAlpha * smoothstep(120.0, 420.0, d) * (1.0 - 0.6 * smoothstep(1500.0, 3200.0, d)); gl_PointSize = clamp(16.0 * uScale / d, 5.0, 0.022 * uScale); gl_Position = projectionMatrix * mv; if (vA < 0.004) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }`,
-      fragmentShader: /* glsl */ `varying float vA;
-        void main(){ float d = length(gl_PointCoord - 0.5) * 2.0, a = pow(max(0.0, 1.0 - d), 2.2) * 0.5 * vA; gl_FragColor = vec4(vec3(1.0, 0.88, 0.66) * a, a); }`,
-    });
-    this.halos = new THREE.Points(hg, this.haloMat);
-    this.halos.frustumCulled = false; this.halos.renderOrder = 4;
-    this.scene.add(this.halos);
-
     this.trails = new THREE.LineSegments(tg, tmat);
     this.trails.frustumCulled = false;
     this.trails.renderOrder = 4;
@@ -1121,8 +1102,6 @@ export class Flock {
       else if (b.kind === 'raptor' || b.kind === 'hunter') M.aTint.setXY(j, 1.0, 0.2);
       else if (b.kind === 'lone') M.aTint.setXY(j, 1.0, 0.5 + 0.4 * Math.sin(t * 3 + b.ph1));
       else M.aTint.setXY(j, 1.0 - 0.15 * bright, (1 - bright) * (1 - water * 0.5) * 0.6);
-      this.haloPos[i * 3] = b.pos.x; this.haloPos[i * 3 + 1] = b.pos.y; this.haloPos[i * 3 + 2] = b.pos.z;
-      this.haloA[i] = b.kind === 'lone' && !this.spec.spirit ? 0.6 + 0.25 * Math.sin(t * 1.6 + b.ph1) : 0;
 
       // ground shadow: where the sun ray through the bird meets the ground, and the ground's
       // tilt there; it fades with height (a high bird's shadow is soft and faint)
@@ -1190,9 +1169,6 @@ export class Flock {
     this.trails.geometry.attributes.position.needsUpdate = true;
     this.trails.geometry.attributes.aAlpha.needsUpdate = true;
     this.trails.geometry.attributes.aWarm.needsUpdate = true;
-    this.halos.geometry.attributes.position.needsUpdate = true;
-    this.halos.geometry.attributes.aAlpha.needsUpdate = true;
-    this.halos.geometry.setDrawRange(0, i);
   }
 
   // call once per frame before sync: schedules trail samples at a fixed rate

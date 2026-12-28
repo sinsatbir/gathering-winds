@@ -30,6 +30,7 @@ sound is packaged in `public/data/`.
 
 ## Controls
 - The first time, the game opens with **First Flight**, a short tutorial over Lake Thun that shows the controls one at a time. It is always there in Settings > Tutorial (`?chapter=school`).
+- **Rings:** a thin ring marks the nearest birds that can join you (Settings > Bird switches it off; the radar always shows them).
 - **Keys and mouse, touch, or a game controller:** what is on the screen follows what you use. By touch: a thumb stick, a boost button and ✦ to call something (six ready-made layouts are in Settings > Controls: two thumbs, action game, one hand, retro handheld, floating stick, drag to steer). **Move and resize on the screen**, in the same place, lets you drag every control and the radar where you want it and pull its corners to resize it; upright and sideways screens keep their own places. With keys, mouse or a controller those stay out of the picture.
 - **Progress** is saved in your browser as you fly (one flight for each map, and the stages you have finished), so a refresh or a closed tab loses nothing. It stays on that device and is never sent anywhere.
 - **Light** (Settings > Graphics): shadows of mountains, trees and houses, soft shade in corners, rays of a low sun, mountains mirrored in the lakes, and each map's own film colours. Each has its own switch.

@@ -1,4 +1,5 @@
 import { Precip } from './precip.js';
+import { BirdMarks } from './birdmarks.js';
 import { BIRD_WX } from './bird-models.js';
 import './blobcache.js';                 // big files kept on this computer between visits (first, before anything loads)
 import { scoreFiles } from './score-files.js';   // the opening music, asked for before the map
@@ -244,7 +245,7 @@ const bloomMat = new THREE.ShaderMaterial({
       } else c = texture2D(tSrc, vUv).rgb * 0.227 + (texture2D(tSrc, vUv + uD * 1.385).rgb + texture2D(tSrc, vUv - uD * 1.385).rgb) * 0.316 + (texture2D(tSrc, vUv + uD * 3.231).rgb + texture2D(tSrc, vUv - uD * 3.231).rgb) * 0.0703;
       gl_FragColor = vec4(c, 1.0); }`,
 });
-let preRender = null, landShade = null, castShade = null; const finish = new Finish(POST, HALF_OK);
+let marks = null; let preRender = null, landShade = null, castShade = null; const finish = new Finish(POST, HALF_OK);
 function present() {
   renderer.info.reset();
   const c = renderer.domElement;
@@ -304,6 +305,7 @@ function present() {
     }
   }
   renderer.render(blitScene, blitCam); blitQuad.material = blitMat;
+  if (marks) marks.draw(camera, sceneRT, flock, game.mode === 'fly' && !ending.on);
   if (sky.fall) sky.fall.draw(camera, sceneRT, flock);          // snow and rain on top, sharp, whatever size the picture under it has
   Object.assign(renderer.info.render, keep);                // stats show the scene, not the upscale pass
 }
@@ -1366,6 +1368,7 @@ loadSoundManifest().then((m) => {
 document.getElementById('again').addEventListener('click', () => startFlight(true));
 // how a stage ends (ending.js), and the rivers of air along the way (currents.js)
 const currents = new Currents((m) => toast(m));
+marks = new BirdMarks(renderer, uniforms); marks.on = readStore('gw-marks', 'on') !== 'off';      // rings round the birds that can join (Settings > Bird)
 const ending = new Ending({ game, camera, flock, sky, uniforms, wonders, lapland, maps: MAPS, get audio() { audio.vol = vol; return audio; }, goTo,
   stats: () => ({ birds: `${flock.gathered + 1} of ${flock.total + 1}`, thermals: String(flock.thermalsRidden), lost: predators.who ? `${predators.lost}${predators.scattered ? ` (${predators.scattered} scattered)` : ''}` : 'none here', time: fmt(game.t) }),
   titles: titlesHTML, quiet: () => { if (audio.music) audio.music.setLevel(0.0001, 0.8); if (ending.music) ending.music.stop(); }, unhush: () => { if (audio.music) { audio.music.start(0.0001); audio.music.setLevel(vol.music, 6); } } });
@@ -1465,6 +1468,7 @@ settings = buildSettings({
   cam: { get: () => rig.view, set: (v) => setView(v) },
   treeDist: trees ? { get: () => treeDist, set: (m) => { treeDist = m; ownTrees = true; store('gw-treedist', String(m)); } } : null,
   bldgDist: buildings ? { get: () => bldgDist, set: (m) => { bldgDist = m; store('gw-bldgdist', String(m)); } } : null,
+  marks: { get: () => marks.on, set: (v) => { marks.on = v; store('gw-marks', v ? 'on' : 'off'); if (game.paused) present(); } },
   show3D, set3D: (k, v) => { show3D[k] = v; if (k in ownLight) ownLight[k] = true; store('gw-' + k, v ? 'on' : 'off'); apply3D(); if (game.paused) present(); },
   toggles: [
     { key: 'trees', label: '3D trees' }, { key: 'bldg', label: '3D buildings' }, { key: 'river', label: '3D river', hint: 'Moving water surface' },
@@ -1796,7 +1800,6 @@ function frameInner(ts) {
   feathers.update(dt);
   updateThreat();
   flock.tickTrails(dt);
-  flock.haloMat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
   flock.sync(sunDir);
   const ptScale = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
   if (living) living.update(dt, uniforms.uTime.value, ptScale, sky.night, camera.position);
