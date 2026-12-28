@@ -93,21 +93,22 @@ export function playCall(ctx, out, key, spec, vol = 0.1, { pan = 0, far = 0 } = 
     if (segs.length > 1 && i === lastSeg[key]) i = (i + 1 + Math.floor(Math.random() * (segs.length - 1))) % segs.length;
     lastSeg[key] = i;
     let [t0, dur] = segs[i];
-    if (dur > 1.3 && Math.random() < 0.55) { const part = 0.5 + Math.random() * Math.min(1.3, dur - 0.5); t0 += Math.random() * (dur - part); dur = part; }
+    if (dur > 1.6 && Math.random() < 0.5) dur = 0.9 + Math.random() * (dur - 0.9);      // a long phrase is sometimes broken off early, never begun in the middle
     const src = ctx.createBufferSource(); src.buffer = c.buf;
-    src.playbackRate.value = 0.9 + Math.random() * 0.18;
+    const rate = src.playbackRate.value = 0.95 + Math.random() * 0.1, len = dur / rate;
     const g = ctx.createGain();
     const level = Math.min(1.6, vol * 7 * c.m.gain * (0.7 + Math.random() * 0.45) * (1 - far * 0.7));
     const t = ctx.currentTime + 0.02;
-    g.gain.setValueAtTime(level, t); g.gain.setValueAtTime(level, t + dur * 0.85); g.gain.linearRampToValueAtTime(0, t + dur + 0.05);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level, t + 0.012); g.gain.setValueAtTime(level, t + Math.max(0.013, len - 0.12)); g.gain.linearRampToValueAtTime(0, t + len);
     let node = src;
     if (far > 0.05) { const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 9000 - far * 6500; node.connect(lp); node = lp; }
     node.connect(g);
     if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p).connect(out); } else g.connect(out);
-    src.start(t, t0, dur + 0.05);
+    src.start(t, t0, dur + 0.02);
     return;
   }
   if (c === undefined) loadClip(ctx, key);
+  if (!manifest || manifest[key]) return;      // this bird has a real voice, still on its way: better a moment's silence than a made-up one
   birdCall(ctx, out, spec, vol * (1 - far * 0.6));
 }
 

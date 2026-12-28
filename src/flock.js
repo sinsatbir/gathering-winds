@@ -29,6 +29,7 @@ const damp = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt));
 function wingTipLocal(spec, b, side, out, t = 0) {
   const H = halfSpanOf(spec);
   if (spec.spirit) return threadAt(H, t, b.slot || 0, side, out);
+  if (spec.rigTip !== undefined) { wingPoseJS(spec, H, b.wing, b.wing2, side, 1, 0, out); out.z += spec.rigTip; return out; }      // (a modelled bird: where its own wingtip lies)
   return wingPoseJS(spec, H, b.wing, b.wing2, side, 1, spec.wing.tipsZ[0] * H, out);
 }
 // One wingbeat, phase f in [0,1): +1 with the wings at the top (start of the downstroke),
@@ -94,7 +95,7 @@ export class Flock {
         M.waiting = false; shadow.visible = !M.retired; ready();
         if (M.disposed) return;
         if (!res) { mesh.visible = !M.retired; return; }
-        if (res.rig) { res.geometry.setAttribute('aWing', aWing); res.geometry.setAttribute('aWing2', aWing2); res.geometry.setAttribute('aWing3', aWing3); res.geometry.setAttribute('aWing4', aWing4); }
+        if (res.rig) { spec.rigTip = res.tipZ; res.geometry.setAttribute('aWing', aWing); res.geometry.setAttribute('aWing2', aWing2); res.geometry.setAttribute('aWing3', aWing3); res.geometry.setAttribute('aWing4', aWing4); }
         const mat = res.rig ? makeRiggedModelMaterial(spec, res, halfSpanOf(spec), this.uniforms) : makeBirdModelMaterial(halfSpanOf(spec));
         const inst = new THREE.InstancedMesh(res.geometry, mat, MAX_BIRDS);
         inst.instanceMatrix = mesh.instanceMatrix;

@@ -306,7 +306,8 @@ export function buildSettings(o) {
       ...some(['trees']), ...reach('trees', 'Tree distance', o.treeDist, 300, 3000, 50),
       ...some(['bldg']), ...reach('bldg', 'Building distance', o.bldgDist, 400, 4000, 100),
       ...some(['river'])),
-    sect('Light', ...o.toggles.filter((t) => !WORLD_TOGGLES.includes(t.key) && !LAND_TOGGLES.includes(t.key)).map(toggle)));
+    sect('Light', ...o.toggles.filter((t) => !WORLD_TOGGLES.includes(t.key) && !LAND_TOGGLES.includes(t.key)).map(toggle)),
+    sect('Performance', add(switchRow('Show speed numbers', matchMedia('(pointer: coarse)').matches ? 'Frames a second, sharpness and graphics chip, in a corner while you fly' : 'Frames a second, sharpness and graphics chip, in a corner while you fly (F in flight)', () => o.perf.get(), (v) => o.perf.set(v)))));
 
   // ---- Audio
   const SPACE = { stereo: 'Left and right only, the lightest for the computer.', cinema: 'Wider than your speakers stand apart, with a hall around the music.', phones: 'With headphones on: gunfire, explosions and aircraft come from where they are, also from behind you.', five: 'Uses every speaker of a 5.1 system. It also suits headsets and soundbars that Windows shows as 5.1 or 7.1.' };

@@ -4,7 +4,9 @@
 // Off in Settings > Feedback, and by itself off for browsers that ask not to be tracked. Only counted on the public page, not on a copy at home.
 const get = (k, s = localStorage) => { try { return s.getItem(k); } catch (e) { return null; } }, put = (k, v, s = localStorage) => { try { if (v === null) s.removeItem(k); else s.setItem(k, v); } catch (e) { /* storage unavailable */ } };
 const asked = () => navigator.globalPrivacyControl === true || navigator.doNotTrack === '1';
-export const visitsOn = () => (get('gw-stats') ? get('gw-stats') === 'on' : !asked());
+// (for a few hours this choice shared its name with the speed numbers on the F key: sorted apart once, and whoever had said no keeps their no)
+{ const old = get('gw-stats'); if (old) { if (old === 'off' && !get('gw-count')) put('gw-count', 'off'); if (old === 'on') put('gw-perf', 'on'); put('gw-stats', null); } }
+export const visitsOn = () => (get('gw-count') ? get('gw-count') === 'on' : !asked());
 
 const pick = (s, list) => (list.find(([re]) => re.test(s)) || [0, 'Other'])[1];
 const system = (u) => pick(u, [[/android/i, 'Android'], [/iphone|ipad|ipod/i, 'iPhone or iPad'], [/windows/i, 'Windows'], [/cros/i, 'ChromeOS'], [/mac os/i, navigator.maxTouchPoints > 1 ? 'iPhone or iPad' : 'Mac'], [/linux/i, 'Linux']]);
@@ -31,5 +33,5 @@ export function countVisits(url, about) {
     if (!v.played) { v.played = true; send(true); } if (++n % 10 === 0) save(); if (n >= next) { next += 300; send(); }
   }, 1000);
   addEventListener('visibilitychange', () => { if (document.hidden) send(); }); addEventListener('pagehide', () => send());
-  return { get: visitsOn, set: (on) => { put('gw-stats', on ? 'on' : 'off'); if (on) start(); else { v = null; put('gw-day', null); put(KEY, null, sessionStorage); } } };
+  return { get: visitsOn, set: (on) => { put('gw-count', on ? 'on' : 'off'); if (on) start(); else { v = null; put('gw-day', null); put(KEY, null, sessionStorage); } } };
 }

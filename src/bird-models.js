@@ -37,7 +37,7 @@ export const BIRD_MODELS = {
   beeeater: { file: 'beeeater.gltf.json', rig: true, shoulder: 0.09, tailZ: 0.06 },   // Meshy v2 (Dec 10): feet removed, levelled 33 deg
   starling: { file: 'starling.gltf.json', rig: true, shoulder: 0.09, tailZ: 0.12 },   // Meshy-generated reference; levelled, feet removed, belly slimmed
   sootyshearwater: { file: 'sootyshearwater.gltf.json', rig: true, shoulder: 0.08, tailZ: 0.14 },   // Meshy-generated reference; levelled
-  swift: { file: 'swift.gltf.json', rig: true, shoulder: 0.07, tailZ: 0.08 },   // from a common swift photo; Meshy gave four wings: lower pair removed, wings flattened and lengthened
+  swift: { file: 'swift.gltf.json', rig: true, shoulder: 0.07, tailZ: 0.13 },   // from a common swift photo; Meshy gave four wings: lower pair removed, wings flattened and lengthened
   shorttailshearwater: { file: 'shorttailshearwater.gltf.json', rig: true, shoulder: 0.08, tailZ: 0.14 },   // the sooty shearwater model, darkened (the two are near twins)
   dunlin: { file: 'dunlin.gltf.json', rig: true, shoulder: 0.08, tailZ: 0.32 },   // Meshy-generated reference; levelled
   redknot: { file: 'redknot.gltf.json', rig: true, shoulder: 0.08, tailZ: 0.32 },   // dunlin mesh re-textured from a red knot photo, shorter bill
@@ -100,10 +100,10 @@ async function loadStatic(file) {
     if (img) {
       const bmp = await createImageBitmap(new Blob([b64(img.uri)], { type: img.mimeType || 'image/jpeg' }));
       const tex = new THREE.Texture(bmp); tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = 4; tex.needsUpdate = true;
+      tex.anisotropy = 8; tex.needsUpdate = true;
       g.userData.map = tex;
       const rel = js.images[1];
-      if (rel) { const n = new THREE.Texture(await createImageBitmap(new Blob([b64(rel.uri)], { type: rel.mimeType }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })); n.flipY = false; n.anisotropy = 4; n.needsUpdate = true; g.userData.relief = n; }
+      if (rel) { const n = new THREE.Texture(await createImageBitmap(new Blob([b64(rel.uri)], { type: rel.mimeType }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })); n.flipY = false; n.anisotropy = 8; n.needsUpdate = true; g.userData.relief = n; }
     }
   } catch (e) { console.warn('bird texture', e); }
   return g;
@@ -124,8 +124,11 @@ function loadRaw(file, rig) {
 
 // Model detail: 1 = the full model; less (Fast quality, for laptop graphics) keeps that share of the
 // triangles, simplified with meshoptimizer (same vertices, so textures and wing rigging still fit)
-let DETAIL = 1;
-export function setBirdModelDetail(r) { DETAIL = r; }
+// How far the thinner shape may stray, as a share of the bird's size: a fixed share of the triangles suited the smooth
+// birds and spoiled the finely shaped ones (the dark underside of a thin wing came through its top in black patches),
+// so each bird now keeps as many triangles as it needs: 4,000 for an albatross, 10,000 for a quetzal.
+let DETAIL = 1, STRAY = 0.02;
+export function setBirdModelDetail(r, stray = 0.02) { DETAIL = r; STRAY = stray; }
 async function thin(res) {
   if (DETAIL >= 1 || !res || !res.geometry.index) return res;
   try {
@@ -134,7 +137,7 @@ async function thin(res) {
     const g = res.geometry, idx = new Uint32Array(g.index.array), P = g.attributes.position;
     const pos = P.array instanceof Float32Array && P.itemSize === 3 && !P.isInterleavedBufferAttribute ? P.array : Float32Array.from({ length: P.count * 3 }, (_, i) => P.getComponent(Math.floor(i / 3), i % 3));
     const target = Math.max(300, Math.floor(idx.length / 3 * DETAIL)) * 3;
-    const [out] = MeshoptSimplifier.simplify(idx, pos, 3, target, 0.02);
+    const [out] = MeshoptSimplifier.simplify(idx, pos, 3, target, STRAY);
     if (out.length >= 300) g.setIndex(new THREE.BufferAttribute(out, 1));
   } catch (e) { console.warn('bird simplify', e); }
   return res;
@@ -267,19 +270,24 @@ function riggedGeometry(src, S, cfg) {
   const yN = near(zN), yT = near(zT);
   const sst = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const seg = new Float32Array(pos.count * 4);
+  // the middle of the wing at each place along it: on a scythe wing (swift, tern) the tip lies far behind the arm, and
+  // measured from the arm's middle its whole hand counted as trailing feathers and curled in
+  const NB = 24, lo = new Float32Array(NB + 1).fill(1e9), hi = new Float32Array(NB + 1).fill(-1e9);
+  for (let i = 0; i < pos.count; i++) if (isWing(i)) { const q = Math.min(NB, Math.floor((Math.abs(pos.getX(i)) - x0) / (S - x0) * NB)), z = pos.getZ(i); if (z < lo[q]) lo[q] = z; if (z > hi[q]) hi[q] = z; }
+  const midAt = (u) => { const q = Math.min(NB - 1, Math.max(0, u * NB - 0.5)), a = Math.floor(q), m = (k) => (hi[k] >= lo[k] ? (lo[k] + hi[k]) / 2 : z0); return m(a) + (m(Math.min(NB - 1, a + 1)) - m(a)) * (q - a); };
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), ax = Math.abs(x), z = pos.getZ(i);
     const wing = isWing(i);
     seg[i * 4] = wing ? (ax - x0) / (S - x0) : 0;
     seg[i * 4 + 1] = wing ? Math.sign(x) : 0;
-    seg[i * 4 + 2] = z - z0;
+    seg[i * 4 + 2] = z - z0; if (wing) seg[i * 4 + 3] = z - midAt(seg[i * 4]);      // (for a wing: how far across it)
     if (!wing && !isLeg(i)) {
       if (z > zT - 0.03 * S && ax < 0.5 * S) seg[i * 4 + 3] = sst(zT - 0.03 * S, zT + 0.12 * S, z);
       else if (z < zN) seg[i * 4 + 3] = -sst(zN, zN - Math.max(0.06 * S, (zN - zHead) * 0.6), z);
     }
   }
   g.setAttribute('aSeg', new THREE.BufferAttribute(seg, 4));
-  return { geometry: g, frames: 0, glide: 0, rig: true, map: src.userData.map, relief: src.userData.relief, ao: !!g.attributes.aAO, cut: src.userData.cut, cfg, x0, z0, y0: y0h, zN, yN, zT, yT };
+  return { geometry: g, frames: 0, glide: 0, rig: true, map: src.userData.map, relief: src.userData.relief, ao: !!g.attributes.aAO, cut: src.userData.cut, cfg, tipZ: midAt(1), x0, z0, y0: y0h, zN, yN, zT, yT };
 }
 // Lambert with the model's own photo texture, the wings posed by the articulated wing
 export function makeRiggedModelMaterial(spec, res, S, shared) {
@@ -322,7 +330,7 @@ export function makeRiggedModelMaterial(spec, res, S, shared) {
           vec4 E, Sw; wAngles(aWing, aWing2, side, E, Sw); vec2 ang;
           // primaries: they fan apart (each feather swept by its place along the chord) and bend
           // up under the load of the downstroke, out towards the tips
-          float fu = smoothstep(0.6, 0.97, u), ch = clamp(aSeg.z / ${f(0.12 * R)}, -1.5, 1.5);
+          float fu = smoothstep(0.6, 0.97, u), ch = clamp(aSeg.w / ${f(0.12 * R)}, -1.5, 1.5);
           Sw.w += aWing4.y * ch * fu; E.w += aWing4.z * fu * (1.0 - 0.3 * ch);
           vec3 sp = vec3(X0, 0.0, 0.0) + wSpine(r, E, Sw, ang);
           float e = ang.x, s = ang.y;
@@ -330,7 +338,7 @@ export function makeRiggedModelMaterial(spec, res, S, shared) {
           float tw = aWing2.z * u * u;
           vec3 c2 = c * cos(tw) + n0 * sin(tw), n2 = n0 * cos(tw) - c * sin(tw);
           F = mat3(d, n2, c2);
-          vec3 q = sp + c2 * aSeg.z + n2 * (p.y - Y0) + vec3(0.0, Y0, Z0);
+          vec3 q = sp + c2 * aSeg.w + n2 * (p.y - Y0) + vec3(0.0, Y0, Z0 + aSeg.z - aSeg.w);      // (across the wing it turns with the joints; how far back the wing itself curves stays as modelled)
           // the shoulder is flesh, not a hinge: near the body the wing blends into its rest shape
           float wr = smoothstep(0.0, ${f(0.16 * R)}, r);
           F = mat3(mix(vec3(1.0, 0.0, 0.0), F[0], wr), mix(vec3(0.0, 1.0, 0.0), F[1], wr), mix(vec3(0.0, 0.0, 1.0), F[2], wr));

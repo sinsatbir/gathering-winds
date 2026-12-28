@@ -211,29 +211,54 @@ function makeMaterial(uniforms, photoTex) {
         ${GROUND_READ}
         col = photoAt(vW.xz + gWarp);
         ${GROUND_LAY}
+        #ifdef GW_PHONE
+        #define ROCK_A 1300.0
+        #define ROCK_B 1900.0
+        // (cheaper sums on a phone: slow swings of the beds from sines, the edge of the rock broken by the scan itself)
+        #define GLIN(C) ((C) * (C) * (0.76 + 0.24 * (C)))
+        #define ROCK_EDGE gB.a
+        #define BED_WAVE (4.5 * (0.5 + 0.32 * sin(vW.y * 0.047 + 1.0) + 0.16 * sin(vW.y * 0.113)) + 1.1 + 1.1 * sin(dot(vW.xz, vec2(0.019, 0.011)) + 1.3 * sin(dot(vW.xz, vec2(-0.008, 0.014)))))
+        #else
+        #define GLIN(C) pow(C, vec3(2.2))
+        #define ROCK_EDGE vnoise(vW.xz * 0.045)
+        #define BED_WAVE (vnoise(vec2(vW.y * 0.021, 7.0)) * 4.5 + vnoise(vW.xz * 0.009) * 2.2)
+        #define ROCK_A 2200.0
+        #define ROCK_B 3200.0
+        #endif
         #ifdef GW_ROCKFACE
         // the Canyon in Fast quality: the same lifted shadows and rebuilt rock as below, from the two scan reads that are there already
-        { const vec3 LU = vec3(0.3, 0.55, 0.15); float gorge = 1.0 - smoothstep(1900.0, 900.0, vW.x) * smoothstep(-700.0, 100.0, vW.z), st = smoothstep(mix(0.10, 0.045, gorge), mix(0.27, 0.15, gorge), 1.0 - n.y + (vnoise(vW.xz * 0.045) - 0.5) * 0.06) * (1.0 - smoothstep(2200.0, 3200.0, gdist));
-          vec2 pu = (vW.xz - uPhotoRect.xy) / uPhotoRect.zw; vec3 wd = pow(texture2D(uPhoto, pu, 3.0).rgb, vec3(2.2)); float lw = max(dot(wd, LU), 0.004), l0 = dot(col, LU), q = l0 / lw;
+        { const vec3 LU = vec3(0.3, 0.55, 0.15); float gorge = 1.0 - smoothstep(1900.0, 900.0, vW.x) * smoothstep(-700.0, 100.0, vW.z), st = smoothstep(mix(0.10, 0.045, gorge), mix(0.27, 0.15, gorge), 1.0 - n.y + (ROCK_EDGE - 0.5) * 0.06) * (1.0 - smoothstep(ROCK_A, ROCK_B, gdist));
+          vec2 pu = (vW.xz - uPhotoRect.xy) / uPhotoRect.zw; vec3 wd = GLIN(texture2D(uPhoto, pu, 3.0).rgb); float lw = max(dot(wd, LU), 0.004), l0 = dot(col, LU), q = l0 / lw;
           col = mix(col, mix(col, wd * max(l0, 0.002) / lw, 0.6) * pow(clamp(q, 0.12, 1.0), -0.62) * pow(max(q, 1.0), -0.35), 0.9); col = mix(col, wd, gorge * 0.6);
-          if (st > 0.01) { vec3 w6 = pow(texture2D(uPhoto, pu, 6.2).rgb, vec3(2.2)); float l6 = max(dot(w6, LU), 0.004), l3 = l6 * pow(max(lw / l6, 0.05), mix(0.75, 0.4, gorge)); vec3 hue = mix(wd / lw, mix(w6 / l6, vec3(1.13, 0.98, 0.80), 0.55), mix(0.35, 0.8, gorge));
-            float wv = vW.y * 0.062 + vnoise(vec2(vW.y * 0.021, 7.0)) * 4.5 + vnoise(vW.xz * 0.009) * 2.2, lf = fract(wv), brk = smoothstep(0.40, 0.70, vnoise(vec2((vW.x + vW.z) * 0.017, floor(wv) * 3.7))) * 0.8, rk = (gB.a - 0.5) * 1.5 + (gA.a - 0.5) * 1.0;
+          if (st > 0.01) {
+            vec3 w6 = GLIN(texture2D(uPhoto, pu, 6.2).rgb);
+            float l6 = max(dot(w6, LU), 0.004), l3 = l6 * pow(max(lw / l6, 0.05), mix(0.75, 0.4, gorge)); vec3 hue = mix(wd / lw, mix(w6 / l6, vec3(1.13, 0.98, 0.80), 0.55), mix(0.35, 0.8, gorge));
+            float wv = vW.y * 0.062 + BED_WAVE, lf = fract(wv), brk = smoothstep(0.40, 0.70, vnoise(vec2((vW.x + vW.z) * 0.017, floor(wv) * 3.7))) * 0.8, rk = (gB.a - 0.5) * 1.5 + (gA.a - 0.5) * 1.0;
             col = mix(col, hue * l3 * exp(rk) * (0.74 + 0.52 * vnoise(vec2((vW.x - vW.z) * 0.035, vW.y * 0.06))) * (0.9 + 0.24 * smoothstep(0.55, 0.98, lf) * brk - 0.22 * smoothstep(0.42, 0.0, lf) * brk), st * 0.98); } }
         #endif
         #ifdef GW_FIELDS
         // the farmland of June 1944: each field has its own number and the direction it was worked in (tools/normandy_fields.py). Hay lies in windrows, beet and potatoes
         // stand in rows over brown earth, corn sways, and the pastures are tufted, grazed and full of buttercups and daisies
         { const vec3 LV = vec3(0.3, 0.55, 0.15); float l1 = dot(col, LV); col = max(mix(vec3(l1), col, 1.24), 0.0) * mix(1.0, 0.74, smoothstep(0.10, 0.42, l1));
-          if (gClose > 0.0) {
-            vec3 wd = pow(texture2D(uPhoto, (vW.xz - uPhotoRect.xy) / uPhotoRect.zw, 3.2).rgb, vec3(2.2)); float lw = max(dot(wd, LV), 0.004), track = smoothstep(1.35, 1.9, l1 / lw), woody = texture2D(uWood, (vW.xz - uPhotoRect.xy) / uPhotoRect.zw).r, ok = gClose * (1.0 - track) * (1.0 - smoothstep(0.3, 0.6, woody)) * smoothstep(0.95, 0.985, n.y);
+          #ifdef GW_PHONE
+          float fClose = 1.0 - smoothstep(210.0, 380.0, gdist);
+          #define GUST(P) 0.4
+          #define PETALS 90.0
+          #else
+          float fClose = gClose;
+          #define GUST(P) gust(P)
+          #define PETALS 170.0
+          #endif
+          if (fClose > 0.0) {
+            vec3 wd = pow(texture2D(uPhoto, (vW.xz - uPhotoRect.xy) / uPhotoRect.zw, 3.2).rgb, vec3(2.2)); float lw = max(dot(wd, LV), 0.004), track = smoothstep(1.35, 1.9, l1 / lw), woody = texture2D(uWood, (vW.xz - uPhotoRect.xy) / uPhotoRect.zw).r, ok = fClose * (1.0 - track) * (1.0 - smoothstep(0.3, 0.6, woody)) * smoothstep(0.95, 0.985, n.y);
             vec2 jq = (vec2(vnoise(vW.xz * 0.31), vnoise(vW.xz * 0.31 + 40.0)) - 0.5) * 11.0; vec3 fd = texture2D(uFields, (vW.xz + jq - uPhotoRect.xy) / uPhotoRect.zw).rgb;
             if (ok > 0.01) { float th = 0.5 * atan(fd.g - 0.50196, fd.r - 0.50196), id = fd.b, px = length(fwidth(vW.xz)); vec2 across = vec2(-sin(th), cos(th)); float d = dot(vW.xz, across) + (vnoise(vW.xz * 0.05) - 0.5) * 1.6, clump = vnoise(vW.xz * 0.33 + id * 50.0) * 0.6 + vnoise(vW.xz * 1.1 + 7.0) * 0.4;
               float hay = step(id, 0.17) * smoothstep(0.045, 0.10, lw), row = step(0.17, id) * step(id, 0.25), corn = step(0.25, id) * step(id, 0.36) * smoothstep(0.04, 0.08, lw), past = 1.0 - max(max(hay, row), corn);
               if (hay > 0.0) { float w = abs(fract(d / 4.4) - 0.5) * 2.0, wr = smoothstep(0.52, 0.12, w + (clump - 0.5) * 0.55) * (1.0 - smoothstep(0.6, 2.2, px)); col = mix(col, mix(col * vec3(0.86, 0.94, 0.72), vec3(0.215, 0.195, 0.098) * (0.7 + 0.6 * clump), wr), hay * ok * 0.85); gBump += wr * 0.9 * hay * ok; }
               if (row > 0.0) { float w = abs(fract(d / 0.85) - 0.5) * 2.0, k = 1.0 - smoothstep(0.18, 0.55, px), rw = mix(0.5, smoothstep(0.75, 0.25, w + (clump - 0.5) * 0.5), k); col = mix(col, mix(vec3(0.098, 0.068, 0.042) * (0.75 + 0.5 * clump), vec3(0.050, 0.082, 0.026) * (0.7 + 0.7 * clump), rw), ok * 0.80); gBump += (rw - 0.5) * 0.7 * k * ok; }
-              if (corn > 0.0) { float gu = gust(vW.xz), st = vnoise(vec2(d * 1.9, dot(vW.xz, vec2(across.y, -across.x)) * 0.25)); col = mix(col, vec3(0.150, 0.140, 0.052) * (0.72 + 0.36 * st + 0.22 * gu + 0.2 * (gA.r - 0.5)), corn * ok * 0.75); }
+              if (corn > 0.0) { float gu = GUST(vW.xz), st = vnoise(vec2(d * 1.9, dot(vW.xz, vec2(across.y, -across.x)) * 0.25)); col = mix(col, vec3(0.150, 0.140, 0.052) * (0.72 + 0.36 * st + 0.22 * gu + 0.2 * (gA.r - 0.5)), corn * ok * 0.75); }
               if (past > 0.0) { float tuft = smoothstep(0.52, 0.74, vnoise(vW.xz * 0.55 + 3.0) * 0.6 + vnoise(vW.xz * 1.6) * 0.4), lush = vnoise(vW.xz * 0.045 + id * 30.0); col *= mix(vec3(1.0), mix(vec3(1.10, 1.04, 0.82), vec3(0.72, 0.90, 0.62), lush), past * ok * 0.8); col *= 1.0 - 0.30 * tuft * past * ok; gBump += tuft * 0.5 * past * ok;
-                if (gdist < 170.0 && vW.y > ${(Math.max(...WATERS.map((w) => w.level)) + 0.25).toFixed(2)}) { vec2 fq = vW.xz * 2.6, fi = floor(fq); float fh = hash12(fi), drift_ = smoothstep(0.52, 0.72, vnoise(vW.xz * 0.09 + 21.0)); if (fh > 1.0 - 0.16 * drift_) { float pet = smoothstep(0.32, 0.12, length(fract(fq) - 0.5 - (vec2(hash12(fi + 7.0), hash12(fi + 13.0)) - 0.5) * 0.5)); col = mix(col, fract(fh * 61.0) > 0.4 ? vec3(0.52, 0.40, 0.03) : vec3(0.56, 0.57, 0.52), pet * past * ok * (1.0 - smoothstep(60.0, 170.0, gdist)) * 0.85); } } }
+                if (gdist < PETALS && vW.y > ${(Math.max(...WATERS.map((w) => w.level)) + 0.25).toFixed(2)}) { vec2 fq = vW.xz * 2.6, fi = floor(fq); float fh = hash12(fi), drift_ = smoothstep(0.52, 0.72, vnoise(vW.xz * 0.09 + 21.0)); if (fh > 1.0 - 0.16 * drift_) { float pet = smoothstep(0.32, 0.12, length(fract(fq) - 0.5 - (vec2(hash12(fi + 7.0), hash12(fi + 13.0)) - 0.5) * 0.5)); col = mix(col, fract(fh * 61.0) > 0.4 ? vec3(0.52, 0.40, 0.03) : vec3(0.56, 0.57, 0.52), pet * past * ok * (1.0 - smoothstep(PETALS * 0.35, PETALS, gdist)) * 0.85); } } }
             } } }
         #endif
         #ifndef GW_FAST
@@ -647,8 +672,9 @@ export function buildTiledTerrain(uniforms, { compress, fast, spacing, overviewT
   }
   if (canopy) { base.defines.GW_CANOPY = ''; base.uniforms.uFloor = { value: loadTex(stamped(detailTex.replace(/[^/]+$/, 'floor.webp')), { neutral: [116, 96, 48], aniso: 4 }) }; }         // Canyon of Wonders: the sequoias' shade on the ground
   if (CHAPTER !== 'lapland' && (!canopy || fast || isMobile)) { base.defines.GW_GROUND = ''; base.uniforms.uGround = { value: groundTex(isMobile ? 2 : fast ? 4 : 8) }; base.uniforms.uWood = { value: canopy ? new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) : loadTex(stamped((hiBase || 'data/kander/tiles_hi/').replace('tiles_hi/', 'wood.webp')), { flipY: false, neutral: [0, 0, 0], wrap: false }) }; if (canopy) base.uniforms.uWood.value.needsUpdate = true; base.uniforms.uUnshade = { value: canopy ? 0 : isMobile ? 0.5 : 0.9 }; }      // (phones draw no tree shadows of their own: there half of the photo's stay)
-  if (canopy && fast && !isMobile) base.defines.GW_ROCKFACE = '';
-  if (CHAPTER === 'normandy' && !isMobile) { const f = loadTex(stamped('data/normandy/fields.webp'), { flipY: false, neutral: [255, 128, 128], wrap: false }); f.magFilter = f.minFilter = THREE.NearestFilter; f.generateMipmaps = false; base.uniforms.uFields = { value: f }; base.defines.GW_FIELDS = ''; }
+  if (phonePlus) base.defines.GW_PHONE = '';      // a strong phone: the same ground, worked out nearer to and with fewer reads
+  if (canopy && (fast && !isMobile || phonePlus)) base.defines.GW_ROCKFACE = '';
+  if (CHAPTER === 'normandy' && (!isMobile || phonePlus)) { const f = loadTex(stamped('data/normandy/fields.webp'), { flipY: false, neutral: [255, 128, 128], wrap: false }); f.magFilter = f.minFilter = THREE.NearestFilter; f.generateMipmaps = false; base.uniforms.uFields = { value: f }; base.defines.GW_FIELDS = ''; }
   const placeholder = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1);
   placeholder.needsUpdate = true;
   const group = new THREE.Group();

@@ -607,3 +607,6 @@ body.le-on #hud, body.le-on #alt, body.le-on #call-btn, body.le-on #cam-btn { di
 .credits-links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; } .credits-links a { color: var(--accent); padding: 4px 0; }
 .fb .chips { display: flex; flex-wrap: wrap; gap: 6px; } .fb .field { margin-bottom: 14px; } .ring-pic { margin-top: 8px; }
 @media (min-width: 900px) { .tabs { gap: 2px; } .tab { padding: 10px 9px; } }
+
+/* the speed numbers on a phone: smaller, and never in the way of a thumb */
+@media (pointer: coarse) { #stats { font-size: 11px; line-height: 1.45; padding: 6px 9px; max-width: min(62vw, 340px); white-space: pre-wrap; pointer-events: none; } }

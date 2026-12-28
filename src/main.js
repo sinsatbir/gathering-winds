@@ -98,7 +98,7 @@ const gfxSaved = gfxChoice === 'auto' ? autoTier : gfxChoice;
 const FAST = gfxSaved === 'fast';
 // Ultra (for strong graphics cards, never chosen by itself): Sharp, with plants and grass drawn much further, finer shadows and edges
 const ULTRA = gfxSaved === 'ultra';
-setBirdModelDetail(params.get('bdetail') ? +params.get('bdetail') : FAST ? 0.2 : 0.4);   // birds are small on screen: 40% (a fifth in Fast) of the model's triangles looks the same
+if (params.get('bdetail')) setBirdModelDetail(+params.get('bdetail')); else setBirdModelDetail(0.2, isMobile && !PHONE_PLUS ? 0.0008 : FAST ? 0.0005 : 0.0003);   // each bird keeps the triangles its shape needs, fewer on slower machines (bird-models.js)
 const MAX_DPR = PHONE_PLUS ? 1.75 : FAST ? (isMobile ? 1.0 : 0.85) : isMobile ? 1.5 : INTEGRATED && !ULTRA ? (+params.get('dpr') || 1.0) : 2.0;
 
 // ---------------------------------------------------------------- renderer
@@ -749,7 +749,7 @@ addEventListener('keydown', (e) => {
   keys.add(e.code);
   const bound = ACTIONS.some(([a]) => controls.is(a, e.code));
   if (bound && e.code in FIXED_KEYS) return;
-  if (e.code === 'KeyF') { store('gw-stats', statsEl.classList.toggle('hidden') ? 'off' : 'on'); statsHold = 0; }
+  if (e.code === 'KeyF') showPerf(statsEl.classList.contains('hidden'));
   if (e.code === 'KeyK' && game.mode === 'fly' && !benchBusy) { benchNow(); return; }
   if (e.code === 'KeyG' && game.mode === 'fly' && !game.paused && !e.repeat) { sky.meteorShower(camera); toast(CHAPTER === 'lapland' ? 'Shooting stars' : CHAPTER === 'wonders' || sky.night > 0.3 ? 'Meteor shower' : 'Meteor shower (you need a dark sky to see it)'); return; }
   if (e.code === 'KeyJ' && e.shiftKey && game.mode === 'fly') { jumpNearEnd(); return; }
@@ -1124,7 +1124,8 @@ resize();
 const titleEl = document.getElementById('title'), summaryEl = document.getElementById('summary');
 const statsEl = document.getElementById('stats'), toastEl = document.getElementById('toast');
 // the technical readout: off for players; F shows it and it is remembered
-if (params.get('stats') === '1' || (params.get('stats') !== '0' && readStore('gw-stats', 'off') === 'on')) statsEl.classList.remove('hidden');
+if (params.get('stats') === '1' || (params.get('stats') !== '0' && readStore('gw-perf', 'off') === 'on')) statsEl.classList.remove('hidden');
+function showPerf(on) { statsEl.classList.toggle('hidden', !on); store('gw-perf', on ? 'on' : 'off'); statsHold = 0; frame.lastStat = -1; }
 let toastTimer;
 function longToast(msg, ms) { toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms); }
 function toast(msg) { toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1400); }
@@ -1473,7 +1474,8 @@ settings = buildSettings({
   treeDist: trees ? { get: () => treeDist, set: (m) => { treeDist = m; ownTrees = true; store('gw-treedist', String(m)); } } : null,
   bldgDist: buildings ? { get: () => bldgDist, set: (m) => { bldgDist = m; store('gw-bldgdist', String(m)); } } : null,
   marks: { looks: LOOKS, bright: BRIGHT, size: SIZE, get: () => ({ look: marks.look, bright: marks.bright, size: marks.size }), set: (k, v) => { marks[k] = v; store(k === 'look' ? 'gw-marks' : 'gw-marks-' + k, String(v)); if (game.paused) present(); } },
-  stats: visits || { get: visitsOn, set: (v) => store('gw-stats', v ? 'on' : 'off') },
+  stats: visits || { get: visitsOn, set: (v) => store('gw-count', v ? 'on' : 'off') },
+  perf: { get: () => !statsEl.classList.contains('hidden'), set: showPerf },
   feedback: () => ({ map: MAPS.find((m) => m.id === CHAPTER)?.name || CHAPTER, device: isMobile ? 'Phone or tablet' : 'Computer', screen: `${innerWidth} x ${innerHeight}`, quality: gfxChoice, version: VERSION }),
   show3D, set3D: (k, v) => { show3D[k] = v; if (k in ownLight) ownLight[k] = true; store('gw-' + k, v ? 'on' : 'off'); apply3D(); if (game.paused) present(); },
   toggles: [
@@ -1918,11 +1920,11 @@ function frameInner(ts) {
       `${fpsShown} fps   p95 ${p95Shown.toFixed(1)} ms\n` +
       `scale ${renderScale.toFixed(2)}  dpr ${renderer.getPixelRatio().toFixed(2)}  ${renderer.domElement.width}×${renderer.domElement.height}\n` +
       `draws ${inf.calls}  tris ${(inf.triangles / 1000).toFixed(0)}k  cpu ${cpuMs.toFixed(1)} ms\n` +
-      `${gfxMode}${live.on ? ' +live photos' : ''}  gpu ${GPU_SHORT}${GPU_SOFTWARE ? '  (SOFTWARE: no graphics card!)' : ''}\n` +
+      `${gfxMode}${PHONE_PLUS ? ' (strong phone)' : ''}${live.on ? ' +live photos' : ''}  gpu ${GPU_SHORT}${GPU_SOFTWARE ? '  (SOFTWARE: no graphics card!)' : ''}\n` +
       `birds ${flock.gathered + 1}/${flock.total + 1}  alt ${(A.pos.y - groundAt(A.pos.x, A.pos.z)).toFixed(0)} m  ${(Math.hypot(A.vel.x, A.vel.z)).toFixed(0)} m/s\n` +
       (pics.got < pics.want || pics.tries ? `pictures ${pics.got}/${pics.want}  retried ${pics.tries}  ${pics.last}\n` : '') +
       (buildings && buildings.diag ? buildings.diag() + '\n' : '') +
-      `${renderer.toneMapping === THREE.AgXToneMapping ? 'AgX' : 'ACES'}  [F] stats [T] tone [V] sound [M] map`;
+      `${renderer.toneMapping === THREE.AgXToneMapping ? 'AgX' : 'ACES'}${isMobile ? '' : '  [F] stats [T] tone [V] sound [M] map'}`;
   }
 }
 if (globalThis.__gwProgress) globalThis.__gwProgress(0.82);

@@ -725,7 +725,7 @@ export const WING_STYLE = {
   starling: WS(0.5, 0.07, 0.85, 0.3, 0.0, -0.03, 0.3),          // triangular wings, fold tight
   quelea: WS(0.5, 0.07, 0.9, 0.3, 0.02, 0.0, 0.15, 1),
   wheatear: WS(0.5, 0.07, 0.9, 0.3, 0.02, 0.0, 0.12, 1),
-  swift: WS(0.5, 0.03, 0.1, 0.15, 0.0, -0.05, 0.5),             // scythe wings, hardly fold
+  swift: WS(0.5, 0.03, 0.1, 0.15, 0.0, -0.05, 0.16),             // scythe wings, hardly fold
   beeeater: WS(0.52, 0.11, 0.45, 0.26, 0.04, -0.05, 0.2),        // pointed wings, fluid flicks
   dunlin: WS(0.5, 0.07, 0.6, 0.26, 0.0, -0.03, 0.28),           // pointed, swept, fast
   redknot: WS(0.5, 0.07, 0.6, 0.26, 0.0, -0.03, 0.26),
