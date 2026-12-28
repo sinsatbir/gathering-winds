@@ -590,3 +590,20 @@ body.le-on #hud, body.le-on #alt, body.le-on #call-btn, body.le-on #cam-btn { di
 @media (max-height: 520px) { .go-on { padding: 8px 14px 10px; gap: 6px; } .go-on b { font-size: 16px; } }
 .cnote { color: #ffd98a; } .cnote:empty { display: none; } .forget { justify-self: start; } .forget[hidden] { display: none; }
 @media (max-height: 680px) and (min-width: 601px) { .title-card .tagline { display: none; } }
+
+/* the rings round the birds to gather, as they look in flight */
+.ring-tune { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 8px 18px; align-items: center; margin: 4px 0 6px; } .ring-tune[hidden] { display: none; } .ring-sliders .field { margin: 0 0 6px; }
+.ring-pic { position: relative; display: block; height: 116px; border-radius: 12px; overflow: hidden; background: linear-gradient(#7fa3c2, #b9cbd6 58%, #5f7a5c 59%, #46624a); --b: 1; --s: 1; }
+.ring-pic i { position: absolute; left: 50%; top: 44%; border-radius: 50%; } .ring-bird { position: absolute; left: 50%; top: 44%; width: 26px; margin: -5px 0 0 -13px; } .ring-bird svg { display: block; width: 100%; }
+.ring-glow { width: calc(58px * var(--s)); height: calc(58px * var(--s)); margin: calc(-29px * var(--s)); background: radial-gradient(closest-side, rgba(255, 210, 120, 0.55), rgba(255, 210, 120, 0)); opacity: calc(0.75 * var(--b)); }
+.ring-line { width: calc(44px * var(--s)); height: calc(44px * var(--s)); margin: calc(-22px * var(--s)); background: conic-gradient(rgba(255, 214, 130, 0.35), #fff0c4 90deg, rgba(255, 214, 130, 0.35) 180deg, #fff0c4 270deg, rgba(255, 214, 130, 0.35)); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); mask: radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); opacity: calc(0.62 * var(--b)); animation: ring-turn 4.2s linear infinite; }
+.ring-pic[data-look="thin"] .ring-glow { display: none; } .ring-pic[data-look="thin"] .ring-line { background: #fff2d8; animation: none; opacity: calc(0.5 * var(--b)); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 2px), #000 calc(100% - 1px)); mask: radial-gradient(closest-side, transparent calc(100% - 2px), #000 calc(100% - 1px)); }
+@keyframes ring-turn { to { transform: rotate(-360deg); } } @media (prefers-reduced-motion: reduce) { .ring-line { animation: none; } }
+/* a word to the maker */
+.fb textarea, .fb input[type=text], .fb input[type=email] { display: block; width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 10px; background: rgba(8, 14, 20, 0.45); color: var(--ink); font: 16px/1.45 system-ui, sans-serif; -webkit-user-select: text; user-select: text; } .fb textarea { resize: vertical; min-height: 104px; }
+.fb textarea:focus-visible, .fb input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; } .fb ::placeholder { color: var(--ink-2); opacity: 0.75; } .fb label.field-label { display: block; }
+.stars { display: flex; gap: 2px; } .star { min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; color: rgba(255, 255, 255, 0.28); font-size: 28px; line-height: 1; cursor: pointer; } .star.lit { color: #ffd46b; }
+.fb-trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; } .fb-note { min-height: 1.4em; margin: 4px 0 8px; font-size: 14px; } .fb-note.bad { color: #ffc2a8; } .fb .chip.go, .fb-thanks .chip { min-width: 120px; min-height: 44px; } .fb .chip.go { background: var(--accent); border-color: var(--accent); color: #1d2630; font-weight: 600; } .fb-thanks:focus { outline: none; }
+.credits-links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; } .credits-links a { color: var(--accent); padding: 4px 0; }
+.fb .chips { display: flex; flex-wrap: wrap; gap: 6px; } .fb .field { margin-bottom: 14px; } .ring-pic { margin-top: 8px; }
+@media (min-width: 900px) { .tabs { gap: 2px; } .tab { padding: 10px 9px; } }

@@ -30,7 +30,8 @@ sound is packaged in `public/data/`.
 
 ## Controls
 - The first time, the game opens with **First Flight**, a short tutorial over Lake Thun that shows the controls one at a time. It is always there in Settings > Tutorial (`?chapter=school`).
-- **Rings:** a thin ring marks the nearest birds that can join you (Settings > Bird switches it off; the radar always shows them).
+- **Rings:** a golden ring marks the birds that can join you. Settings > World > Goal marker has a quieter look, brightness and size, and switches it off; the radar always shows them.
+- **Feedback and play statistics:** Settings > Feedback sends a message to the maker. The public page also counts visits without names: minutes on each map, birds gathered, country (from the clock's time zone), kind of device and browser, language, picture quality, game version and the site you came from; no address is written down. Settings > Feedback > Count my visits turns it off, and browsers that ask not to be tracked are not counted. The script that writes both into a Google Sheet is `tools/feedback/Code.gs`.
 - **Keys and mouse, touch, or a game controller:** what is on the screen follows what you use. By touch: a thumb stick, a boost button and ✦ to call something (six ready-made layouts are in Settings > Controls: two thumbs, action game, one hand, retro handheld, floating stick, drag to steer). **Move and resize on the screen**, in the same place, lets you drag every control and the radar where you want it and pull its corners to resize it; upright and sideways screens keep their own places. With keys, mouse or a controller those stay out of the picture.
 - **Progress** is saved in your browser as you fly (one flight for each map, and the stages you have finished), so a refresh or a closed tab loses nothing. It stays on that device and is never sent anywhere.
 - **Light** (Settings > Graphics): shadows of mountains, trees and houses, soft shade in corners, rays of a low sun, mountains mirrored in the lakes, and each map's own film colours. Each has its own switch.
@@ -71,7 +72,7 @@ sound is packaged in `public/data/`.
 
 ## Data sources and credits
 
-**Made by** Satbir Singh (creator and director), with Claude by Anthropic (programming and rendering), Google Gemini (research, ideas and help along the way) and Google Flow Music (original music).
+**Made by** Satbir Singh (creator and director; [LinkedIn](https://www.linkedin.com/in/sinsatbir/), [Facebook](https://www.facebook.com/sinsatbir), [YouTube](https://www.youtube.com/@ArchQuest86)), with Claude by Anthropic (programming and rendering), Google Gemini (research, ideas and help along the way) and Google Flow Music (original music).
 - **Kander:** terrain and imagery © swisstopo (swissALTI3D 2025, SWISSIMAGE 2024, trees from swissSURFACE3D); the houses are the real ones, roof by roof, from swissBUILDINGS3D 3.0 (© swisstopo); what kind each is, a few sheds, churches and meadows © OpenStreetMap contributors (ODbL); roof tiles, boards, plaster and stone from Poly Haven (CC0).
 - **Crater Lake:** USGS 3DEP elevation and USDA NAIP aerial photography via The National Map (public domain); trees from the laser survey of the Oregon Department of Geology and Mineral Industries (DOGAMI), Oregon Lidar Consortium.
 - **Normandy:** IGN Géoplateforme (RGE ALTI, historical aerial photographs coloured with BD ORTHO), Licence Ouverte Etalab 2.0.

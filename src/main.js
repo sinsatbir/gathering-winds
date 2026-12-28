@@ -1,5 +1,7 @@
 import { Precip } from './precip.js';
-import { BirdMarks } from './birdmarks.js';
+import { BirdMarks, LOOKS, BRIGHT, SIZE } from './birdmarks.js';
+import { countVisits, visitsOn } from './visits.js';
+import { FEEDBACK_URL } from './feedback.js';
 import { BIRD_WX } from './bird-models.js';
 import './blobcache.js';                 // big files kept on this computer between visits (first, before anything loads)
 import { scoreFiles } from './score-files.js';   // the opening music, asked for before the map
@@ -1368,7 +1370,9 @@ loadSoundManifest().then((m) => {
 document.getElementById('again').addEventListener('click', () => startFlight(true));
 // how a stage ends (ending.js), and the rivers of air along the way (currents.js)
 const currents = new Currents((m) => toast(m));
-marks = new BirdMarks(renderer, uniforms); marks.on = readStore('gw-marks', 'on') !== 'off';      // rings round the birds that can join (Settings > Bird)
+marks = new BirdMarks(renderer, uniforms); { const m = readStore('gw-marks', 'gold'), n = (k, r) => Math.min(r.max, Math.max(r.min, +readStore(k, '1') || 1)); marks.look = LOOKS.some(([k]) => k === m) ? m : 'gold'; marks.bright = n('gw-marks-bright', BRIGHT); marks.size = n('gw-marks-size', SIZE); }      // rings round the birds that can join (Settings > Bird)
+const VERSION = (import.meta.url.match(/index-([\w-]+)\.js/) || [])[1] || 'dev';
+const visits = countVisits(FEEDBACK_URL, () => ({ map: CHAPTER, flying: game.mode === 'fly' && !game.paused, birds: flock.gathered + 1, reached: game.arrived || game.free, device: isMobile ? 'Phone or tablet' : 'Computer', quality: gfxChoice, version: VERSION }));
 const ending = new Ending({ game, camera, flock, sky, uniforms, wonders, lapland, maps: MAPS, get audio() { audio.vol = vol; return audio; }, goTo,
   stats: () => ({ birds: `${flock.gathered + 1} of ${flock.total + 1}`, thermals: String(flock.thermalsRidden), lost: predators.who ? `${predators.lost}${predators.scattered ? ` (${predators.scattered} scattered)` : ''}` : 'none here', time: fmt(game.t) }),
   titles: titlesHTML, quiet: () => { if (audio.music) audio.music.setLevel(0.0001, 0.8); if (ending.music) ending.music.stop(); }, unhush: () => { if (audio.music) { audio.music.start(0.0001); audio.music.setLevel(vol.music, 6); } } });
@@ -1468,7 +1472,9 @@ settings = buildSettings({
   cam: { get: () => rig.view, set: (v) => setView(v) },
   treeDist: trees ? { get: () => treeDist, set: (m) => { treeDist = m; ownTrees = true; store('gw-treedist', String(m)); } } : null,
   bldgDist: buildings ? { get: () => bldgDist, set: (m) => { bldgDist = m; store('gw-bldgdist', String(m)); } } : null,
-  marks: { get: () => marks.on, set: (v) => { marks.on = v; store('gw-marks', v ? 'on' : 'off'); if (game.paused) present(); } },
+  marks: { looks: LOOKS, bright: BRIGHT, size: SIZE, get: () => ({ look: marks.look, bright: marks.bright, size: marks.size }), set: (k, v) => { marks[k] = v; store(k === 'look' ? 'gw-marks' : 'gw-marks-' + k, String(v)); if (game.paused) present(); } },
+  stats: visits || { get: visitsOn, set: (v) => store('gw-stats', v ? 'on' : 'off') },
+  feedback: () => ({ map: MAPS.find((m) => m.id === CHAPTER)?.name || CHAPTER, device: isMobile ? 'Phone or tablet' : 'Computer', screen: `${innerWidth} x ${innerHeight}`, quality: gfxChoice, version: VERSION }),
   show3D, set3D: (k, v) => { show3D[k] = v; if (k in ownLight) ownLight[k] = true; store('gw-' + k, v ? 'on' : 'off'); apply3D(); if (game.paused) present(); },
   toggles: [
     { key: 'trees', label: '3D trees' }, { key: 'bldg', label: '3D buildings' }, { key: 'river', label: '3D river', hint: 'Moving water surface' },

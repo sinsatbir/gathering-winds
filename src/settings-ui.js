@@ -10,6 +10,7 @@
 // within a control (tabs, carousels, choice rows), Tab moves between controls, 1-9 jump to a
 // tab, Esc or Done closes. Everything applies at once and is remembered.
 import { PRESETS, layoutPicture } from './layout.js';
+import { FEEDBACK_URL, feedbackForm } from './feedback.js';
 
 const lin2s = (c) => Math.round(255 * Math.pow(Math.max(0, Math.min(1, c)), 1 / 2.2));
 const css = (c, k = 1) => `rgb(${lin2s(c[0] * k)},${lin2s(c[1] * k)},${lin2s(c[2] * k)})`;
@@ -256,6 +257,16 @@ export function buildSettings(o) {
   syncs.push(() => { stay(); for (const [n, m] of mapNotes) n.textContent = o.progress.line(m.id); forget.hidden = !o.progress.any(); forget.textContent = FORGET; forget.sure = false; });
   const mapP = el('section', { class: 'tab-panel', id: 'tab-map', role: 'tabpanel' },
     el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Map'), mapCar.node, el('p', { class: 'sw-hint' }, 'Your flight is saved in this browser as you fly, one for each map.'), forget));
+  // the rings round the birds to gather: their look, how bright, how large, and a small live picture, for the panel hides the real ones
+  function ringRows() {
+    const M = o.marks, pic = el('span', { class: 'ring-pic', 'aria-hidden': 'true' }, el('i', { class: 'ring-glow' }), el('i', { class: 'ring-line' }), el('span', { class: 'ring-bird' })), box = el('div', { class: 'ring-tune' });
+    const show = () => { const m = M.get(); pic.dataset.look = m.look; pic.style.setProperty('--b', m.bright); pic.style.setProperty('--s', m.size); box.hidden = m.look === 'off'; };
+    const slide = (label, k) => { const r = M[k], to = (v) => (v <= 0.5 ? r.min + (1 - r.min) * v * 2 : 1 + (r.max - 1) * (v - 0.5) * 2), from = (x) => (x <= 1 ? (x - r.min) / (1 - r.min) / 2 : 0.5 + (x - 1) / (r.max - 1) / 2);      // the middle is as it was made
+      return add(sliderRow(label, () => from(M.get()[k]), (v) => { const x = Math.abs(v - 0.5) < 0.02 ? 1 : Math.round(to(v) * 100) / 100; M.set(k, x); show(); }, null, (v) => `${Math.round((Math.abs(v - 0.5) < 0.02 ? 1 : to(v)) * 100)}%`)); };
+    pic.querySelector('.ring-bird').innerHTML = '<svg viewBox="0 0 40 16"><path d="M1 5Q10 0 20 9Q30 0 39 5Q30 4 21 13H19Q10 4 1 5Z" fill="#2c2a26"/></svg>';
+    const look = add(choiceRow('Marker rings', M.looks, () => M.get().look, (v) => { M.set('look', v); show(); })); box.append(pic, el('div', { class: 'ring-sliders' }, slide('Brightness', 'bright'), slide('Size', 'size'))); syncs.push(show); show();
+    return el('div', {}, look, box);
+  }
   const birdP = el('section', { class: 'tab-panel', id: 'tab-bird', role: 'tabpanel', hidden: true },
     // how big the birds are drawn and how fast they cruise (game defaults vs real life)
     ...(o.birdScale || o.speed ? [sect('Size and speed', el('div', { class: 'two-up' },
@@ -263,7 +274,6 @@ export function buildSettings(o) {
         (v) => o.birdScale.label(o.birdScale.fromSlider(v)), (v) => o.birdScale.hint(o.birdScale.fromSlider(v))))] : []),
       ...(o.speed ? [add(sliderRow('Flight speed', () => (o.speed.get() - 12) / 38, (v) => o.speed.set(Math.round(12 + v * 38)), null,
         (v) => o.speed.label(Math.round(12 + v * 38)), (v) => o.speed.hint(Math.round(12 + v * 38))))] : [])))] : []),
-    sect('Birds to gather', add(switchRow('Rings round birds you can gather', 'One thin ring round each of the nearest. The radar always shows them all', () => o.marks.get(), (v) => o.marks.set(v)))),
     sect('Which bird', groupRow.node, birdCar.node, birdNote));
   const toggle = (t) => add(switchRow(t.label, t.hint, () => o.show3D[t.key], (v) => o.set3D(t.key, v))), some = (keys) => keys.map((k) => o.toggles.find((t) => t.key === k)).filter(Boolean).map(toggle);
   const wxRow = choiceRow('Weather', o.weathers, () => o.get().weather, o.on.weather, false, o.weatherOff), wxNote = el('p', { class: 'sw-intro wx-note' }), wxSync = () => { wxNote.textContent = o.weatherNote(); wxNote.hidden = !wxNote.textContent; }; syncs.push(wxSync); wxSync();
@@ -272,6 +282,7 @@ export function buildSettings(o) {
       add(choiceRow('Time of day', o.times, () => o.get().time, o.on.time)),
       add(wxRow), wxNote,
       add(choiceRow('Season', o.seasons, () => o.get().season, (v) => { o.on.season(v); wxRow.sync(); wxSync(); }))),
+    sect('Goal marker', el('p', { class: 'sw-intro' }, 'Marker rings around the birds you need to gather. The radar always shows these birds, with or without rings.'), ringRows()),
     sect('Life around you',
       add(choiceRow('Predators', [['off', 'Off'], ['rare', 'Rare'], ['normal', 'Normal']], () => o.world.pred.get(), o.world.pred.set)),
       ...some(WORLD_TOGGLES),
@@ -379,9 +390,13 @@ export function buildSettings(o) {
     hs.remove();
   }
 
+  // ---- a word to the maker (once there is a sheet for it to go to)
+  const fbUrl = FEEDBACK_URL, fb = fbUrl ? el('section', { class: 'tab-panel', id: 'tab-feedback', role: 'tabpanel', hidden: true }, sect('Tell us what you think', feedbackForm(fbUrl, o.feedback)),
+    sect('Play statistics', add(switchRow('Count my visits', 'Helps the maker see which maps are flown and for how long', () => o.stats.get(), (v) => o.stats.set(v))), el('p', { class: 'sw-intro' }, 'Counted without names: the day, minutes on each map, birds gathered, country (from your clock\'s time zone), kind of device and browser, language, picture quality and the site you came from. Your address is not written down.'))) : null;
+
   // ---- tabs
-  const tabs = [['map', 'Map', mapP], ['bird', 'Bird', birdP], ['world', 'World', world], ['graphics', 'Graphics', gfx], ['audio', 'Audio', aud], ['controls', 'Controls', ctl], ['tutorial', 'Tutorial', tut], ['help', 'Help', help], ['credits', 'Credits', credits]];
-  const tabBtns = tabs.map(([id, label], i) => el('button', { type: 'button', role: 'tab', id: 'tabbtn-' + id, 'aria-controls': 'tab-' + id, class: 'tab', onclick: () => show(id) }, label, el('kbd', {}, String(i + 1))));
+  const tabs = [['map', 'Map', mapP], ['bird', 'Bird', birdP], ['world', 'World', world], ['graphics', 'Graphics', gfx], ['audio', 'Audio', aud], ['controls', 'Controls', ctl], ['tutorial', 'Tutorial', tut], ['help', 'Help', help], ...(fb ? [['feedback', 'Feedback', fb]] : []), ['credits', 'Credits', credits]];
+  const tabBtns = tabs.map(([id, label], i) => el('button', { type: 'button', role: 'tab', id: 'tabbtn-' + id, 'aria-controls': 'tab-' + id, class: 'tab', onclick: () => show(id) }, label, el('kbd', {}, String((i + 1) % 10))));
   const tabList = el('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Settings sections' }, ...tabBtns);
   tabList.addEventListener('keydown', (e) => {
     const i = tabs.findIndex(([id]) => id === cur), d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
@@ -399,7 +414,7 @@ export function buildSettings(o) {
     const b = document.getElementById('tabbtn-' + id); if (b && b.scrollIntoView) b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   const done = el('button', { type: 'button', id: 'settings-close', onclick: () => close() }, 'Done');
-  card.replaceChildren(el('div', { class: 'set-head' }, el('h2', {}, 'Settings'), done), tabList, el('div', { class: 'tab-body' }, mapP, birdP, world, gfx, aud, ctl, tut, help, credits));
+  card.replaceChildren(el('div', { class: 'set-head' }, el('h2', {}, 'Settings'), done), tabList, el('div', { class: 'tab-body' }, mapP, birdP, world, gfx, aud, ctl, tut, help, ...(fb ? [fb] : []), credits));
   try { const t = localStorage.getItem('gw-settings-tab'); show(tabs.some(([id]) => id === t) ? t : 'map'); } catch (e) { show('map'); }
 
   let lastFocus = null;
@@ -427,7 +442,7 @@ export function buildSettings(o) {
       return;
     }
     if (e.code === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); close(); return; }
-    if (/^Digit[1-9]$/.test(e.code) && !(e.target && e.target.type === 'range')) { const t = tabs[+e.code.slice(5) - 1]; if (!t) return; show(t[0]); document.getElementById('tabbtn-' + cur).focus(); }
+    if (/^Digit[0-9]$/.test(e.code) && !(e.target && (e.target.type === 'range' || e.target.closest?.('#tab-feedback')))) { const t = tabs[(+e.code.slice(5) + 9) % 10]; if (!t) return; show(t[0]); document.getElementById('tabbtn-' + cur).focus(); }
   }, true);
   return { open, close, sync: syncAll, isOpen: () => !panel.classList.contains('hidden') };
 }
