@@ -135,6 +135,9 @@ function makeMaterial(uniforms, photoTex) {
       ${SHADOW}
       #ifdef GW_GROUND
       ${GROUND_PARS}
+      #ifdef GW_FIELDS
+      uniform sampler2D uFields;
+      #endif
       ${WIND}
       #endif
       vec3 lin(vec3 c){ return pow(c, vec3(2.2)); }
@@ -208,6 +211,31 @@ function makeMaterial(uniforms, photoTex) {
         ${GROUND_READ}
         col = photoAt(vW.xz + gWarp);
         ${GROUND_LAY}
+        #ifdef GW_ROCKFACE
+        // the Canyon in Fast quality: the same lifted shadows and rebuilt rock as below, from the two scan reads that are there already
+        { const vec3 LU = vec3(0.3, 0.55, 0.15); float gorge = 1.0 - smoothstep(1900.0, 900.0, vW.x) * smoothstep(-700.0, 100.0, vW.z), st = smoothstep(mix(0.10, 0.045, gorge), mix(0.27, 0.15, gorge), 1.0 - n.y + (vnoise(vW.xz * 0.045) - 0.5) * 0.06) * (1.0 - smoothstep(2200.0, 3200.0, gdist));
+          vec2 pu = (vW.xz - uPhotoRect.xy) / uPhotoRect.zw; vec3 wd = pow(texture2D(uPhoto, pu, 3.0).rgb, vec3(2.2)); float lw = max(dot(wd, LU), 0.004), l0 = dot(col, LU), q = l0 / lw;
+          col = mix(col, mix(col, wd * max(l0, 0.002) / lw, 0.6) * pow(clamp(q, 0.12, 1.0), -0.62) * pow(max(q, 1.0), -0.35), 0.9); col = mix(col, wd, gorge * 0.6);
+          if (st > 0.01) { vec3 w6 = pow(texture2D(uPhoto, pu, 6.2).rgb, vec3(2.2)); float l6 = max(dot(w6, LU), 0.004), l3 = l6 * pow(max(lw / l6, 0.05), mix(0.75, 0.4, gorge)); vec3 hue = mix(wd / lw, mix(w6 / l6, vec3(1.13, 0.98, 0.80), 0.55), mix(0.35, 0.8, gorge));
+            float wv = vW.y * 0.062 + vnoise(vec2(vW.y * 0.021, 7.0)) * 4.5 + vnoise(vW.xz * 0.009) * 2.2, lf = fract(wv), brk = smoothstep(0.40, 0.70, vnoise(vec2((vW.x + vW.z) * 0.017, floor(wv) * 3.7))) * 0.8, rk = (gB.a - 0.5) * 1.5 + (gA.a - 0.5) * 1.0;
+            col = mix(col, hue * l3 * exp(rk) * (0.74 + 0.52 * vnoise(vec2((vW.x - vW.z) * 0.035, vW.y * 0.06))) * (0.9 + 0.24 * smoothstep(0.55, 0.98, lf) * brk - 0.22 * smoothstep(0.42, 0.0, lf) * brk), st * 0.98); } }
+        #endif
+        #ifdef GW_FIELDS
+        // the farmland of June 1944: each field has its own number and the direction it was worked in (tools/normandy_fields.py). Hay lies in windrows, beet and potatoes
+        // stand in rows over brown earth, corn sways, and the pastures are tufted, grazed and full of buttercups and daisies
+        { const vec3 LV = vec3(0.3, 0.55, 0.15); float l1 = dot(col, LV); col = max(mix(vec3(l1), col, 1.24), 0.0) * mix(1.0, 0.74, smoothstep(0.10, 0.42, l1));
+          if (gClose > 0.0) {
+            vec3 wd = pow(texture2D(uPhoto, (vW.xz - uPhotoRect.xy) / uPhotoRect.zw, 3.2).rgb, vec3(2.2)); float lw = max(dot(wd, LV), 0.004), track = smoothstep(1.35, 1.9, l1 / lw), woody = texture2D(uWood, (vW.xz - uPhotoRect.xy) / uPhotoRect.zw).r, ok = gClose * (1.0 - track) * (1.0 - smoothstep(0.3, 0.6, woody)) * smoothstep(0.95, 0.985, n.y);
+            vec2 jq = (vec2(vnoise(vW.xz * 0.31), vnoise(vW.xz * 0.31 + 40.0)) - 0.5) * 11.0; vec3 fd = texture2D(uFields, (vW.xz + jq - uPhotoRect.xy) / uPhotoRect.zw).rgb;
+            if (ok > 0.01) { float th = 0.5 * atan(fd.g - 0.50196, fd.r - 0.50196), id = fd.b, px = length(fwidth(vW.xz)); vec2 across = vec2(-sin(th), cos(th)); float d = dot(vW.xz, across) + (vnoise(vW.xz * 0.05) - 0.5) * 1.6, clump = vnoise(vW.xz * 0.33 + id * 50.0) * 0.6 + vnoise(vW.xz * 1.1 + 7.0) * 0.4;
+              float hay = step(id, 0.17) * smoothstep(0.045, 0.10, lw), row = step(0.17, id) * step(id, 0.25), corn = step(0.25, id) * step(id, 0.36) * smoothstep(0.04, 0.08, lw), past = 1.0 - max(max(hay, row), corn);
+              if (hay > 0.0) { float w = abs(fract(d / 4.4) - 0.5) * 2.0, wr = smoothstep(0.52, 0.12, w + (clump - 0.5) * 0.55) * (1.0 - smoothstep(0.6, 2.2, px)); col = mix(col, mix(col * vec3(0.86, 0.94, 0.72), vec3(0.215, 0.195, 0.098) * (0.7 + 0.6 * clump), wr), hay * ok * 0.85); gBump += wr * 0.9 * hay * ok; }
+              if (row > 0.0) { float w = abs(fract(d / 0.85) - 0.5) * 2.0, k = 1.0 - smoothstep(0.18, 0.55, px), rw = mix(0.5, smoothstep(0.75, 0.25, w + (clump - 0.5) * 0.5), k); col = mix(col, mix(vec3(0.098, 0.068, 0.042) * (0.75 + 0.5 * clump), vec3(0.050, 0.082, 0.026) * (0.7 + 0.7 * clump), rw), ok * 0.80); gBump += (rw - 0.5) * 0.7 * k * ok; }
+              if (corn > 0.0) { float gu = gust(vW.xz), st = vnoise(vec2(d * 1.9, dot(vW.xz, vec2(across.y, -across.x)) * 0.25)); col = mix(col, vec3(0.150, 0.140, 0.052) * (0.72 + 0.36 * st + 0.22 * gu + 0.2 * (gA.r - 0.5)), corn * ok * 0.75); }
+              if (past > 0.0) { float tuft = smoothstep(0.52, 0.74, vnoise(vW.xz * 0.55 + 3.0) * 0.6 + vnoise(vW.xz * 1.6) * 0.4), lush = vnoise(vW.xz * 0.045 + id * 30.0); col *= mix(vec3(1.0), mix(vec3(1.10, 1.04, 0.82), vec3(0.72, 0.90, 0.62), lush), past * ok * 0.8); col *= 1.0 - 0.30 * tuft * past * ok; gBump += tuft * 0.5 * past * ok;
+                if (gdist < 170.0 && vW.y > ${(Math.max(...WATERS.map((w) => w.level)) + 0.25).toFixed(2)}) { vec2 fq = vW.xz * 2.6, fi = floor(fq); float fh = hash12(fi), drift_ = smoothstep(0.52, 0.72, vnoise(vW.xz * 0.09 + 21.0)); if (fh > 1.0 - 0.16 * drift_) { float pet = smoothstep(0.32, 0.12, length(fract(fq) - 0.5 - (vec2(hash12(fi + 7.0), hash12(fi + 13.0)) - 0.5) * 0.5)); col = mix(col, fract(fh * 61.0) > 0.4 ? vec3(0.52, 0.40, 0.03) : vec3(0.56, 0.57, 0.52), pet * past * ok * (1.0 - smoothstep(60.0, 170.0, gdist)) * 0.85); } } }
+            } } }
+        #endif
         #ifndef GW_FAST
         // every tuft and stone catches the light on its own side
         if (gClose > 0.0) { vec3 qx = dFdx(vW), qy = dFdy(vW), q1 = cross(qy, n), q2 = cross(n, qx); float dt = dot(qx, q1), hg = gBump * 0.42; sun = mix(sun, max(dot(normalize(abs(dt) * n - sign(dt) * (dFdx(hg) * q1 + dFdy(hg) * q2)), uSunDir), 0.0) * 1.12, gClose * 0.8); }
@@ -224,7 +252,16 @@ function makeMaterial(uniforms, photoTex) {
           float gd = length(cameraPosition - vW);
           if (gd < 3200.0) {
             vec3 gn = normalize(vN), gw = pow(abs(gn), vec3(5.0)); gw /= (gw.x + gw.y + gw.z); gw = max(gw - 0.2, 0.0); gw /= (gw.x + gw.y + gw.z);
-            float st = smoothstep(0.13, 0.42, 1.0 - gn.y), farK = 1.0 - smoothstep(2200.0, 3200.0, gd), nearK = 1.0 - smoothstep(160.0, 520.0, gd);
+            
+            #ifdef GW_CANOPY
+            // (the photos of the gorge country were taken over sheer walls and are drawn out already: there the rock is rebuilt on gentler slopes too)
+            float gorge = 1.0 - smoothstep(1900.0, 900.0, vW.x) * smoothstep(-700.0, 100.0, vW.z), st = smoothstep(mix(0.10, 0.045, gorge), mix(0.27, 0.15, gorge), 1.0 - gn.y + (vnoise(vW.xz * 0.045) - 0.5) * 0.06);
+            { vec3 wd = pow(texture2D(uPhoto, (vW.xz - uPhotoRect.xy) / uPhotoRect.zw, 3.0).rgb, vec3(2.2)); float lw = dot(wd, vec3(0.3, 0.55, 0.15)), l0 = dot(col, vec3(0.3, 0.55, 0.15)), q = l0 / max(lw, 0.004);      // the photo's own trees and their shadows, painted flat on the ground, are lifted out: real ones stand here
+              col = mix(col, mix(col, wd * max(l0, 0.002) / max(lw, 0.004), 0.6) * pow(clamp(q, 0.12, 1.0), -0.62) * pow(max(q, 1.0), -0.35), 0.9); col = mix(col, wd, gorge * 0.6); }
+            #else
+            float st = smoothstep(0.13, 0.42, 1.0 - gn.y);
+            #endif
+            float farK = 1.0 - smoothstep(2200.0, 3200.0, gd), nearK = 1.0 - smoothstep(160.0, 520.0, gd);
             #ifdef GW_GROUND
             nearK *= st;      // (the scans have done the gentle ground)
             #endif
@@ -236,15 +273,34 @@ function makeMaterial(uniforms, photoTex) {
               float rocky = smoothstep(0.15, 0.4, 1.0 - gn.y);
               float gv = mix(g2.g, g2.r, rocky), cv = mix(g3.g, g3.r, rocky);
               if (st * farK > 0.01) {
+              #ifdef GW_CANOPY
+              vec3 broad = pow(texture2D(uPhoto, (vW.xz - uPhotoRect.xy) / uPhotoRect.zw, 3.6 + 1.2 * st).rgb, vec3(2.2)) * (0.72 + 0.56 * vnoise(vec2((vW.x - vW.z) * 0.02, vW.y * 0.035 + vnoise(vW.xz * 0.011) * 2.0)));      // (only its wide colour: anything finer is drawn out down the face)
+              { vec3 w6 = pow(texture2D(uPhoto, (vW.xz - uPhotoRect.xy) / uPhotoRect.zw, 6.2).rgb, vec3(2.2)); const vec3 LU = vec3(0.3, 0.55, 0.15); float l3 = dot(broad, LU), l6 = max(dot(w6, LU), 0.004); l3 = l6 * pow(max(l3 / l6, 0.05), mix(0.75, 0.4, gorge)); vec3 hue = mix(broad / max(dot(broad, LU), 0.002), mix(w6 / l6, vec3(1.13, 0.98, 0.80), 0.55), mix(0.35, 0.8, gorge)); broad = hue * l3; }      // stone keeps to its own few colours
+              #else
               vec3 broad = pow(texture2D(uPhoto, (vW.xz - uPhotoRect.xy) / uPhotoRect.zw, 1.0 + 2.6 * st).rgb, vec3(2.2));
+              #endif
               vec3 pb = pow(max(broad, 0.0), vec3(1.0 / 2.2)); float grn = smoothstep(0.0, 0.05, pb.g - max(pb.r, pb.b));
               // bedding: rock lies in layers that keep their height round the hill; green slopes get tufts and hollows
               float lay = vnoise(vec2(vW.y * 0.16 + vnoise(vW.xz * 0.012) * 5.0, (vW.x + vW.z) * 0.006)) * 0.6 + vnoise(vec2(vW.y * 0.55 + vnoise(vW.xz * 0.03) * 4.0, (vW.x - vW.z) * 0.01)) * 0.4;
               // big shapes first: ledges a few metres deep, broken along their length, each with a dark foot; then joints running down through them
               float wv = vW.y * 0.085 + vnoise(vW.xz * 0.009) * 2.6 + vnoise(vW.xz * 0.035) * 0.9, lf = fract(wv), brk = smoothstep(0.32, 0.6, vnoise(vec2((vW.x + vW.z) * 0.021, floor(wv) * 3.7))), jt = abs(vnoise(vec2((vW.x - vW.z) * 0.05 + vnoise(vW.xz * 0.02) * 2.0, vW.y * 0.012)) - 0.5);
+              #ifdef GW_CANOPY
+              wv = vW.y * 0.062 + vnoise(vec2(vW.y * 0.021, 7.0)) * 4.5 + vnoise(vW.xz * 0.009) * 2.2 + vnoise(vW.xz * 0.05) * 0.5; lf = fract(wv); brk = smoothstep(0.40, 0.70, vnoise(vec2((vW.x + vW.z) * 0.017, floor(wv) * 3.7))) * 0.8;      // (beds of uneven thickness that come and go)
+              #endif
               float ledge = (0.9 + 0.26 * smoothstep(0.55, 0.98, lf) * brk - 0.24 * smoothstep(0.42, 0.0, lf) * brk) * (1.0 - 0.2 * smoothstep(0.09, 0.0, jt) * brk) * (0.9 + 0.2 * lay);
-              vec3 face = mix(broad, col, 0.12) * clamp(-0.1 + cv * 2.2, 0.26, 2.1) * mix(ledge, 0.8 + 0.4 * vnoise(vW.xz * 0.21 + vW.y * 0.1), grn);
-              col = mix(col * mix(1.0, clamp(0.3 + gv * 1.4, 0.45, 1.6), nearK * 0.85), face, st * farK * 0.9);
+              
+              #ifdef GW_CANOPY
+              vec3 face = broad *
+              #else
+              vec3 face = mix(broad, col, 0.12) *
+              #endif
+               clamp(-0.1 + cv * 2.2, 0.26, 2.1) * mix(ledge, 0.8 + 0.4 * vnoise(vW.xz * 0.21 + vW.y * 0.1), grn);
+              col = mix(col * mix(1.0, clamp(0.3 + gv * 1.4, 0.45, 1.6), nearK * 0.85), face, st * farK *
+              #ifdef GW_CANOPY
+              0.98);
+              #else
+              0.9);
+              #endif
               } else col *= mix(1.0, clamp(0.3 + gv * 1.4, 0.45, 1.6), nearK * 0.85);
               // and it catches the light unevenly
               float bv = mix(r2.g * 0.42 + r3.g * 0.58, r2.r * 0.42 + r3.r * 0.58, rocky); if (st <= 0.01) bv = mix(r2.g, r2.r, rocky);
@@ -469,9 +525,10 @@ function makeMaterial(uniforms, photoTex) {
         // rain: wet ground reads darker
         col *= 1.0 - 0.22 * uWet * (1.0 - snowAmt);
         // and on flat ground the wet surface and puddles catch the sky
-        // only a few, on really flat bare ground (roads, yards, field tracks), soft-edged, and faint
-        if (uWet > 0.001) {
-          puddle = uWet * flatness * flatness * (1.0 - veg * 0.8) * smoothstep(0.60, 0.74, vnoise(p * 0.22) * 0.72 + vnoise(p * 0.9) * 0.28) * (1.0 - snowAmt) * (1.0 - conifer) * (1.0 - smoothstep(260.0, 700.0, camD));      // (further off they are smaller than a pixel)
+        // only a few, in the dips of bare ground (tracks, yards, ruts), hardly any in the grass; as the ground dries they draw in and are gone
+        if (uWet > 0.001 && flatness > 0.5 && camD < 420.0) {
+          float soil = smoothstep(0.022, -0.012, pg.g - pg.r) * (1.0 - veg) * (1.0 - conifer), dip = vnoise(p * 0.13 + 5.0) * 0.50 + vnoise(p * 0.41) * 0.32 + vnoise(p * 1.7) * 0.18, level = 0.93 - 0.20 * uWet + (1.0 - soil) * 0.13;
+          puddle = smoothstep(level, level + 0.05, dip) * smoothstep(0.985, 0.997, n.y) * smoothstep(0.05, 0.4, uWet) * (1.0 - snowAmt) * (1.0 - smoothstep(180.0, 420.0, camD));
           col *= 1.0 - 0.35 * puddle;
         }
         }
@@ -495,12 +552,19 @@ function makeMaterial(uniforms, photoTex) {
         // every gentle slope, which also hides where the aerial photos were joined or mirrored
         if (uCanopyOn > 0.5) {
           { vec2 fu = (vW.xz - uCanopyRect.xy) / uCanopyRect.zw; float wood = fu.x > 0.0 && fu.y > 0.0 && fu.x < 1.0 && fu.y < 1.0 ? texture2D(uCanopy, fu).b : 0.0, ny = normalize(vN).y, fd = length(cameraPosition - vW);
-            float n1 = vnoise(vW.xz * 0.0045 + 11.0) * 0.55 + vnoise(vW.xz * 0.019 + 3.0) * 0.3 + vnoise(vW.xz * 0.083) * 0.15, dry = smoothstep(1900.0, 900.0, vW.x) * smoothstep(-700.0, 100.0, vW.z), flat_ = smoothstep(0.62, 0.9, ny + (n1 - 0.5) * 0.25);
+            float n1 = vnoise(vW.xz * 0.0045 + 11.0) * 0.55 + vnoise(vW.xz * 0.019 + 3.0) * 0.3 + vnoise(vW.xz * 0.083) * 0.15, dry = smoothstep(1900.0, 900.0, vW.x) * smoothstep(-700.0, 100.0, vW.z), flat_ = smoothstep(0.74, 0.92, ny + (n1 - 0.5) * 0.10 + (vnoise(vec2((vW.x + vW.z) * 0.05, vW.y * 0.16)) - 0.5) * 0.14);      // (on the steeps grass keeps to the ledges)
             float cov = max(wood * smoothstep(0.55, 0.8, ny), smoothstep(0.36, 0.62, n1) * flat_ * mix(0.88, 0.5, dry));
             // photo patches with a blue cast or bleached pale: meadow grows over them, and what stays bare on the steeps turns to warm stone
-            float lm = dot(col, vec3(0.3, 0.55, 0.15)), land = smoothstep(58.0, 66.0, vW.y) * (1.0 - dry), cold = smoothstep(0.02, 0.2, (col.b - col.r) / (lm + 0.02)) * land, pale = smoothstep(0.07, 0.17, dot(lo, vec3(0.3, 0.55, 0.15))) * land; col = mix(col, lm * vec3(1.1, 1.0, 0.8), cold * 0.85); cov = max(cov, max(cold * 0.95, pale * 0.93) * smoothstep(0.55, 0.78, ny + (n1 - 0.5) * 0.3));
-            if (cov > 0.01) { vec3 f1 = pow(texture2D(uFloor, vW.xz / 7.3).rgb, vec3(2.2)), f2 = pow(texture2D(uFloor, mat2(0.8, 0.6, -0.6, 0.8) * vW.xz / 41.0).rgb, vec3(2.2)); vec3 lit = mix(f1, vec3(0.096, 0.1, 0.035), smoothstep(200.0, 900.0, fd)) * (0.45 + 4.2 * f2.g);
-              float gr = smoothstep(0.35, 0.7, vnoise(vW.xz * 0.031 + 21.0)); lit *= mix(vec3(0.85, 0.72, 0.62), vec3(0.4, 0.75, 0.33), mix(gr, 0.78 + 0.22 * gr, 1.0 - wood)); col = mix(col, lit, cov * (mix(0.55, 0.9, pale) + mix(0.45, 0.1, pale) * smoothstep(0.1, 0.5, f2.g * 3.0 + n1 - 0.4))); } }
+            float lm = dot(col, vec3(0.3, 0.55, 0.15)), land = smoothstep(58.0, 66.0, vW.y) * (1.0 - dry), wide = dot(pow(texture2D(uPhoto, (vW.xz - uPhotoRect.xy) / uPhotoRect.zw, 3.2).rgb, vec3(2.2)), vec3(0.3, 0.55, 0.15)), cold = smoothstep(0.02, 0.2, (col.b - col.r) / (lm + 0.02)) * land, pale = smoothstep(0.07, 0.17, wide) * land; col = mix(col, lm * vec3(1.1, 1.0, 0.8), cold * 0.85); cov = max(cov, max(cold * 0.95, pale * 0.93) * smoothstep(0.72, 0.90, ny + (n1 - 0.5) * 0.12));
+            if (cov > 0.01) {
+              // turf: the litter scan read twice, turned, so its repeats never line up; clumps of a few metres, then broad swards of fresh, olive, mossy and straw-dry grass
+              vec2 t1 = mat2(0.93, 0.37, -0.37, 0.93) * vW.xz / 6.1, t2 = mat2(0.31, -0.95, 0.95, 0.31) * vW.xz / 9.7 + 0.31; float pick = smoothstep(0.38, 0.62, vnoise(vW.xz * 0.13 + 31.0));
+              vec3 f1 = pow(mix(texture2D(uFloor, t1).rgb, texture2D(uFloor, t2).rgb, pick), vec3(2.2)), f2 = pow(texture2D(uFloor, mat2(0.8, 0.6, -0.6, 0.8) * vW.xz / 31.0 + vnoise(vW.xz * 0.02) * 0.4).rgb, vec3(2.2));
+              float fl = dot(f1, vec3(0.3, 0.55, 0.15)), clump = vnoise(vW.xz * 0.42 + 3.0) * 0.55 + vnoise(vW.xz * 1.15) * 0.45, sw = vnoise(vW.xz * 0.0085 + 50.0) * 0.6 + vnoise(vW.xz * 0.037 + 9.0) * 0.4, dryer = vnoise(vW.xz * 0.0052 + 80.0) * 0.6 + vnoise(vW.xz * 0.061 + 4.0) * 0.4;
+              vec3 turf = mix(vec3(0.052, 0.074, 0.022), vec3(0.090, 0.104, 0.036), smoothstep(0.3, 0.7, sw)); turf = mix(turf, vec3(0.150, 0.128, 0.058), smoothstep(0.56, 0.80, dryer + (clump - 0.5) * 0.25) * 0.75); turf = mix(turf, vec3(0.036, 0.058, 0.024), smoothstep(0.55, 0.85, 1.0 - sw + (clump - 0.5) * 0.4) * 0.55);
+              float fineK = smoothstep(700.0, 120.0, fd); vec3 lit = turf * mix(1.0, clamp(0.30 + fl * 9.5, 0.35, 2.3), fineK) * (0.80 + 1.0 * clamp(f2.g * 2.2, 0.0, 0.45)) * mix(1.0, 0.68 + 0.64 * clump, smoothstep(900.0, 200.0, fd));
+              lit = mix(lit, f1 * vec3(1.05, 0.80, 0.62) * (0.5 + 3.4 * f2.g), wood * (0.35 + 0.65 * smoothstep(0.35, 0.7, vnoise(vW.xz * 0.031 + 21.0))));      // needles and earth under the sequoias
+              col = mix(col, lit, cov * (mix(0.55, 0.9, pale) + mix(0.45, 0.1, pale) * smoothstep(0.1, 0.5, f2.g * 3.0 + n1 - 0.4))); } }
           vec2 cuv = (vW.xz - uCanopyRect.xy) / uCanopyRect.zw;
           if (cuv.x > 0.0 && cuv.y > 0.0 && cuv.x < 1.0 && cuv.y < 1.0) {
             vec4 cn = texture2D(uCanopy, cuv);
@@ -583,6 +647,8 @@ export function buildTiledTerrain(uniforms, { compress, fast, spacing, overviewT
   }
   if (canopy) { base.defines.GW_CANOPY = ''; base.uniforms.uFloor = { value: loadTex(stamped(detailTex.replace(/[^/]+$/, 'floor.webp')), { neutral: [116, 96, 48], aniso: 4 }) }; }         // Canyon of Wonders: the sequoias' shade on the ground
   if (CHAPTER !== 'lapland' && (!canopy || fast || isMobile)) { base.defines.GW_GROUND = ''; base.uniforms.uGround = { value: groundTex(isMobile ? 2 : fast ? 4 : 8) }; base.uniforms.uWood = { value: canopy ? new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) : loadTex(stamped((hiBase || 'data/kander/tiles_hi/').replace('tiles_hi/', 'wood.webp')), { flipY: false, neutral: [0, 0, 0], wrap: false }) }; if (canopy) base.uniforms.uWood.value.needsUpdate = true; base.uniforms.uUnshade = { value: canopy ? 0 : isMobile ? 0.5 : 0.9 }; }      // (phones draw no tree shadows of their own: there half of the photo's stay)
+  if (canopy && fast && !isMobile) base.defines.GW_ROCKFACE = '';
+  if (CHAPTER === 'normandy' && !isMobile) { const f = loadTex(stamped('data/normandy/fields.webp'), { flipY: false, neutral: [255, 128, 128], wrap: false }); f.magFilter = f.minFilter = THREE.NearestFilter; f.generateMipmaps = false; base.uniforms.uFields = { value: f }; base.defines.GW_FIELDS = ''; }
   const placeholder = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1);
   placeholder.needsUpdate = true;
   const group = new THREE.Group();

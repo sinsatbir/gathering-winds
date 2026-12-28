@@ -77,7 +77,7 @@ export class Flora {
           float lod = max(0.0, log2(max(length(dx * vec2(4096.0, 2496.0)), length(dy * vec2(4096.0, 2496.0))))), a = d.b * (1.0 + 0.22 * lod); a = clamp((a - 0.42) / max(fwidth(a), 0.12) + 0.5, 0.0, 1.0); if (a < mix(mix(0.5, 0.12 + 0.76 * di, uTAA), 0.08, uMSAA)) discard; if (!xf) alb = textureGrad(tPl, uv, dx * GRD, dy * GRD).rgb;
           
           alb *= alb * (0.63 + 0.4 * alb); float tn = vTn;
-          alb = mix(vec3(dot(alb, vec3(0.3, 0.59, 0.11))), alb, 0.86); alb *= mix(vec3(0.88, 1.0, 0.9), vec3(1.14, 1.12, 0.82), tn * 0.7 + 0.3 * vS.x) * (0.95 + 0.4 * vS.x);
+          alb = mix(vec3(dot(alb, vec3(0.3, 0.59, 0.11))), alb, k > 10.5 ? 0.66 : 0.80); alb *= mix(vec3(0.74, 0.92, 0.86), vec3(1.04, 1.05, 0.80), tn * 0.55 + 0.45 * fract(vS.x * 3.7)) * (0.74 + 0.42 * vS.x);      // (stand to stand and tree to tree from blue-green to a warm olive, none of them lime)
           vec2 xy = d.rg * 2.0 - 1.0; vec3 n = normalize(vR * xy.x + vU * xy.y + vT * sqrt(max(0.06, 1.0 - dot(xy, xy)))); n = normalize(n + vec3(0.0, 0.25, 0.0) + vR * (vC.x - 0.5) * 0.7);
           vec3 v = normalize(cameraPosition - vW); float low = smoothstep(1.0, 0.35, vC.y), ao = mix(0.55, 1.0, low);
           vec3 c = leafLight(alb * 1.55, n, v, vS.y * vS.z, ao * mix(0.6, 1.0, vS.z), 0.34) * max(uPhotoLight.g / 1.9, 0.24);

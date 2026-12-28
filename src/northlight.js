@@ -73,24 +73,18 @@ export class Aurora {
 export function snowMaterial(uniforms, landTex) {
   const P = `data/lapland/`, a = loadTex(stamped(PHOTO.groundA || `${P}ground_a.webp`), { neutral: [128, 128, 128], flipY: false, wrap: false, aniso: 8 });
   return new THREE.ShaderMaterial({
-    uniforms: Object.assign({}, uniforms, { uPhoto: { value: landTex }, uGA: { value: a }, uPhotoRect: { value: new THREE.Vector4(PHOTO.x0, PHOTO.z0, PHOTO.w, PHOTO.h) } }),
+    uniforms: Object.assign({}, uniforms, { uPhoto: { value: landTex }, uGA: { value: a }, uSnow: { value: loadTex(stamped(`${P}textures/snow.webp`), { neutral: [128, 128, 110], flipY: false, aniso: 8 }) }, uTracks: { value: loadTex(stamped(`${P}textures/tracks.webp`), { neutral: [128, 128, 0], flipY: false, aniso: 4 }) }, uPhotoRect: { value: new THREE.Vector4(PHOTO.x0, PHOTO.z0, PHOTO.w, PHOTO.h) } }),
     vertexShader: /* glsl */ `
       varying vec3 vW; varying vec3 vN;
       void main(){ vW = position; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
       precision highp float; varying vec3 vW; varying vec3 vN;
-      uniform sampler2D uPhoto, uGA; uniform vec4 uPhotoRect; uniform float uTreeFar, uTAA, uFr; uniform vec4 uRing;
+      uniform sampler2D uPhoto, uGA, uSnow, uTracks; uniform vec4 uPhotoRect; uniform float uTreeFar, uTAA, uFr; uniform vec4 uRing;
       ${NOISE}
       ${ATMOS}
       ${SHADOW}
       ${AUR}
       ${LAMPS}
-      // drifts and wind ribs: heights in metres. The wind blows from the west; ribs are long across it, sharp on the lee side
-      float drift(vec2 p, float rib, float fine){
-        vec2 q = vec2(p.x * 0.96 + p.y * 0.28, p.y * 0.96 - p.x * 0.28); q.y += 3.5 * vnoise(p * 0.045);
-        float a = vnoise(p * 0.055) * 1.1, b = vnoise(q * vec2(0.22, 0.075)), s = vnoise(q * vec2(0.95, 0.26) + 7.0); a += b * 0.75 + rib * (1.0 - abs(2.0 * s - 1.0)) * 0.36;
-        if (fine > 0.0) a += fine * (rib * (1.0 - abs(2.0 * vnoise(q * vec2(3.1, 0.8)) - 1.0)) * 0.085 + vnoise(p * 2.6) * 0.05);
-        return a; }
       // distance to the nearest fracture between plates of ice, in cells
       float plates(vec2 p){ vec2 i = floor(p), f = fract(p), mr = vec2(0.0), mg = vec2(0.0); float md = 8.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(float(x), float(y)), o = vec2(hash12(i + g), hash12(i + g + 37.0)), r = g + o - f; float d = dot(r, r); if (d < md) { md = d; mr = r; mg = g; } }
         md = 8.0; for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) { vec2 g = mg + vec2(float(x), float(y)), o = vec2(hash12(i + g), hash12(i + g + 37.0)), r = g + o - f; if (dot(mr - r, mr - r) > 0.0001) md = min(md, dot(0.5 * (mr + r), normalize(r - mr))); } return md; }
@@ -103,10 +97,16 @@ export function snowMaterial(uniforms, landTex) {
         float trod = trodAt(vW.xz); if (trod > 0.0) { trod = smoothstep(0.25, 0.75, trod + 0.5 * (vnoise(vW.xz * 0.35) - 0.5)); }
         // runner tracks round the nearest home: two grooves and the scuffed line of hooves between them, a few rounds deep
         { vec2 q = vW.xz - uRing.xy; float r0 = length(q); if (r0 < uRing.z * 1.4 && r0 > uRing.z * 0.6 && foot < 2.5) { float e0 = r0 - uRing.z * (1.0 + 0.07 * sin(3.0 * atan(q.y, q.x) + uRing.w)) + 0.5 * (vnoise(vW.xz * 0.08) - 0.5), w = 0.32 + foot * 0.6, k = 0.0; for (int i = 0; i < 2; i++) { float e = e0 + (i == 0 ? 0.0 : 0.9 + 1.3 * (vnoise(vW.xz * 0.03 + 5.0) - 0.5)); k = max(k, smoothstep(w, 0.0, abs(abs(e) - 1.15)) * (i == 0 ? 1.0 : 0.6)); } k = max(k, 0.55 * smoothstep(1.5, 0.5, abs(e0)) * smoothstep(0.35, 0.65, vnoise(vW.xz * 0.9))); trod = max(trod, k * (1.0 - smoothstep(1.0, 2.5, foot)) * 1.5); } }
-        // the small shape of the snow, read as a slope
-        if (nearK > 0.002) {
-          float rib = mix(0.25, 1.0, max(scour, lake * 0.9)) * (1.0 - cov), s = 0.35, h0 = drift(vW.xz, rib, fineK), hx = drift(vW.xz + vec2(s, 0.0), rib, fineK), hz = drift(vW.xz + vec2(0.0, s), rib, fineK);
-          vec2 g = vec2(hx - h0, hz - h0) / s * nearK * mix(0.62, 0.3, lake) * (1.0 + 0.8 * cov) * (1.0 - 0.7 * trod); if (trod > 0.01 && fineK > 0.0) { vec2 p2 = vW.xz * 1.15; float f0 = vnoise(p2) + 0.5 * vnoise(p2 * 2.3 + 3.0); g += trod * fineK * 0.34 * vec2(vnoise(p2 + vec2(0.4, 0.0)) + 0.5 * vnoise(p2 * 2.3 + vec2(3.9, 3.0)) - f0, vnoise(p2 + vec2(0.0, 0.4)) + 0.5 * vnoise(p2 * 2.3 + vec2(3.0, 3.9)) - f0); } n = normalize(vec3(n.x - g.x * n.y, n.y, n.z - g.y * n.y));
+        // the small shape of the snow, read as a slope: great drifts, then ribs the wind has cut (tools/snow), long along the wind and blunt towards it, then their ripples. Deep and soft among the trees, hard and sharp on the open fell
+        float dip = 0.0, print_ = 0.0;
+        if (dist < 3200.0) {
+          const mat2 R1 = mat2(0.956, 0.292, -0.292, 0.956), R2 = mat2(0.978, -0.208, 0.208, 0.978); vec2 P = vW.xz + 5.0 * vec2(vnoise(vW.xz * 0.011), vnoise(vW.xz * 0.013 + 9.0));
+          float open = 1.0 - smoothstep(0.05, 0.6, cov), rib = mix(0.55, 1.25, max(scour, lake * 0.55)) * mix(0.30, 1.0, open), far = 1.0 - smoothstep(1800.0, 3200.0, dist);
+          vec3 a0 = texture2D(uSnow, R1 * P / 211.0).rgb, a1 = texture2D(uSnow, P / 47.0 + 0.37).rgb; vec2 g = ((a0.rg - 0.50196) * R1 * 1.15 * (1.0 - 0.5 * lake) + (a1.rg - 0.50196) * 1.75 * rib) * far; dip = ((a0.b - 0.42) * 0.8 + (a1.b - 0.42) * rib) * far;
+          if (dist < 520.0) { float k = 1.0 - smoothstep(240.0, 520.0, dist); vec3 a2 = texture2D(uSnow, R2 * P / 11.3).rgb; g += (a2.rg - 0.50196) * R2 * 1.7 * max(rib, 0.5) * k; dip += (a2.b - 0.42) * 0.5 * rib * k; }
+          // who went by: skis, a fox and a hare, reindeer, snowshoes; here and there, and never where it is steep, wooded or trodden already
+          if (dist < 290.0 && ice < 0.3 && trod < 0.2) { vec2 cp = vW.xz / 46.0, ci = floor(cp), cf = (cp - ci - 0.5) * 46.0; float h1 = hash12(ci + 3.0), h2 = hash12(ci + 51.0); if (h1 < 0.42) { float an = h2 * 6.2832; mat2 T = mat2(cos(an), sin(an), -sin(an), cos(an)); vec2 tq = T * cf / 40.0; if (max(abs(tq.x), abs(tq.y)) < 0.5) { float w4 = floor(h1 / 0.42 * 4.0); vec2 qd = vec2(mod(w4, 2.0), floor(w4 / 2.0)); vec3 tk = textureGrad(uTracks, (tq + 0.5 + qd) * 0.5, T * dFdx(vW.xz) / 80.0, T * dFdy(vW.xz) / 80.0).rgb; float tkK = (1.0 - smoothstep(150.0, 290.0, dist)) * smoothstep(0.30, 0.12, 1.0 - n.y) * (1.0 - smoothstep(0.35, 0.7, cov)); g = mix(g, g * 0.6 + (tk.rg - 0.50196) * T * 3.6, min(1.0, tk.b * 2.0 + 0.4) * tkK); print_ = tk.b * tkK; } } }
+          g *= 1.0 - 0.7 * trod; if (trod > 0.01 && fineK > 0.0) { vec2 p2 = vW.xz * 1.15; float f0 = vnoise(p2) + 0.5 * vnoise(p2 * 2.3 + 3.0); g += trod * fineK * 0.34 * vec2(vnoise(p2 + vec2(0.4, 0.0)) + 0.5 * vnoise(p2 * 2.3 + vec2(3.9, 3.0)) - f0, vnoise(p2 + vec2(0.0, 0.4)) + 0.5 * vnoise(p2 * 2.3 + vec2(3.0, 3.9)) - f0); } n = normalize(vec3(n.x - g.x * n.y, n.y, n.z - g.y * n.y));
         }
         // what shows through the snow: rock on the steeps and the blown crests, dark in the moonlight, dusted white on every ledge
         float fA = smoothstep(0.22, 1.1, foot), fB = smoothstep(0.08, 0.45, foot);           // from high up the small breaks run together instead of sparkling
@@ -119,6 +119,7 @@ export function snowMaterial(uniforms, landTex) {
             led += wk * (vnoise(vec2(vW.y * 0.34 + wv, al * 0.045)) * 0.6 + mix(vnoise(vec2(vW.y * 1.1, al * 0.12)), 0.5, fA) * 0.4); chute += wk * (vnoise(vec2(al * 0.10, vW.y * 0.012 + 3.0)) * 0.6 + mix(vnoise(vec2(al * 0.33, vW.y * 0.04)), 0.5, fA * 0.7) * 0.4); }
           float stp = 1.0 - n.y; stone *= 0.7 + 0.6 * smoothstep(0.35, 0.6, led); stone = mix(stone, snow * 0.96, clamp((smoothstep(0.46, 0.70, led + 0.25 * (vnoise(vW.xz * 0.21) - 0.5)) * 0.8 + smoothstep(0.52, 0.78, chute) * 0.55) * smoothstep(0.75, 0.35, stp), 0.0, 0.9)); }
         vec3 alb = mix(snow, stone, rock * 0.95); alb *= 1.0 - trod * (0.07 + 0.10 * vnoise(vW.xz * 0.6) + 0.06 * vnoise(vW.xz * 2.1) * nearK);
+        alb *= 1.0 + 0.16 * clamp(dip, -0.6, 0.6) * (1.0 - rock); alb *= mix(vec3(1.0), vec3(0.52, 0.64, 0.82), print_);      // (hollows and footprints are a shade deeper and bluer)
         // light: the moon wraps a little round soft snow, the sky fills from above, hollows keep their blue
         float sh = sunShadow(vW + vec3(0.0, 1.2, 0.0), 0.0006); if (dist < 420.0) sh = 0.34 * sh + 0.22 * (sunShadow(vW + vec3(0.9, 1.2, 0.4), 0.0006) + sunShadow(vW + vec3(-0.8, 1.2, 0.6), 0.0006) + sunShadow(vW + vec3(0.1, 1.2, -1.0), 0.0006)); float nl = dot(n, uSunDir), wrap = clamp((nl + 0.10) / 1.10, 0.0, 1.0), cs = cloudShadow(vW.xz);
         float ao = mix(0.62, 1.10, smoothstep(0.12, 0.85, op)) * (1.0 - 0.42 * cov);

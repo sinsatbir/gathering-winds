@@ -18,7 +18,7 @@ const vn = (x, z) => {            // smooth value noise for the crest height
 
 // what the body and its leaves share: hedge to hedge the green changes (hawthorn, hazel, holly, bramble), and how light falls on it
 const LEAF = /* glsl */`
-  vec3 leafTone(vec2 p) { float t = vnoise(p * 0.012), u = vnoise(p * 0.11 + 5.0); return mix(mix(vec3(0.062, 0.088, 0.040), vec3(0.105, 0.125, 0.052), t), vec3(0.120, 0.112, 0.055), smoothstep(0.62, 0.9, u) * 0.6); }
+  vec3 leafTone(vec2 p) { float t = vnoise(p * 0.012), u = vnoise(p * 0.11 + 5.0); return mix(mix(vec3(0.050, 0.080, 0.030), vec3(0.088, 0.118, 0.042), t), vec3(0.108, 0.106, 0.046), smoothstep(0.62, 0.9, u) * 0.6); }
   vec3 leafLight(vec3 n, float ao) { float sun = max(dot(n, uSunDir), 0.0); return (uSkyColor * (2.0 + 0.8 * n.y) + uSunColor * 0.52 * sun * (1.0 - 0.5 * cloudShadow(vW.xz))) * ao * (uPhotoLight.g / 2.05); }`;
 
 // a spray of leaves, drawn once: brightness in the colour, its outline in the alpha

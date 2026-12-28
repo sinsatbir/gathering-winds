@@ -27,13 +27,14 @@ export class SnowTrees {
         ${LAMPS}
         varying vec2 vC; varying vec4 vS; varying vec3 vR, vU, vT, vV; varying vec3 vI; varying vec3 vLamp; varying vec2 vSh;
         void main(){
-          int vi = int(iQ.x + 0.5); float H = iP.w, R = H * uRH[vi], seed = iQ.z; vec3 c = iP.xyz + vec3(0.0, H * 0.5, 0.0), to = cameraPosition - c; float dist = length(to);
+          int vi = int(iQ.x + 0.5); float seed = iQ.z, H = iP.w, R = H * uRH[vi] * (0.84 + 0.40 * fract(seed * 5.31)); vec3 c = iP.xyz + vec3(0.0, H * 0.5, 0.0), to = cameraPosition - c; float dist = length(to);
           float keep = 1.0 - smoothstep(uTreeFar * 0.82, uTreeFar, dist + seed * 160.0), small = 260.0 + H * 150.0; keep *= 1.0 - smoothstep(small * 0.85, small, dist);      // (all of the wood stands, all the way out: thinned with distance, trees sprang up ahead)
           if (keep <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
           vec4 pc = projectionMatrix * viewMatrix * vec4(c, 1.0); float pr = H * 0.6 + R * 1.2; if (pc.w < -pr || abs(pc.x) > pc.w + pr * (projectionMatrix[0][0] + 1.0) || abs(pc.y) > pc.w + pr * (projectionMatrix[1][1] + 1.0)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
           float az = atan(to.x, to.z), el = clamp(asin(clamp(to.y / dist, -1.0, 1.0)), 0.07, 1.12), ce = cos(el), se = sin(el);
           vec3 rt = vec3(cos(az), 0.0, -sin(az)), fw = vec3(sin(az) * ce, se, cos(az) * ce), up = cross(fw, rt);
           vec2 q = position.xy; float hh = (H * ce + 2.0 * R * se) * 1.05, ww = 2.0 * R * 1.06; vec3 w = c + rt * q.x * 0.5 * ww + up * q.y * 0.5 * hh; float t = q.y * 0.5 + 0.5;
+          w.xz += (vec2(fract(seed * 13.7), fract(seed * 29.3)) - 0.5) * (fract(seed * 3.9) > 0.86 ? 0.34 : 0.07) * H * t * t;                 // (none stands quite straight, and here and there one bows under its load)
           w.xz += vec2(0.8, 0.5) * (sin(uTime * (0.5 + seed * 0.4) + seed * 40.0) * 0.0028) * H * t * t;                 // heavy with snow: they barely stir
           vC = vec2(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5); vHz = hazeAt(w); vR = rt; vU = up; vT = fw; vV = normalize(cameraPosition - w);
           float a8 = fract((az - iQ.y) / 6.28318 + 2.0) * 8.0, er = clamp((el * 57.2958 - 4.0) / 30.0, 0.0, 2.0); vI = vec3(a8, er, float(vi));
@@ -53,7 +54,7 @@ export class SnowTrees {
           if (xf) { alb = textureGrad(tPl, uv, dx * GRD, dy * GRD).rgb; float f = fract(vI.x + 0.5) - 0.5, w2 = 0.5 * smoothstep(0.12, 0.5, abs(f)); if (w2 > 0.004) { vec2 u2 = uv + vec2(mod(cell.x + (f > 0.0 ? 1.0 : 7.0), 8.0) - cell.x, 0.0) / vec2(32.0, 12.0); d = mix(d, textureGrad(tPd, u2, dx * GRD, dy * GRD).rgb, w2); alb = mix(alb, textureGrad(tPl, u2, dx * GRD, dy * GRD).rgb, w2); }
             f = min(vI.y, 2.0) - cell.y; w2 = 0.5 * smoothstep(0.12, 0.5, abs(f)); if (w2 > 0.004) { vec2 u2 = uv + vec2(0.0, sign(f) / 12.0); d = mix(d, textureGrad(tPd, u2, dx * GRD, dy * GRD).rgb, w2); alb = mix(alb, textureGrad(tPl, u2, dx * GRD, dy * GRD).rgb, w2); } }
           float lod = max(0.0, log2(max(length(dx * vec2(SW, SH)), length(dy * vec2(SW, SH))))), a = d.b * (1.0 + 0.22 * lod); a = clamp((a - 0.42) / max(fwidth(a), 0.12) + 0.5, 0.0, 1.0); if (a < mix(mix(0.5, 0.12 + 0.76 * di, uTAA), 0.08, uMSAA)) discard; if (!xf) alb = textureGrad(tPl, uv, dx * GRD, dy * GRD).rgb;
-          alb = pow(alb, vec3(1.42)) * 1.06; float white = smoothstep(0.10, 0.45, alb.b);
+          alb = pow(alb, vec3(1.42)) * 1.06; float white = smoothstep(0.10, 0.45, alb.b); { float sd = fract(vS.x * 17.3), shed = smoothstep(0.62, 1.0, sd) * smoothstep(0.95, 0.25, vS.z + 0.5 * (vnoise(vC * vec2(5.0, 9.0) + vS.x * 40.0) - 0.5)) * white; alb = mix(alb, vec3(0.050, 0.078, 0.066) * (0.6 + 1.6 * alb.g), shed * 0.80); white *= 1.0 - shed; }      // some have shaken the snow off their lower boughs
           vec2 xy = d.rg * 2.0 - 1.0; vec3 n = normalize(vR * xy.x + vU * xy.y + vT * sqrt(max(0.05, 1.0 - dot(xy, xy)))); vec3 big = normalize(vR * (vC.x - 0.5) * 1.8 + vT * 0.7 + vec3(0.0, 0.25, 0.0)); vec3 nn = normalize(n * 0.72 + big * 0.42);
           float nl = dot(nn, uSunDir), wrap = clamp((nl + 0.18) / 1.18, 0.0, 1.0), ao = mix(0.50, 1.0, smoothstep(0.0, 0.7, vS.z)), back = pow(max(dot(-vV, uSunDir), 0.0), 3.0), rim = 1.0 - clamp(dot(nn, vV), 0.0, 1.0);
           vec3 amb = mix(uHaze * 0.72, uSkyColor * 1.25, 0.5 + 0.5 * nn.y) + uAur * (0.55 + 0.45 * nn.y);
@@ -63,7 +64,7 @@ export class SnowTrees {
         }` });
     this.shade = new THREE.ShaderMaterial({ uniforms: { ...this.tex, uSunDir: uniforms.uSunDir, uRH: { value: RH } }, side: THREE.DoubleSide, colorWrite: false,
       vertexShader: /* glsl */ `attribute vec4 iP, iQ; uniform vec3 uSunDir; uniform float uRH[16]; varying vec2 vU;
-        void main(){ int vi = int(iQ.x + 0.5); float H = iP.w; if (H < 3.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } float R = H * uRH[vi], az = atan(uSunDir.x, uSunDir.z), se = clamp(uSunDir.y, 0.07, 0.9), ce = sqrt(1.0 - se * se); vec3 rt = vec3(cos(az), 0.0, -sin(az)), fw = vec3(sin(az) * ce, se, cos(az) * ce), up = cross(fw, rt);
+        void main(){ int vi = int(iQ.x + 0.5); float H = iP.w; if (H < 3.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } float R = H * uRH[vi] * (0.84 + 0.40 * fract(iQ.z * 5.31)), az = atan(uSunDir.x, uSunDir.z), se = clamp(uSunDir.y, 0.07, 0.9), ce = sqrt(1.0 - se * se); vec3 rt = vec3(cos(az), 0.0, -sin(az)), fw = vec3(sin(az) * ce, se, cos(az) * ce), up = cross(fw, rt);
           vec2 q = position.xy; float hh = (H * ce + 2.0 * R * se) * 1.05, ww = 2.0 * R * 1.06; vec3 w = iP.xyz + vec3(0.0, H * 0.5, 0.0) + rt * q.x * 0.5 * ww + up * q.y * 0.5 * hh; float a8 = floor(mod((az - iQ.y) / 6.28318 * 8.0 + 16.5, 8.0)); vec2 vC = vec2(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5);
           vec2 at = vec2(mod(float(vi), 4.0) * 8.0 + a8, floor(float(vi) / 4.0) * 3.0); vU = (at + clamp(vC, 0.004, 0.996)) / vec2(32.0, 12.0); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
       fragmentShader: 'uniform sampler2D tPd; varying vec2 vU; void main(){ if (texture2D(tPd, vU).b < 0.3) discard; gl_FragColor = vec4(1.0); }' });
