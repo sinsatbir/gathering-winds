@@ -6,6 +6,9 @@
 //   3. a spray veil around the lower half, widening toward the foot
 //   4. billowing mist at the foot that drifts with the wind, with a rainbow at 42 degrees from the
 //      point opposite the sun when the sun is behind you
+//   5. near by, the water's single drops: thrown off the lip and shed all the way down, each a short streak along its own path,
+//      and at the foot the bursts and beads thrown up where the water lands (the idea is from iamtechartist/water-world, MIT;
+//      written anew here for falls of 100 to 260 m). Only the nearest falls have them, and they fade out by 800 m.
 // Spring snowmelt makes them fuller, autumn thinner; in winter they freeze into icicle curtains.
 import * as THREE from 'three';
 import { NOISE, ATMOS } from './glsl.js';
@@ -15,7 +18,8 @@ import { height } from './world.js';
 const G = 9.81, LEVELS = 56;
 
 export class Falls {
-  constructor(scene, uniforms) {
+  constructor(scene, uniforms, light = false) {
+    this.light = light;      // phones: a third of the drops
     this.scene = scene; this.u = uniforms; this.ready = false; this.list = [];
     fallsReady.then(() => this._build());
   }
@@ -166,6 +170,13 @@ export class Falls {
             // each rope is round: lit on the sun's side, blue-grey on the other
             float rel = (n2 - vnoise(vec2((cols + 0.10) * 4.3 + 7.0, y * 5.5))) * 2.2 * (1.0 - cohere) * (1.0 - smoothstep(0.02, 0.10, fwidth(cols)));
             a = edge * mix(0.10 + 0.90 * body, 0.92, cohere * (1.0 - 0.35 * smoothstep(0.55, 0.3, n1)));
+            // seen from near, the ropes come apart into threads, and the threads into drops
+            float fine = (1.0 - smoothstep(0.008, 0.03, fwidth(cols))) * (1.0 - cohere);
+            if (fine > 0.0) {
+              float wav = (n1 - 0.5) * 0.35, th = smoothstep(0.52, 0.80, vnoise(vec2((cols + wav) * 21.0, y * 3.0))), bead = smoothstep(0.35, 0.62, vnoise(vec2((cols + wav) * 21.0, y * 42.0)));
+              th *= mix(1.0, bead, smoothstep(0.25, 0.75, t)); float lace = th * (1.0 - smoothstep(0.75, 1.0, ax)) * (0.35 + 0.65 * surge);
+              body = mix(body, clamp(body * 0.62 + th * 0.62, 0.0, 1.0), fine); a = mix(a, max(a * (0.62 + 0.5 * th), lace * 0.75), fine);
+            }
             a *= 1.0 - smoothstep(0.82, 1.0, t);                    // dissolving into the spray
             col = mix(vec3(0.46, 0.55, 0.61), vec3(0.96, 0.98, 1.0), clamp(0.22 + 0.78 * body + rel, 0.0, 1.0));
             col = mix(col, vec3(0.8, 0.9, 0.97), winter);
@@ -261,30 +272,34 @@ export class Falls {
     // ---- the plunge pool: churning white water where the fall lands (open water, not ice)
     const pools = this.list.filter((f) => f.D > 25);
     const pg = new THREE.BufferGeometry(), pp = [], pa = [], pi = [];
-    for (const [k, f] of pools.entries()) {
-      const F = f.curtain[f.curtain.length - 1], r = 6 + Math.min(16, f.D * 0.07), base = pp.length / 3;
-      pp.push(F[0], height(F[0], F[2]) + 1.4, F[2]); pa.push(0, 0, k * 3.1);
-      for (let j = 0; j <= 24; j++) { const an = j / 24 * Math.PI * 2; const x = F[0] + Math.cos(an) * r, z = F[2] + Math.sin(an) * r; pp.push(x, height(x, z) + 1.4, z); pa.push(Math.cos(an), Math.sin(an), k * 3.1); }
-      for (let j = 0; j < 24; j++) pi.push(base, base + 1 + j, base + 2 + j);
+    for (const [k, f] of pools.entries()) {      // (it runs level into the rock behind, never up it)
+      const F = f.curtain[f.curtain.length - 1], r = 6 + Math.min(16, f.D * 0.07), base = pp.length / 3, y0 = height(F[0], F[2]), R = 7, A = 32;
+      for (let i = 0; i <= R; i++) for (let j = 0; j <= A; j++) {      // rings, so that it lies on the uneven ground; it thins out where the rock rises behind
+        const an = j / A * Math.PI * 2, q = i / R, x = F[0] + Math.cos(an) * r * q, z = F[2] + Math.sin(an) * r * q, h = height(x, z);
+        pp.push(x, Math.min(h, y0 + 0.8) + 0.9, z); pa.push(Math.cos(an) * q, Math.sin(an) * q, 1 - Math.min(1, Math.max(0, (h - y0 - 0.4) / 1.6)), r);
+        if (i < R && j < A) { const o = base + i * (A + 1) + j, w = o + A + 1; pi.push(o, w, o + 1, o + 1, w, w + 1); }
+      }
     }
     pg.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3));
-    pg.setAttribute('aQ', new THREE.Float32BufferAttribute(pa, 3));
+    pg.setAttribute('aQ', new THREE.Float32BufferAttribute(pa, 4));
     pg.setIndex(pi);
     this.pools = new THREE.Mesh(pg, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: this.u,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6,
-      vertexShader: /* glsl */ `attribute vec3 aQ; varying vec3 vQ; varying vec3 vW; void main(){ vQ = aQ; vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
+      vertexShader: /* glsl */ `attribute vec4 aQ; varying vec4 vQ; varying vec3 vW; void main(){ vQ = aQ; vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
       fragmentShader: /* glsl */ `
         precision highp float;
-        varying vec3 vQ; varying vec3 vW; uniform vec3 uPhotoLight; uniform vec4 uSeason; uniform float uNight;
+        varying vec4 vQ; varying vec3 vW; uniform vec3 uPhotoLight; uniform vec4 uSeason; uniform float uNight;
         ${NOISE}
         ${ATMOS}
         void main(){
-          float r = length(vQ.xy), an = atan(vQ.y, vQ.x);
-          float tm = uTime * (1.0 - uSeason.y);
-          // foam boiling outward in rings from where the water hits
-          float boil = vnoise(vec2(an * 3.0 + vQ.z, r * 4.0 - tm * 1.8)) * 0.6 + vnoise(vec2(an * 8.0, r * 9.0 - tm * 3.0)) * 0.4;
-          float a = (1.0 - smoothstep(0.55, 1.0, r + (boil - 0.5) * 0.3)) * (0.5 + 0.5 * smoothstep(0.35, 0.75, boil));
+          float r = length(vQ.xy), tm = uTime * (1.0 - uSeason.y); vec2 dir = vQ.xy / max(r, 0.08), p = vW.xz;
+          // foam boiling outward from where the water hits: two copies of the same froth slide away in turn, so no spokes gather in the middle
+          float pa = fract(tm * 0.55), pb = fract(tm * 0.55 + 0.5), k = abs(pa * 2.0 - 1.0); vec2 qa = p - dir * pa * 2.6, qb = p - dir * pb * 2.6 + 17.3;
+          float fa = vnoise(qa * 0.75) * 0.5 + vnoise(qa * 1.9 + 3.1) * 0.32 + vnoise(qa * 4.7) * 0.18, fb = vnoise(qb * 0.75) * 0.5 + vnoise(qb * 1.9 + 3.1) * 0.32 + vnoise(qb * 4.7) * 0.18;
+          float boil = mix(fa, fb, k), shore = vnoise(p * 0.45 + 7.0) * 0.6 + vnoise(p * 1.7) * 0.4;
+          boil = clamp(boil + (1.0 - smoothstep(0.0, 0.5, r)) * 0.35, 0.0, 1.0);
+          float a = (1.0 - smoothstep(0.35, 0.72, r + (shore - 0.5) * 0.75)) * (0.35 + 0.65 * smoothstep(0.35, 0.65, boil)) * smoothstep(0.0, 0.8, vQ.z);
           if (a < 0.02) discard;
           vec3 c = mix(vec3(0.55, 0.68, 0.72), vec3(0.95, 0.97, 0.98), smoothstep(0.3, 0.7, boil) * (1.0 - r * 0.5));
           c = mix(c, vec3(0.82, 0.9, 0.95), uSeason.y);
@@ -347,13 +362,77 @@ export class Falls {
     this.mistMesh = new THREE.Points(mg, this.mistMat);
     this.mistMesh.frustumCulled = false; this.mistMesh.renderOrder = 6;
     this.scene.add(this.mistMesh);
+    this._spray();
     this.ready = true;
+  }
+
+  // ---- layer 5: drops and splashes, for the two nearest falls (one instanced mesh each)
+  _spray() {
+    const DROPS = this.light ? 420 : 1300, BEADS = this.light ? 110 : 320, PUFFS = this.light ? 26 : 60, n = DROPS + BEADS + PUFFS, quad = new THREE.PlaneGeometry(1, 1), S = new Float32Array(n * 4), K = new Float32Array(n);
+    for (let i = 0; i < n * 4; i++) S[i] = Math.random(); for (let i = 0; i < n; i++) K[i] = i < DROPS ? 0 : i < DROPS + BEADS ? 1 : 2;
+    this.sprays = [0, 1].map(() => {
+      const g = new THREE.InstancedBufferGeometry(); g.index = quad.index; g.setAttribute('position', quad.attributes.position); g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(S, 4)); g.setAttribute('aKind', new THREE.InstancedBufferAttribute(K, 1)); g.instanceCount = n;
+      const line = Array.from({ length: 12 }, () => new THREE.Vector3()), m = new THREE.Mesh(g, new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: Object.assign({ uLine: { value: line }, uFall: { value: new THREE.Vector4() }, uSide: { value: new THREE.Vector2(1, 0) }, uShow: { value: 0 } }, this.u),
+        vertexShader: /* glsl */ `
+          attribute vec4 aSeed; attribute float aKind; uniform float uTime; uniform vec4 uSeason; uniform vec3 uLine[12]; uniform vec4 uFall; uniform vec2 uSide; uniform float uShow;      // uFall: height, half width, time to fall
+          varying vec2 vQ; varying vec3 vA; varying vec3 vW;
+          vec3 at(float t) { float f = clamp(t, 0.0, 1.0) * 11.0; int i = int(min(f, 10.0)); return mix(uLine[i], uLine[i + 1], f - float(i)); }
+          void main(){
+            float D = uFall.x, T = uFall.z, vol = mix(1.0, 0.6, uSeason.x) * mix(1.0, 1.3, uSeason.z); vec3 c, vel; float wid, len, al; vQ = position.xy * 2.0; vec2 breeze = vec2(0.9, -0.4), outw = vec2(-uSide.y, uSide.x);
+            if (aKind < 0.5) {
+              // a drop: let go somewhere between the lip and two thirds down, thrown a little clear, then falling on its own
+              float from = aSeed.w < 0.35 ? 0.0 : aSeed.w * 0.7, t0 = sqrt(from), tt = t0 + fract(aSeed.x + uTime / (T * (1.0 - t0) * 1.05)) * (1.0 - t0) * 1.05, k = tt - t0, s = min(tt * tt, 1.0);
+              float lat = aSeed.y * 2.0 - 1.0; lat = sign(lat) * pow(abs(lat), 0.6);      // (more of them toward the ragged edges)
+              c = at(s); float half_ = uFall.y * (0.8 + 1.5 * s); c.xz += uSide * lat * half_ * (1.0 + k * (0.5 + aSeed.z)) + outw * (aSeed.z - 0.35) * (1.0 + 7.0 * k) + breeze * k * k * T * T * 0.10 * aSeed.z;
+              float sp = 9.81 * tt * T; vel = normalize(vec3(uSide.x * lat * 1.6 + breeze.x * k * 3.0, -max(sp, 2.0), uSide.y * lat * 1.6 + breeze.y * k * 3.0)); len = 0.35 + min(sp, 32.0) * 0.045; wid = 0.05 + 0.10 * aSeed.z;
+              al = smoothstep(0.0, 0.05, k) * (1.0 - smoothstep(0.96, 1.0, s)) * (0.35 + 0.5 * aSeed.z);
+            } else {
+              vec3 foot = uLine[11]; float big = clamp(D / 120.0, 0.7, 1.7), an = aSeed.z * 6.2832;
+              if (aKind < 1.5) {
+                // a bead thrown up by the landing water: up, out, and down again
+                float life = 0.7 + 0.9 * aSeed.y, n = uTime / life + aSeed.x * 9.0, t = fract(n) * life; float h = fract(aSeed.w + floor(n) * 0.618); vec2 dir = vec2(cos(an + h * 6.0), sin(an + h * 6.0));
+                float up = (5.0 + 7.5 * h) * sqrt(big), out_ = (1.5 + 5.0 * aSeed.y) * big; c = foot + vec3(dir.x * out_ * t, up * t - 4.9 * t * t + 0.8, dir.y * out_ * t) + vec3(uSide.x, 0.0, uSide.y) * (aSeed.x - 0.5) * uFall.y * 2.6; vel = normalize(vec3(dir.x * out_, up - 9.81 * t, dir.y * out_));
+                len = 0.25 + 0.05 * length(vec2(out_, up - 9.81 * t)); wid = 0.05 + 0.09 * aSeed.w; al = smoothstep(0.0, 0.06, t) * (1.0 - smoothstep(0.7, 1.0, t / life)) * 0.8;
+              } else {
+                // a burst: white, sudden, soon thin
+                float life = 1.1 + 0.9 * aSeed.y, n = uTime / life + aSeed.x * 7.0, t = fract(n), h = fract(aSeed.w + floor(n) * 0.618); vec2 dir = vec2(cos(an + h * 5.0), sin(an + h * 5.0));
+                c = foot + vec3(uSide.x, 0.0, uSide.y) * (h - 0.5) * uFall.y * 3.0; c.xz += dir * (0.5 + 5.0 * t * aSeed.y) * big + breeze * t * 2.5; c.y += (0.6 + (5.0 + 6.0 * h) * t * (1.35 - t)) * big; len = wid = (1.6 + 5.5 * sqrt(t)) * big; al = smoothstep(0.0, 0.06, t) * pow(1.0 - t, 1.7) * 0.5; vel = vec3(0.0, 1.0, 0.0);
+              }
+            }
+            vec3 to = cameraPosition - c; float dist = length(to); vec3 right = normalize(cross(vel, to)); if (aKind > 1.5) { vec3 f = to / dist; right = normalize(cross(vec3(0.0, 1.0, 0.0), f)); vel = cross(f, right); }
+            float w2 = aKind > 1.5 ? wid : max(wid, dist * 0.0012); al *= min(1.0, wid / w2 * 1.7) * uShow * vol * (1.0 - uSeason.y);      // (never thinner than a pixel; fainter instead)
+            vA = vec3(al, aKind, aSeed.z * 9.0); vW = c + vel * position.y * len + right * position.x * w2; gl_Position = al < 0.004 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(vW, 1.0);
+          }`,
+        fragmentShader: /* glsl */ `
+          precision highp float;
+          varying vec2 vQ; varying vec3 vA; varying vec3 vW; uniform vec3 uPhotoLight; uniform float uNight;
+          ${NOISE}
+          ${ATMOS}
+          void main(){
+            float a = vA.y < 1.5 ? exp(-vQ.x * vQ.x * 3.0) * (1.0 - vQ.y * vQ.y) : exp(-dot(vQ, vQ) * 3.2) * (0.35 + 1.1 * vnoise(vQ * 2.6 + vA.z)) - 0.03; a *= vA.x; if (a < 0.006) discard;
+            vec3 v = normalize(cameraPosition - vW); float back = pow(max(dot(-v, uSunDir), 0.0), 4.0);      // drops against the sun light up
+            vec3 c = vec3(0.95, 0.97, 1.0) * (uPhotoLight * (0.78 + back * 0.7) + uSkyColor * 0.08) * (1.0 - uNight * 0.6); c = applyHaze(c, vW); gl_FragColor = vec4(c, a);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }`,
+      }));
+      m.frustumCulled = false; m.renderOrder = 7; m.visible = false; this.scene.add(m); return m;
+    });
+  }
+  _near(cam) {
+    const d = this.list.map((f) => { let q = 1e9; for (const k of [0, 14, 28, 42, LEVELS - 1]) { const p = f.curtain[k]; q = Math.min(q, Math.hypot(p[0] - cam.x, p[1] - cam.y, p[2] - cam.z)); } return [q, f]; }).sort((a, b) => a[0] - b[0]);
+    this.sprays.forEach((m, i) => {
+      const [q, f] = d[i] || [1e9]; m.visible = q < 800 && this.u.uSeason.value.y < 0.98; if (!m.visible) return; const U = m.material.uniforms, T = f.curtain[0], B = f.curtain[LEVELS - 1];
+      if (m.fall !== f) { m.fall = f; for (let k = 0; k < 12; k++) U.uLine.value[k].set(...f.curtain[Math.round(k / 11 * (LEVELS - 1))]); U.uLine.value[11].y = Math.max(B[1], height(B[0], B[2]) + 0.6); U.uFall.value.set(f.D, f.w * 0.65, Math.sqrt(2 * f.D / G), 0); }
+      const x = cam.x - (T[0] + B[0]) / 2, z = cam.z - (T[2] + B[2]) / 2, l = Math.hypot(x, z) || 1; U.uSide.value.set(z / l, -x / l); U.uShow.value = 1 - Math.max(0, Math.min(1, (q - 450) / 350));      // (across, as the curtain is seen)
+    });
   }
 
   // returns how loud the nearest falls are at the listener (0..1)
   update(dt, scale, listener) {
     if (!this.ready) return 0;
-    this.mistMat.uniforms.uScale.value = scale;
+    this.mistMat.uniforms.uScale.value = scale; if (listener) this._near(listener);
     const wx = 0.9, wz = -0.4;                                 // light breeze carrying the spray
     this.mist.forEach((m, i) => {
       const F = m.foot, B = m.big;

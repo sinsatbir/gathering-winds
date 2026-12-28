@@ -452,7 +452,7 @@ export class Trees {
       if (Math.hypot(cx - cam.x, cz - cam.z) > (this.src.flora ? this.src.flora.draw + 2800 : this.reach + 2100)) { if (t.crowns) this.wood.drop(t.crowns); for (const m of t.blocks) { if (this.src.flora) { this.src.flora.remove(m); continue; } this.group.remove(m, m.userData.far); m.geometry.dispose(); m.userData.far.geometry.dispose(); } this.tiles.delete(key); }
     }
   }
-  _list() { return this.listed || (this.listed = typeof DecompressionStream === 'undefined' ? Promise.resolve(null) : fetch(this.src.crowns + 'index.json?v=2').then((r) => (r.ok ? r.json() : null)).then((j) => j && { h: j.h && new Set(j.h), l: j.l && new Set(j.l), w: j.w }).catch(() => null)); }
+  _list() { return this.listed || (this.listed = typeof DecompressionStream === 'undefined' ? Promise.resolve(null) : fetch(this.src.crowns + 'index.json?v=3').then((r) => (r.ok ? r.json() : null)).then((j) => j && { h: j.h && new Set(j.h), l: j.l && new Set(j.l), w: j.w }).catch(() => null)); }
   async _crowns(url, x0, z0) {
     const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); const b = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), w = ((await this.listed) || {}).w || 8, n = b.byteLength / w, X = new Uint16Array(b, 0, n), Z = new Uint16Array(b, n * 2, n), C = new Uint8Array(b, n * 4), a = new Float32Array(n * 7);
     for (let i = 0, j = 0; i < n; i++, j += 7) { a[j] = x0 + X[i] / 64; a[j + 1] = z0 + Z[i] / 64; a[j + 2] = (C[i] & 127) / 24; a[j + 3] = C[n + i]; a[j + 4] = C[2 * n + i]; a[j + 5] = C[3 * n + i]; a[j + 6] = (C[i] >> 7) + (w > 8 ? C[4 * n + i] / 800 : 0); } return a;      // (conifer or not; behind the point the measured height, where a laser has measured it: metres / 200)

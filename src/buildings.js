@@ -6,6 +6,7 @@
 // Walls are drawn in the shader: plaster ground floor and dark timber above for chalets,
 // weathered boards for barns, plaster with window rows for village blocks, white churches
 // with a tower and dark spire. Windows light up at night. Built per 500 m cell near the camera.
+import { marksTex } from './marks.js';
 import * as THREE from 'three';
 import { NOISE_TEX as NOISE, ATMOS } from './glsl.js';
 import { CHAPTER } from './chapter.js';
@@ -237,7 +238,7 @@ export class Buildings {
         uSunDir: u.uSunDir, uSunColor: u.uSunColor, uSkyColor: u.uSkyColor, uHaze: u.uHaze, uWallTex: u.uWallTex, uWallRect: u.uWallRect, uWallOn: u.uWallOn, uGold: u.uGold, uMistTex: u.uMistTex, uMistRect: u.uMistRect, uMistOn: u.uMistOn, uFogDensity: u.uFogDensity, uLandTex: u.uLandTex, uLandRect: u.uLandRect, uLandOn: u.uLandOn,
         uTime: u.uTime, uNoiseTex: u.uNoiseTex, uCloudWind: u.uCloudWind, uCloudCover: u.uCloudCover, uPhotoLight: u.uPhotoLight, uNight: u.uNight,
         uSeason: u.uSeason, uWet: u.uWet, uSnowLine: u.uSnowLine, uFlash: u.uFlash,
-        uDraw: { value: this.R }, tSkin: { value: groundTex(4, 'house') }, tPhoto: { value: blank }, uPhotoAt: { value: new THREE.Vector4(0, 0, 1, 1) }, uPhotoOn: { value: 0 },
+        uDraw: { value: this.R }, tSkin: { value: groundTex(4, 'house') }, tMarks: { value: marksTex() }, tPhoto: { value: blank }, uPhotoAt: { value: new THREE.Vector4(0, 0, 1, 1) }, uPhotoOn: { value: 0 },
       },
       vertexShader: /* glsl */`
         attribute vec3 aCol; attribute vec4 aM;
@@ -250,11 +251,11 @@ export class Buildings {
       fragmentShader: /* glsl */`
         ${NOISE}
         ${ATMOS}
-        uniform vec3 uPhotoLight; uniform float uNight; uniform vec4 uSeason; uniform float uWet; uniform float uSnowLine; uniform float uFlash; uniform float uDraw; uniform sampler2D tSkin, tPhoto; uniform vec4 uPhotoAt; uniform float uPhotoOn;
+        uniform vec3 uPhotoLight; uniform float uNight; uniform vec4 uSeason; uniform float uWet; uniform float uSnowLine; uniform float uFlash; uniform float uDraw; uniform sampler2D tSkin, tPhoto, tMarks; uniform vec4 uPhotoAt; uniform float uPhotoOn;
         varying vec3 vW; varying vec3 vN; varying vec3 vCol; varying vec4 vM;
         vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
         // a window grid: returns (glass mask, frame mask, window id)
-        vec2 gF; float gSill;                                        // inside a pane: place on the glass; below a sill: how much runs down there
+        float gPane = 0.0; vec2 gF; float gSill;                                        // inside a pane: place on the glass; below a sill: how much runs down there
         vec3 windows(vec2 uv, float per, float floorH, float w, float h, float y0) {
           vec2 cell = vec2(uv.x / per, (uv.y - y0) / floorH);
           vec2 f = fract(cell), id = floor(cell);
@@ -269,6 +270,12 @@ export class Buildings {
         }
         // a pane: the frame's shade along its top and side, a cross bar, curtains in some
         vec3 glass(float id) { float sh = smoothstep(1.0, 0.72, gF.y) * smoothstep(-0.5, -0.36, gF.x), bar = max(1.0 - smoothstep(0.03, 0.05, abs(gF.x)), 1.0 - smoothstep(0.02, 0.035, abs(gF.y - 0.62))), cur = step(0.55, fract(id * 7.3)) * smoothstep(0.16, 0.22, abs(gF.x)) * (0.75 + 0.25 * sin(gF.x * 60.0)); return mix(mix(lin(vec3(0.07, 0.09, 0.11)), lin(vec3(0.62, 0.60, 0.55)), cur * 0.6) * (0.35 + 0.65 * sh), lin(vec3(0.88)), bar); }
+        // the marks of the years (marks.js): a wall is dealt out in squares of three metres, and some of them carry one: runs, rust, bare bricks, damp, soot, a crack
+        vec4 marks(vec2 uv, float seed, float under, float fw) {
+          vec2 p = (uv + vec2(seed * 71.0, 0.35)) / vec2(3.1, 2.9), id = floor(p), f = fract(p); float h = hash12(id + seed * 57.0), k = hash12(id + 13.0 + seed * 31.0); if (h > 0.34) return vec4(0.0);
+          float hi = smoothstep(2.6, 0.8, under), lo = step(id.y, 0.5), c = hi > 0.5 ? (k < 0.6 ? 0.0 : k < 0.85 ? 1.0 : 6.0) : lo > 0.5 ? (k < 0.14 ? 2.0 : k < 0.75 ? 3.0 : 7.0) : (k < 0.4 ? 1.0 : k < 0.45 ? 2.0 : k < 0.75 ? 3.0 : 7.0); if (h > 0.17) f.x = 1.0 - f.x;
+          vec2 t = (vec2(mod(c, 4.0), floor(c / 4.0)) + clamp(vec2(f.x, 1.0 - f.y), 0.02, 0.98)) / 4.0; t.y *= 1.0; vec4 m = textureLod(tMarks, vec2(t.x, t.y), clamp(log2(max(fw * 86.0, 1.0)), 0.0, 5.0)); m.rgb = pow(m.rgb, vec3(2.2)); m.a *= 0.55 + 0.45 * fract(k * 9.0); return m;
+        }
         void main() {
           // the draw distance: buildings dissolve in over the last 300 m (a stable dither, no popping)
           float dd = length(vW.xz - cameraPosition.xz);
@@ -303,9 +310,9 @@ export class Buildings {
             float hs = fract(seed * 13.7); vec3 tone = mat > 3.5 ? vec3(0.86, 0.85, 0.81) : hs < 0.35 ? mix(vec3(0.82, 0.79, 0.72), vec3(0.76, 0.73, 0.67), seed) : hs < 0.6 ? vec3(0.80, 0.80, 0.78) : hs < 0.78 ? vec3(0.83, 0.75, 0.58) : hs < 0.9 ? vec3(0.72, 0.71, 0.68) : vec3(0.80, 0.67, 0.58);
             col = lin(tone) * exp(sk.g * 0.7) * (0.93 + 0.1 * blot);
             vec3 wd = mat > 3.5 ? windows(uv, 5.0, 7.0, 0.22, 0.45, 0.0) : windows(uv, 2.7, 2.85, 0.42, 0.42, 0.3);
-            wd.xy *= (1.0 - far) * win * smoothstep(0.25, 0.4, under); gSill *= win * (1.0 - far);
+            wd.xy *= (1.0 - far) * win * smoothstep(0.25, 0.4, under); gSill *= win * (1.0 - far); gPane = clamp(wd.x + wd.y, 0.0, 1.0);
             if (mat < 1.5 && vCol.b > 0.5 && hs < 0.8) { vec2 cl = vec2(uv.x / 2.7, (uv.y - 0.3) / 2.85), f = fract(cl); float sh = (step(0.085, f.x) - step(0.225, f.x) + step(0.775, f.x) - step(0.915, f.x)) * step(0.22, f.y) * (1.0 - step(0.7, f.y)) * step(0.0, cl.y) * (1.0 - far) * win * smoothstep(0.25, 0.4, under);
-              vec3 sc = hs < 0.2 ? vec3(0.17, 0.29, 0.17) : hs < 0.45 ? vec3(0.40, 0.14, 0.10) : hs < 0.62 ? vec3(0.34, 0.37, 0.38) : vec3(0.33, 0.22, 0.14); col = mix(col, lin(sc) * (0.8 + 0.4 * step(0.5, fract(uv.y / 0.09))), sh); }
+              vec3 sc = hs < 0.2 ? vec3(0.17, 0.29, 0.17) : hs < 0.45 ? vec3(0.40, 0.14, 0.10) : hs < 0.62 ? vec3(0.34, 0.37, 0.38) : vec3(0.33, 0.22, 0.14); col = mix(col, lin(sc) * (0.8 + 0.4 * step(0.5, fract(uv.y / 0.09))), sh); gPane = max(gPane, sh); }
             col = mix(col, lin(vec3(0.95)), wd.y * 0.8);
             col = mix(col, glass(wd.z), wd.x);
             glow = mix(wd.x * step(0.45, wd.z), 0.035 * win, far);
@@ -320,11 +327,11 @@ export class Buildings {
             vec3 wood = lin(mix(vec3(0.44, 0.28, 0.16), vec3(0.50, 0.35, 0.21), fract(seed * 3.1))); wood = mix(wood, lin(vec3(0.27, 0.165, 0.10)), south * (0.35 + 0.5 * fract(seed * 7.7))); wood = mix(wood, lin(vec3(0.46, 0.42, 0.37)), beaten * (1.0 - 0.6 * south));
             wood *= exp(sk.b * 1.9) * (0.88 + 0.22 * run);
             col = mix(plaster, wood, timber);
-            vec3 wd = windows(uv, 2.4, 2.6, 0.36, 0.42, 0.25); wd.xy *= (1.0 - far) * win * smoothstep(0.25, 0.4, under); gSill *= win * (1.0 - far) * (1.0 - timber);
+            vec3 wd = windows(uv, 2.4, 2.6, 0.36, 0.42, 0.25); wd.xy *= (1.0 - far) * win * smoothstep(0.25, 0.4, under); gSill *= win * (1.0 - far) * (1.0 - timber); gPane = clamp(wd.x + wd.y, 0.0, 1.0);
             vec2 cell = vec2(uv.x / 2.4, (uv.y - 0.25) / 2.6);
             float fx = fract(cell.x);
             float shut = (step(0.12, fx) - step(0.29, fx) + step(0.71, fx) - step(0.88, fx)) * smoothstep(0.2, 0.22, fract(cell.y)) * (1.0 - smoothstep(0.66, 0.68, fract(cell.y))) * step(0.0, cell.y) * (1.0 - far) * win * smoothstep(0.25, 0.4, under);
-            vec3 shutC = (seed > 0.62 ? lin(vec3(0.17, 0.29, 0.17)) : seed > 0.34 ? lin(vec3(0.45, 0.13, 0.09)) : lin(vec3(0.33, 0.22, 0.14))) * (0.8 + 0.4 * step(0.5, fract(uv.y / 0.09))) * exp(sk.b * 0.8);
+            vec3 shutC = (seed > 0.62 ? lin(vec3(0.17, 0.29, 0.17)) : seed > 0.34 ? lin(vec3(0.45, 0.13, 0.09)) : lin(vec3(0.33, 0.22, 0.14))) * (0.8 + 0.4 * step(0.5, fract(uv.y / 0.09))) * exp(sk.b * 0.8); gPane = max(gPane, shut * step(0.35, wd.z));
             col = mix(col, shutC, shut * step(0.35, wd.z));
             col = mix(col, lin(vec3(0.92)), wd.y);
             col = mix(col, glass(wd.z), wd.x);
@@ -349,6 +356,10 @@ export class Buildings {
             col = lin(vec3(0.55, 0.65, 0.62)); spec = 0.5;                                     // greenhouse glass
           } else if (mat < 8.5) {
             col = lin(vec3(0.5, 0.48, 0.44)) * exp(sk.a * 2.0) * (0.85 + 0.25 * blot);                 // stone hut
+          } else if (mat > 12.5) {
+            // a board over the door, or ivy on the wall (seed: which)
+            float k = floor(seed * 16.0 + 0.5); vec2 t = clamp(uv, 0.01, 0.99); t.y = 1.0 - t.y; bool ivy = mat > 13.5; vec4 m = texture2D(tMarks, ivy ? (vec2(k, 1.0) + t) / 4.0 * vec2(1.0, 1.0) : vec2((mod(k, 2.0) + t.x) * 0.5, 0.5 + (floor(k / 2.0) + t.y) * 0.125));
+            if (ivy && m.a < 0.4) discard; col = pow(m.rgb, vec3(2.2)); if (ivy) { col *= 1.15 * mix(vec3(1.0), vec3(1.5, 0.75, 0.4), uSeason.x * 0.8); if (uSeason.y > 0.5) discard; n = normalize(n + (vec3(vnoise(uv * 40.0), vnoise(uv * 37.0 + 4.0), vnoise(uv * 43.0 + 9.0)) - 0.5) * 1.1); }
           } else if (mat > 11.5) {
             // silo, tank or stack: painted steel rings, rust at the seams
             col = lin(mix(vec3(0.60, 0.61, 0.58), vec3(0.40, 0.46, 0.42), seed)) * (0.82 + 0.25 * run) * mix(1.0 - 0.25 * step(0.95, fract(uv.y / 1.5)), 0.98, far); col = mix(col, lin(vec3(0.42, 0.26, 0.16)), 0.25 * smoothstep(0.6, 0.8, run) * smoothstep(0.4, 0.7, blot)); spec = 0.05;
@@ -379,6 +390,7 @@ export class Buildings {
             // years of weather: soot-grey runs under the eaves and the sills, earth splashed up from the ground, green where it stays damp
             float pale = mat > 1.5 && mat < 2.5 ? 1.0 - smoothstep(0.0, 0.1, uv.y - (vCol.b > 0.5 && fract(seed * 37.3) < 0.3 ? 5.1 : 2.5)) : 1.0;
             col *= 1.0 - pale * (0.30 * eaves * smoothstep(0.35, 0.75, run) + 0.26 * gSill * (0.4 + 0.9 * run) + 0.10 * smoothstep(0.55, 0.85, blot));
+            if (far < 0.95 && pale > 0.01) { vec4 mk = marks(uv, seed, under, length(fwidth(uv))); col = mix(col, mk.rgb, mk.a * pale * (1.0 - gPane) * (1.0 - far)); }
             col = mix(col, col * mix(vec3(0.62, 0.54, 0.44), vec3(0.50, 0.56, 0.38), smoothstep(0.1, 0.9, -n.z)), pale * splash * 0.75);
           }
           // snow on roofs in winter and after snowfall (only on the sloped/flat tops)
@@ -394,8 +406,8 @@ export class Buildings {
           float sky = 0.5 + 0.5 * n.y;
           vec3 light = uPhotoLight * (0.3 + 0.16 * sky + 0.78 * sun * lnd * (1.0 - 0.6 * cs)) * (1.0 - 0.15 * cs) * mix(vec3(0.72, 0.8, 0.95), vec3(1.0), lnd);
           // darker where walls meet the ground (contact shadow), and in the shade under the eaves
-          if (mat > 0.5) light *= mix(0.62, 1.0, smoothstep(-0.5, 1.6, uv.y));
-          if (mat > 0.5 && (mat < 6.5 || mat > 10.5) && vCol.r > 0.01) light *= mix(0.5, 1.0, smoothstep(0.0, 1.5, under));
+          if (mat > 0.5 && mat < 12.5) light *= mix(0.62, 1.0, smoothstep(-0.5, 1.6, uv.y));
+          if (mat > 0.5 && (mat < 6.5 || mat > 10.5 && mat < 12.5) && vCol.r > 0.01) light *= mix(0.5, 1.0, smoothstep(0.0, 1.5, under));
           light += vec3(1.5, 1.6, 2.0) * uFlash;
           vec3 c = col * light;
           // a glint of sky on glass and wet roofs

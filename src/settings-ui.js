@@ -1,13 +1,13 @@
 // Settings panel: one place for every option, opened from the title screen and the pause menu.
 // Tabs:
 //   Map       map carousel
-//   Bird      bird carousel (filtered by group)
-//   World     season, time of day, weather, predators, air traffic, weather balloons
-//   Graphics  quality, bird size, camera zoom, and the 3D effects on/off
+//   Bird      bird carousel (filtered by group), bird size, flight speed
+//   World     sky (season, time of day, weather), life around you (predators, traffic, boats, aircraft, balloons)
+//   Graphics  picture (quality, photo compression), camera (view, zoom), land (trees, buildings, river), light
 //   Audio     master, bird calls, nature & ambience, effects (and music, once there is music)
-//   Controls  keys and touch buttons · Help  how to play · Credits
+//   Controls  keys and touch buttons · Tutorial  First Flight · Help  how to play · Credits
 // Built for touch, mouse and keyboard alike: big targets, swipeable carousels, arrow keys move
-// within a control (tabs, carousels, choice rows), Tab moves between controls, 1-8 jump to a
+// within a control (tabs, carousels, choice rows), Tab moves between controls, 1-9 jump to a
 // tab, Esc or Done closes. Everything applies at once and is remembered.
 
 const lin2s = (c) => Math.round(255 * Math.pow(Math.max(0, Math.min(1, c)), 1 / 2.2));
@@ -159,6 +159,9 @@ function switchRow(label, hint, get, set) {
   return row;
 }
 
+// a titled group of settings inside a tab
+const sect = (title, ...kids) => el('div', { class: 'set-group' }, el('h3', { class: 'set-h' }, title), ...kids);
+
 // a 0-100 % slider (fmt: how to show the value, given 0..1)
 // hint (optional): a line under the slider saying what the value means (default, realistic, ...)
 function sliderRow(label, get, set, disabledNote, fmt, hint) {
@@ -172,8 +175,8 @@ function sliderRow(label, get, set, disabledNote, fmt, hint) {
   return { node: el('div', { class: 'field slider-row' + (disabledNote ? ' disabled' : '') }, el('span', { class: 'field-label' }, label, ' ', val), r, ...(tip ? [tip] : [])), sync };
 }
 
-// life on the ground and water lives under World; the rest of the 3D switches under Graphics
-const WORLD_TOGGLES = ['traffic', 'boats'];
+// where each on/off switch lives: life on the ground and water under World, the land and the light under Graphics (anything new lands in Light)
+const WORLD_TOGGLES = ['traffic', 'boats'], LAND_TOGGLES = ['trees', 'bldg', 'river'];
 const kmLabel = (m) => (m >= 1000 ? `${(m / 1000).toFixed(m % 1000 ? (m % 100 ? 2 : 1) : 0)} km` : `${m} m`);
 // a picker of cards (map, bird): a grid that wraps to the panel's width; arrow keys step through it
 function carousel(label, items, get, set, renderCard) {
@@ -238,7 +241,8 @@ export function buildSettings(o) {
   const mapNote = el('p', { class: 'bird-note map-note' });
   const mapNotes = [], mapLine = (m) => { const n = el('span', { class: 'cgroup cnote' }); mapNotes.push([n, m]); return n; };
   const FORGET = 'Forget my saved flights and finished stages', forget = el('button', { type: 'button', class: 'link forget', onclick: () => { if (!forget.sure) { forget.sure = true; forget.textContent = 'Tap again to forget them for good'; return; } o.progress.forget(); syncAll(); } }, FORGET);
-  const mapCar = carousel('Map', o.maps, () => o.get().map, (v) => {
+  const mapCar = carousel('Map', o.maps.filter((m) => m.id !== 'school'),      // (the tutorial has a tab of its own)
+     () => o.get().map, (v) => {
     const m = o.maps.find((x) => x.id === v);
     if (v === o.get().map) return;
     if (o.inFlight()) {
@@ -249,37 +253,43 @@ export function buildSettings(o) {
   const mapP = el('section', { class: 'tab-panel', id: 'tab-map', role: 'tabpanel' },
     el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Map'), mapCar.node, mapNote, el('p', { class: 'sw-hint' }, 'Your flight is saved in this browser as you fly, one for each map.'), forget));
   const birdP = el('section', { class: 'tab-panel', id: 'tab-bird', role: 'tabpanel', hidden: true },
-    el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Bird'), groupRow.node, birdCar.node, birdNote));
+    // how big the birds are drawn and how fast they cruise (game defaults vs real life)
+    ...(o.birdScale || o.speed ? [sect('Size and speed', el('div', { class: 'two-up' },
+      ...(o.birdScale ? [add(sliderRow('Bird size', () => o.birdScale.toSlider(o.birdScale.get()), (v) => o.birdScale.set(o.birdScale.fromSlider(v)), null,
+        (v) => o.birdScale.label(o.birdScale.fromSlider(v)), (v) => o.birdScale.hint(o.birdScale.fromSlider(v))))] : []),
+      ...(o.speed ? [add(sliderRow('Flight speed', () => (o.speed.get() - 12) / 38, (v) => o.speed.set(Math.round(12 + v * 38)), null,
+        (v) => o.speed.label(Math.round(12 + v * 38)), (v) => o.speed.hint(Math.round(12 + v * 38))))] : [])))] : []),
+    sect('Which bird', groupRow.node, birdCar.node, birdNote));
+  const toggle = (t) => add(switchRow(t.label, t.hint, () => o.show3D[t.key], (v) => o.set3D(t.key, v))), some = (keys) => keys.map((k) => o.toggles.find((t) => t.key === k)).filter(Boolean).map(toggle);
   const world = el('section', { class: 'tab-panel', id: 'tab-world', role: 'tabpanel', hidden: true },
-    ...o.toggles.filter((t) => WORLD_TOGGLES.includes(t.key)).map((t) => add(switchRow(t.label, t.hint, () => o.show3D[t.key], (v) => o.set3D(t.key, v)))),
-    add(choiceRow('Season', o.seasons, () => o.get().season, o.on.season)),
-    add(choiceRow('Time of day', o.times, () => o.get().time, o.on.time)),
-    add(choiceRow('Weather', o.weathers, () => o.get().weather, o.on.weather)),
-    add(choiceRow('Predators', [['off', 'Off'], ['rare', 'Rare'], ['normal', 'Normal']], () => o.world.pred.get(), o.world.pred.set)),
-    add(unavailable(choiceRow('Air traffic', [['on', 'On'], ['off', 'Off']], () => o.world.air.get(), o.world.air.set), o.world.air.na)),
-    add(unavailable(choiceRow('Weather balloons', [['on', 'On'], ['off', 'Off']], () => o.world.balloons.get(), o.world.balloons.set), o.world.balloons.na)),
-    // the birds: how big they are drawn and how fast they cruise (game defaults vs real life)
-    ...(o.birdScale ? [add(sliderRow('Bird size', () => o.birdScale.toSlider(o.birdScale.get()), (v) => o.birdScale.set(o.birdScale.fromSlider(v)), null,
-      (v) => o.birdScale.label(o.birdScale.fromSlider(v)), (v) => o.birdScale.hint(o.birdScale.fromSlider(v))))] : []),
-    ...(o.speed ? [add(sliderRow('Flight speed', () => (o.speed.get() - 12) / 38, (v) => o.speed.set(Math.round(12 + v * 38)), null,
-      (v) => o.speed.label(Math.round(12 + v * 38)), (v) => o.speed.hint(Math.round(12 + v * 38))))] : []));
+    sect('Sky and season',
+      add(choiceRow('Time of day', o.times, () => o.get().time, o.on.time)),
+      add(choiceRow('Weather', o.weathers, () => o.get().weather, o.on.weather)),
+      add(choiceRow('Season', o.seasons, () => o.get().season, o.on.season))),
+    sect('Life around you',
+      add(choiceRow('Predators', [['off', 'Off'], ['rare', 'Rare'], ['normal', 'Normal']], () => o.world.pred.get(), o.world.pred.set)),
+      ...some(WORLD_TOGGLES),
+      add(unavailable(choiceRow('Air traffic', [['on', 'On'], ['off', 'Off']], () => o.world.air.get(), o.world.air.set), o.world.air.na)),
+      add(unavailable(choiceRow('Weather balloons', [['on', 'On'], ['off', 'Off']], () => o.world.balloons.get(), o.world.balloons.set), o.world.balloons.na))));
   syncs.push(groupRow.sync); groupRow.node.classList.add('group-row');
 
   // ---- Graphics
   const zoom = document.getElementById('zoom-field');
+  const compRow = o.comp && unavailable(choiceRow('Photo compression', o.comp.phone ? [['off', 'Off (finest photos)'], ['on', 'On (less memory, cooler phone)']] : [['on', 'On (much faster)'], ['off', 'Off (finest photos)']], () => o.comp.get(), o.comp.set), o.comp.na);
+  const reach = (key, label, d, lo, hi, step) => (d ? [add(sliderRow(label, () => (d.get() - lo) / (hi - lo), (v) => d.set(Math.round((lo + v * (hi - lo)) / step) * step), null, (v) => kmLabel(Math.round((lo + v * (hi - lo)) / step) * step)))] : []);
   const gfx = el('section', { class: 'tab-panel', id: 'tab-graphics', role: 'tabpanel', hidden: true },
-    add(choiceRow('Quality', [['auto', o.gfxAutoLabel ? o.gfxAutoLabel() : 'Auto'], ['ultra', 'Ultra (strong graphics card)'], ['sharp', 'Sharp (best detail)'], ['smooth', 'Smooth (highest fps)'], ['fast', 'Fast (laptop graphics)']], () => o.gfx.get(), o.gfx.set)),
-    ...(o.comp ? [add(choiceRow('Photo compression', [['on', 'On (much faster)'], ['off', 'Off (finest photos)']], () => o.comp.get(), o.comp.set))] : []),
-    add(choiceRow('Camera view', [['auto', 'Auto (best view for each place)'], ['overhead', 'Overhead (classic)'], ['top', 'Top (straight down)'], ['horizon', 'Horizon (sky and sun)'], ['fpv', "Bird's-eye (first person)"]], () => o.cam.get(), o.cam.set)),
-    zoom,
-    el('div', { class: 'field' }, el('span', { class: 'field-label' }, '3D effects'),
-      el('p', { class: 'sw-intro' }, 'They look best but cost frame rate. Turn any off for a smoother game.'),
-      ...o.toggles.filter((t) => !WORLD_TOGGLES.includes(t.key)).flatMap((t) => [add(switchRow(t.label, t.hint, () => o.show3D[t.key], (v) => o.set3D(t.key, v))),
-        // how far out the 3D trees and buildings reach (they dissolve in at the edge; farther costs frame rate)
-        ...(t.key === 'trees' && o.treeDist ? [add(sliderRow('Tree distance', () => (o.treeDist.get() - 300) / 2700, (v) => o.treeDist.set(Math.round((300 + v * 2700) / 50) * 50), null,
-          (v) => kmLabel(Math.round((300 + v * 1700) / 50) * 50)))] : []),
-        ...(t.key === 'bldg' && o.bldgDist ? [add(sliderRow('Building distance', () => (o.bldgDist.get() - 400) / 3600, (v) => o.bldgDist.set(Math.round((400 + v * 3600) / 100) * 100), null,
-          (v) => kmLabel(Math.round((400 + v * 3600) / 100) * 100)))] : [])])));
+    sect('Picture',
+      add(choiceRow('Quality', [['auto', o.gfxAutoLabel ? o.gfxAutoLabel() : 'Auto'], ['fast', 'Fast (laptop graphics)'], ['smooth', 'Smooth (highest fps)'], ['sharp', 'Sharp (best detail)'], ['ultra', 'Ultra (strong graphics card)']], () => o.gfx.get(), o.gfx.set)),
+      ...(compRow ? [add(compRow)] : [])),
+    sect('Camera',
+      add(choiceRow('Camera view', [['auto', 'Auto (best view for each place)'], ['overhead', 'Overhead (classic)'], ['top', 'Top (straight down)'], ['horizon', 'Horizon (sky and sun)'], ['fpv', "Bird's-eye (first person)"]], () => o.cam.get(), o.cam.set)),
+      zoom),
+    // how far out trees and buildings reach: they dissolve in at the edge; farther costs frame rate
+    sect('Land in 3D', el('p', { class: 'sw-intro' }, 'Looks best, but costs frame rate. A shorter distance is the gentlest way to a smoother game.'),
+      ...some(['trees']), ...reach('trees', 'Tree distance', o.treeDist, 300, 3000, 50),
+      ...some(['bldg']), ...reach('bldg', 'Building distance', o.bldgDist, 400, 4000, 100),
+      ...some(['river'])),
+    sect('Light', ...o.toggles.filter((t) => !WORLD_TOGGLES.includes(t.key) && !LAND_TOGGLES.includes(t.key)).map(toggle)));
 
   // ---- Audio
   const SPACE = { stereo: 'Left and right only, the lightest for the computer.', cinema: 'Wider than your speakers stand apart, with a hall around the music.', phones: 'With headphones on: gunfire, explosions and aircraft come from where they are, also from behind you.', five: 'Uses every speaker of a 5.1 system. It also suits headsets and soundbars that Windows shows as 5.1 or 7.1.' };
@@ -334,6 +344,14 @@ export function buildSettings(o) {
     ...(C.isTouch ? [onScreen, keyField] : [keyField, onScreen]),
     el('button', { type: 'button', class: 'link reset-controls', onclick: () => { K.reset(); syncAll(); } }, 'Reset controls to default'));
 
+  // ---- Tutorial
+  const T0 = o.tutorial, tut = el('section', { class: 'tab-panel help-panel', id: 'tab-tutorial', role: 'tabpanel', hidden: true },
+    el('div', { class: 'tut-card' }, el('div', { class: 'tut-pic', style: T0.thumb }), el('div', {}, el('h3', { class: 'help-h' }, 'First Flight'),
+      el('p', { class: 'help-p' }, 'A short flight over Lake Thun that shows the controls one at a time. Each step waits until you have done it, and you can skip any of them.'),
+      el('button', { type: 'button', class: 'chip tut-go', id: 'play-school', onclick: () => T0.go() }, T0.here ? 'Start the tutorial again' : 'Fly the tutorial'),
+      el('p', { class: 'sw-hint' }, T0.here ? 'You are in it now.' : o.progress.keeps ? 'Your flight on this map is saved, and waits for you.' : 'It takes a few minutes.'))),
+    el('h3', { class: 'help-h' }, 'What it shows'), el('ol', { class: 'tut-steps' }, ...T0.steps.map((t) => el('li', {}, t))));
+
   // ---- help (how to play) and credits: kept in the page as #help-src, moved in here
   const help = el('section', { class: 'tab-panel help-panel', id: 'tab-help', role: 'tabpanel', hidden: true });
   const credits = el('section', { class: 'tab-panel help-panel', id: 'tab-credits', role: 'tabpanel', hidden: true });
@@ -347,7 +365,7 @@ export function buildSettings(o) {
   }
 
   // ---- tabs
-  const tabs = [['map', 'Map', mapP], ['bird', 'Bird', birdP], ['world', 'World', world], ['graphics', 'Graphics', gfx], ['audio', 'Audio', aud], ['controls', 'Controls', ctl], ['help', 'Help', help], ['credits', 'Credits', credits]];
+  const tabs = [['map', 'Map', mapP], ['bird', 'Bird', birdP], ['world', 'World', world], ['graphics', 'Graphics', gfx], ['audio', 'Audio', aud], ['controls', 'Controls', ctl], ['tutorial', 'Tutorial', tut], ['help', 'Help', help], ['credits', 'Credits', credits]];
   const tabBtns = tabs.map(([id, label], i) => el('button', { type: 'button', role: 'tab', id: 'tabbtn-' + id, 'aria-controls': 'tab-' + id, class: 'tab', onclick: () => show(id) }, label, el('kbd', {}, String(i + 1))));
   const tabList = el('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Settings sections' }, ...tabBtns);
   tabList.addEventListener('keydown', (e) => {
@@ -366,7 +384,7 @@ export function buildSettings(o) {
     const b = document.getElementById('tabbtn-' + id); if (b && b.scrollIntoView) b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   const done = el('button', { type: 'button', id: 'settings-close', onclick: () => close() }, 'Done');
-  card.replaceChildren(el('div', { class: 'set-head' }, el('h2', {}, 'Settings'), done), tabList, el('div', { class: 'tab-body' }, mapP, birdP, world, gfx, aud, ctl, help, credits));
+  card.replaceChildren(el('div', { class: 'set-head' }, el('h2', {}, 'Settings'), done), tabList, el('div', { class: 'tab-body' }, mapP, birdP, world, gfx, aud, ctl, tut, help, credits));
   try { const t = localStorage.getItem('gw-settings-tab'); show(tabs.some(([id]) => id === t) ? t : 'map'); } catch (e) { show('map'); }
 
   let lastFocus = null;
@@ -394,7 +412,7 @@ export function buildSettings(o) {
       return;
     }
     if (e.code === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); close(); return; }
-    if (/^Digit[1-9]$/.test(e.code) && !(e.target && e.target.type === 'range')) { show(tabs[+e.code.slice(5) - 1][0]); document.getElementById('tabbtn-' + cur).focus(); }
+    if (/^Digit[1-9]$/.test(e.code) && !(e.target && e.target.type === 'range')) { const t = tabs[+e.code.slice(5) - 1]; if (!t) return; show(t[0]); document.getElementById('tabbtn-' + cur).focus(); }
   }, true);
   return { open, close, sync: syncAll, isOpen: () => !panel.classList.contains('hidden') };
 }

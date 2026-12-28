@@ -89,7 +89,9 @@ export function buildWater(uniforms, heightTex, photoTex, water, rowsFromNorth =
       ${SHADOW}
       ${WIND}
       #ifdef WAVES
-      uniform sampler2D tWave, tNet, uGround;
+      uniform sampler2D tWave, tNet, uGround; uniform vec4 uWake[16]; uniform float uWakeOn, uCloudBase;
+      // rings where a wing tip or the draught of a low bird touched the water (x, z, when, how hard): a ring of short waves that widens, the shortest ones outside
+      vec2 rings(vec2 p) { vec2 s = vec2(0.0); for (int i = 0; i < 16; i++) { vec4 w = uWake[i]; float t = uTime - w.z; if (t < 0.0 || t > 5.0) continue; vec2 d = p - w.xy; float l = length(d) + 1e-3, b = l - 0.4 - t * 1.9; if (abs(b) > 2.6 + t) continue; float wd = 0.6 + t * 0.30; s += d / l * sin(b * (4.6 / (0.75 + t * 0.28))) * exp(-b * b / (wd * wd)) * w.w * exp(-t * 0.62); } return s; }
       // rain: rings that spread from every drop
       vec2 drops(vec2 p, float o) { vec2 c = floor(p), f = fract(p) - 0.5; float h = hash12(c + o * 17.0), t = uTime * 1.3 + h * 7.0, n = floor(t); t -= n; vec2 q = vec2(hash12(c + n * 3.1 + o), hash12(c + n * 5.7 + o + 9.0)) - 0.5, d = f - q * 0.5; float l = length(d) + 1e-3, w = l - t * 0.42; return d / l * sin(w * 58.0) * exp(-w * w * 420.0) * (1.0 - t) * (1.0 - t); }
       #endif
@@ -143,6 +145,7 @@ export function buildWater(uniforms, heightTex, photoTex, water, rowsFromNorth =
           sl = (a * 0.85 + b * 0.8) * str;
           mss += str * str * (${SLOPE_B.toFixed(4)} * smoothstep(0.10, 1.4, foot) + ${SLOPE_A.toFixed(4)} * smoothstep(1.0, 12.0, foot));
           if (uWet > 0.03 && camD < 130.0) { float k = uWet * (1.0 - smoothstep(60.0, 130.0, camD)); sl += (drops(vW.xz * 1.7, 0.0) + drops(vW.xz * 2.9 + 3.7, 1.0) + drops(vW.xz * 1.1 + 8.1, 2.0)) * 0.55 * k; } }
+        if (uWakeOn > 0.5 && camD < 320.0) sl += rings(vW.xz) * 1.6 * (1.0 - smoothstep(0.6, 2.0, foot));
         #else
         vec2 d1 = wind, d2 = normalize(wind + vec2(0.45, 0.6)), d3 = normalize(wind - vec2(0.5, -0.55));
         float wn = vnoise(vW.xz * 0.02) * 6.2832;
@@ -237,6 +240,13 @@ export function buildWater(uniforms, heightTex, photoTex, water, rowsFromNorth =
         #endif
         vec3 rd = reflect(-v, n);
         vec3 skyR = mix(mix(uHaze, uSkyColor * 1.2, 0.35) + vec3(0.03), uSkyColor * 0.72, pow(clamp(rd.y, 0.0, 1.0), 0.6));
+        #ifdef WAVES
+        // the clouds overhead, where the mirrored line of sight meets their base: the same clouds whose shadows cross the land
+        if (rd.y > 0.03 && fres > 0.03) {
+          vec3 rc = reflect(-v, normalize(vec3(sl.x * 0.5, 1.0, sl.y * 0.5))); rc.y = max(rc.y, 0.05); rc = normalize(rc); vec2 cq = vW.xz + rc.xz * (max(uCloudBase - vW.y, 300.0) / rc.y) * 0.8; float cd = length(cq - vW.xz), ck = cloudShadow(cq) * (0.55 + 0.6 * vnoise(cq * 0.0052 + 3.0)) * (1.0 - smoothstep(6000.0, 15000.0, cd));
+          skyR = mix(skyR, (uSunColor * 0.24 + uSkyColor * 0.85 + vec3(0.04)) * (1.0 - 0.35 * uCloudCover), clamp(ck, 0.0, 1.0) * 0.75);
+        }
+        #endif
         if (uMirror > 0.5) {      // (calm water shows the hills whole; wind breaks them up into upright streaks)
           vec3 nm = normalize(vec3(sl.x * 0.30, 1.0, sl.y * 0.30)), rm = reflect(-v, nm); rm.y = max(rm.y, 0.012); vec4 m = mirrored(vW, normalize(rm), camD); skyR = mix(skyR, m.rgb, m.a * 0.94);
         }
@@ -244,7 +254,11 @@ export function buildWater(uniforms, heightTex, photoTex, water, rowsFromNorth =
         #ifdef WAVES
         // the sun: every facet that happens to face it flashes. Near by they are the waves themselves; far off, too small to see, they add up to a road of light
         { vec3 h = normalize(uSunDir + v); float c2 = max(dot(n, h), 0.0); c2 *= c2; float m2 = max(mss, 0.0016) * 1.15, D = exp((c2 - 1.0) / (max(c2, 0.02) * m2)) / (3.14159 * m2 * max(c2 * c2, 0.02)), Fh = 0.02 + 0.98 * pow(1.0 - max(dot(v, h), 0.0), 5.0);
-          col += uSunColor * min(D * Fh * 0.25 / max(nv, 0.12), 5.0) * (1.0 - cs) * wsh * 0.9; }
+          col += uSunColor * min(D * Fh * 0.25 / max(nv, 0.12), 5.0) * (1.0 - cs) * wsh * 0.9;
+          // glow: with the sun ahead of you, light comes through the thin tops of the waves that lean your way, green like glass
+          vec2 vh = v.xz / max(length(v.xz), 0.05); float ahead = max(dot(-vh, normalize(uSunDir.xz + 1e-4)), 0.0), lean = max(dot(sl, vh), 0.0);
+          float glow = ahead * ahead * smoothstep(0.05, 0.42, lean) * (1.0 - v.y * v.y) * smoothstep(0.0, 0.10, uSunDir.y) * (1.0 - smoothstep(0.45, 0.85, uSunDir.y));
+          col += (shallow * 1.5 + vec3(0.0, 0.05, 0.035)) * uSunColor * glow * 0.42 * (1.0 - 0.8 * cs) * wsh; }
         #else
         // sun: a broad sheen plus sparkling glitter on the wave crests
         vec3 h = normalize(uSunDir + v);

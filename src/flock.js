@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import {
   windAt, thermalLift, flightFloor, groundAt, height, headingOf,
-  LONE_SPOTS, THERMALS, isWater, START, boundsPush, CEIL, CITY, solidAt, buildingH, DRAFTS, draftAt, solidFor, underAt, ROCKS, rockCollide,
-} from './world.js';
+  LONE_SPOTS, THERMALS, isWater, START, boundsPush, CEIL, CITY, solidAt, buildingH, DRAFTS, draftAt, solidFor, underAt, ROCKS, rockCollide, CHAPTER } from './world.js';
 import { smooth, makeRng } from './noise.js';
 import { SPECIES, KITE, DEFAULT_SPECIES, buildBirdGeometry, makeBirdMaterial, makeBirdShadowMaterial, halfSpanOf, wingPoseJS, wingStyleOf } from './birds.js';
 import { spiritGeometry, spiritMaterial, threadAt } from './spirit.js';
@@ -12,6 +11,13 @@ import { BIRD_MODELS, birdModelGeometry, makeBirdLights, makeBirdModelMaterial, 
 const MAX_BIRDS = 1 + LONE_SPOTS.length + THERMALS.length * 3 + 4;
 const TRAIL_PTS = 18;
 // over a city the flock may drop into the street canyons (the photo is sharp enough there: 0.3 m)
+// open water ahead: under the bird, and along its way for the next six seconds or so, a little to either side
+const SKIM = ['kander', 'school', 'crater'].includes(CHAPTER);
+function openWater(x, z, h, v) {
+  if (!isWater(x, z)) return false; const k = Math.max(0.7, v / 42);
+  for (const [d, a] of [[60, 0], [130, -0.35], [130, 0.35], [200, 0], [270, -0.2], [270, 0.2]]) if (!isWater(x + Math.sin(h + a) * d * k, z - Math.cos(h + a) * d * k)) return false;
+  return true;
+}
 export const FLOOR_AGL = CITY ? 24 : 55, CEIL_AGL = 2200;   // high enough to climb through the clouds and out above them
 const TRAIL_DT = 0.05;
 const MAX_TRAIL_BIRDS = LONE_SPOTS.length + 1;
@@ -351,7 +357,7 @@ export class Flock {
   _river(A, dt, autopilot, input) {
     const dr = A.draft, kS = Flock.cruise / 42, hd = (p) => headingOf(p.tx, p.tz);
     if (!dr) {
-      if (autopilot || A.draftCool > 0 || !A.handsOff) return false;
+      if (autopilot || A.draftCool > 0 || !A.handsOff || (A.skim && A.skimT < 16)) return false;      // (skimming a lake, it stays down a good while before the wind takes it up again)
       for (const D of DRAFTS) {
         if (!D.open || D.len < 200) continue; let bd = 90 * 90, bi = -1; const n = D.pts.length - 7;
         for (let i = 0; i < n; i++) { const q = D.pts[i], e = (q[0] - A.pos.x) ** 2 + (q[1] - A.pos.z) ** 2; if (e < bd) { bd = e; bi = i; } }
@@ -361,7 +367,7 @@ export class Flock {
       return false;
     }
     const D = dr.D, leave = (cool) => { A.draft = null; A.draftCool = cool; this.onDraft && this.onDraft(D.name, false); return false; }; if (autopilot) return leave(3);
-    dr.t += dt; let turn = input.turn || 0; if (input.calling) { const dx = input.tx - A.pos.x, dz = input.tz - A.pos.z; if (dx * dx + dz * dz > 400) turn = Math.max(-1, Math.min(1, angDiff(Math.atan2(dx, -dz), A.heading) * 1.4)); }
+    A.skim = false; A.low = Math.max(0, (A.low || 0) - 0.36 * dt); dr.t += dt; let turn = input.turn || 0; if (input.calling) { const dx = input.tx - A.pos.x, dz = input.tz - A.pos.z; if (dx * dx + dz * dz > 400) turn = Math.max(-1, Math.min(1, angDiff(Math.atan2(dx, -dz), A.heading) * 1.4)); }
     // a firm hand for a moment, and the flock is its own again
     dr.brk = Math.abs(turn) > 0.45 || Math.abs(input.pitch || 0) > 0.3 ? dr.brk + dt : Math.max(0, dr.brk - dt * 2); if (dr.brk > (input.pitch ? 0.25 : 0.55)) { A.turnRate = turn * 0.6; return leave(7); }
     A.speed = damp(A.speed, 52 * kS + (input.boost ? 26 * kS : 0), 0.9, dt); dr.s += A.speed * dt; const p = draftAt(D, dr.s), a = draftAt(D, dr.s + 40);
@@ -496,7 +502,7 @@ export class Flock {
       const gA = far(A.heading);
       // low over the river or under a deck, only real obstacles ahead count (not the water itself)
       const lowHere = CITY && (isWater(A.pos.x, A.pos.z) || underAt(A.pos.x, A.pos.z) > -Infinity);
-      const margin = CITY ? (lowHere ? 4 : 18) : 35;
+      const margin = CITY ? (lowHere ? 4 : 18) : 35 - 33 * (A.low || 0);
       if (gA + margin > A.pos.y) {
         const gL = far(A.heading - 0.65);
         const gR = far(A.heading + 0.65);
@@ -506,7 +512,7 @@ export class Flock {
           desired = A.heading + angDiff(A.heading + side, A.heading) + angDiff(desired, A.heading) * 0.3;
           maxTurn = Math.max(maxTurn, 1.2);
         } else {
-          A.blockClimb = CITY ? (gA + 30 - A.pos.y) * 1.6 : (gA + 50 - A.pos.y) * 0.9;
+          A.blockClimb = CITY ? (gA + 30 - A.pos.y) * 1.6 : (gA + 50 - 46 * (A.low || 0) - A.pos.y) * 0.9;
         }
       }
     }
@@ -542,10 +548,14 @@ export class Flock {
     // over the river and under bridges and flyovers the flock may come down low (to fly under them)
     const lowZone = CITY && (isWater(A.pos.x, A.pos.z) || underAt(A.pos.x, A.pos.z) > -Infinity);
     const ground = lowZone ? groundAt(A.pos.x, A.pos.z) : flightFloor(A.pos.x, A.pos.z);
-    const floorAgl = lowZone ? 6 : FLOOR_AGL;
+    // over the open water of a lake you may dive right down and skim it; with the shore coming up the wind lifts you in good time
+    if (SKIM) { if (input.pitch < -0.1 && A.pos.y < ground + 90) { A.skim = true; A.skimT = 0; } A.skimT = (A.skimT || 0) + dt; if (input.pitch > 0.1) A.skim = false; if (A.skim && !openWater(A.pos.x, A.pos.z, A.heading, A.speed)) A.skim = false; }
+    const over = !!A.skim; A.low = Math.max(0, Math.min(1, (A.low || 0) + (over ? 0.55 : -0.36) * dt)); const low = A.low * A.low * (3 - 2 * A.low);
+    const floorAgl = lowZone ? 6 : FLOOR_AGL + (4.5 - FLOOR_AGL) * low;
     let vyT = -0.6 + lift * 9;
     if (input.pitch > 0) vyT = 32 * input.pitch + lift * 4;
     else if (input.pitch < 0) vyT = 42 * input.pitch;
+    else if (low > 0.5 && over) vyT = (ground + 6.5 - A.pos.y) * 0.8;      // (stays down there by itself until you climb)
     else if (A.wind && !autopilot) vyT = Math.max(-14, Math.min(14, (A.wind.y - A.pos.y) * 0.12));
     if (autopilot) vyT = (ground + 80 - A.pos.y) * 0.3;
     if (A.blockClimb > 0) vyT = Math.max(vyT, A.blockClimb);
@@ -581,7 +591,7 @@ export class Flock {
     } else A.pos.addScaledVector(A.vel, dt);
     const low2 = CITY && (isWater(A.pos.x, A.pos.z) || underAt(A.pos.x, A.pos.z) > -Infinity);
     const g2 = low2 ? groundAt(A.pos.x, A.pos.z) : flightFloor(A.pos.x, A.pos.z);
-    const hard = CITY ? (low2 ? 3 : 14) : 30;
+    const hard = CITY ? (low2 ? 3 : 14) : 30 + (3 - 30) * low;
     if (A.pos.y < g2 + hard) { A.pos.y = g2 + hard; A.vy = Math.max(A.vy, 0); }
     if (CITY) this._keepOutOfBuildings(A, dt);
     if (ROCKS && !S) rockCollide(A.pos);                          // sculpted rock: slide off pillars, under or over the arch and mesas
@@ -921,6 +931,7 @@ export class Flock {
         // each bird has its own body: it slides round what is in its way and then rejoins
         b.held = b.held > 0 ? b.held - dt : 0; const r = this.solids.move(b.pos, b.vel, dt, b.lead ? 7 : 5.5); if (r === 2) b.vel.y += 12;
       } else b.pos.addScaledVector(b.vel, dt);
+      if (A.low > 0 && b.kind === 'flock') { const w = groundAt(b.pos.x, b.pos.z) + 1.4 + (b.lead ? 0 : (b.phase || 0) * 0.25); if (b.pos.y < w) { b.pos.y = w; if (b.vel.y < 0) b.vel.y = 0; } }
     }
 
     // separation inside the flock

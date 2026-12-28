@@ -188,6 +188,11 @@ button.link { font-size: 14px; padding: 6px 14px; background: transparent; borde
 .tab-panel { display: grid; gap: 18px; }
 .tab-panel[hidden] { display: none; }
 .field { display: grid; gap: 8px; }
+.set-group { display: grid; gap: 14px; } .set-group + .set-group { border-top: 1px solid rgba(255, 255, 255, 0.12); padding-top: 16px; }
+.set-h { margin: 0; font: 500 17px "Iowan Old Style", Palatino, Georgia, serif; color: var(--ink); }
+.tut-card { display: grid; grid-template-columns: minmax(140px, 240px) 1fr; gap: 16px; align-items: start; } .tut-pic { aspect-ratio: 4 / 3; border-radius: 10px; }
+.tut-go { border-color: var(--accent); min-height: 44px; padding: 0 18px; } .tut-steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 14px; color: var(--ink-2); }
+@media (max-width: 520px) { .tut-card { grid-template-columns: 1fr; } .tut-pic { aspect-ratio: 21 / 9; } }
 .field-label { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); }
 .set-card button:focus-visible, .set-card input:focus-visible, .strip:focus-visible, .summary-card:focus-visible, #start:focus-visible, .link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* choice rows (season, time, weather, quality...) */
@@ -371,7 +376,7 @@ html.gw-loading #title { visibility: hidden; }
 .help-keys { margin: 0 0 18px; padding: 0 0 0 18px; font: 13px/1.7 system-ui, sans-serif; color: var(--ink-2); }
 .help-keys b { color: var(--ink, #f4efe6); font-weight: 600; margin-right: 6px; }
 .help-credits .credit { text-align: left; }
-/* eight tabs: no key hints on them (keys 1-8 still switch tabs), so they all fit */
+/* nine tabs: no key hints on them (keys 1-9 still switch tabs), so they all fit */
 .tabs .tab kbd { display: none; }
 
 /* ---- map and bird pickers: responsive grids of cards */
@@ -427,9 +432,11 @@ html.gw-loading #title { visibility: hidden; }
 .help-panel > * { min-width: 0; }
 
 /* ---- On / Off settings: label on the left, the pair on the right */
-.onoff-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
+.onoff-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
 .onoff-row > span:first-child { display: grid; gap: 2px; min-width: 0; }
-.choices.onoff { flex-wrap: nowrap; flex: none; }
+.choices.onoff { flex-wrap: nowrap; flex: none; margin-left: auto; }
+.set-group > .onoff-row:last-child { border-bottom: 0; } .set-group > .onoff-row { margin: -4px 0; }
+.two-up { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px 24px; }
 .choices.onoff .chip { min-width: 54px; }
 
 /* ---- bird groups stay put at the top while the grid of birds scrolls under them */

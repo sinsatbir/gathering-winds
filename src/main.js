@@ -64,7 +64,7 @@ import { strongPhone, pacer } from './phone.js';
 import { smooth } from './noise.js';
 import { SPECIES, DEFAULT_SPECIES, GROUPS, halfSpanOf, birdSizeMode, setBirdSizeMode, HUNTERS, birdSize, setBirdSize, lifeTimes, BIRD_SIZE_DEFAULT, BIRD_SIZE_MIN, BIRD_SIZE_MAX } from './birds.js';
 import { makeNoiseTexture } from './glsl.js';
-import { canCompress, compressBitmap } from './texcomp.js';
+import { photoFormat, compressBitmap } from './texcomp.js';
 import { prefetchBirdModels, setBirdModelDetail } from './bird-models.js';
 import { playCall, loadClip, preloadAll, loadSoundManifest, FlockVoice, WingSound } from './calls.js';
 const voice = new FlockVoice();
@@ -115,9 +115,10 @@ let sceneRT = null;
 // 1600 x 1600), so there it is done afterwards, in the pass that scales the picture up (uAA)
 const SAMPLES = FAST || isMobile ? 0 : ULTRA ? (INTEGRATED ? 2 : 8) : INTEGRATED ? 0 : 4;
 const EL11 = HALF_OK && renderer.extensions.has('EXT_color_buffer_float');         // 11-11-10 bit colour: the same light range in half the memory
-let COMP = true;
-try { COMP = localStorage.getItem('gw-comp') !== 'off'; } catch (e) { /* storage unavailable */ }
-if (params.get('nocomp')) COMP = false;
+// photos in the chip's own block format: BC1 on computers (on unless you turn it off), ETC on phones (yours to turn on: Settings > Graphics)
+const PHOTO_FMT = photoFormat(renderer, params.get('photofmt')); let COMP = PHOTO_FMT === 'bc1';
+try { const v = localStorage.getItem('gw-comp'); if (v) COMP = v === 'on'; } catch (e) { /* storage unavailable */ }
+let COMP_SET = COMP; if (params.get('nocomp')) COMP = false;
 const SHARPEN = params.get('sharpen') !== null ? +params.get('sharpen') : 1;
 const POST = postUniforms();       // the finish both ways of ending the picture share (lightfx.js)
 const blitMat = new THREE.ShaderMaterial({
@@ -325,7 +326,7 @@ const uniforms = {
   uFogDensity: { value: 0.0001 },
   uTime: { value: 0 },
   uCloudWind: { value: new THREE.Vector2(5, -9) },
-  uCloudCover: { value: 0.3 },
+  uCloudCover: { value: 0.3 }, uCloudBase: { value: 1700 }, uWake: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, -99, 0)) }, uWakeOn: { value: 0 },
   // set by the sky each frame: light on the aerial photo, night, season mix, wet ground, lightning
   uPhotoLight: { value: new THREE.Vector3(2.05, 2.05, 2.05) },
   uNight: { value: 0 },
@@ -403,7 +404,7 @@ if (PHOTO) {
   photoTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   // the overview photo is sampled by every pixel of ground and lake: swap in a block-compressed
   // copy (8x less memory traffic) once it is ready
-  if (canCompress(renderer) && COMP && !FEATURES.lapland) {
+  if (PHOTO_FMT && COMP && !FEATURES.lapland) {
     fetchBlob(PHOTO.overview).then(async (blob) => {
       const probe = await createImageBitmap(blob), w = probe.width & ~3, h = probe.height & ~3; probe.close();
       const t = await compressBitmap(await createImageBitmap(blob, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' }));
@@ -416,7 +417,7 @@ if (PHOTO) {
 }
 if (globalThis.__gwProgress) globalThis.__gwProgress(0.55);
 const built = PHOTO
-  ? buildTiledTerrain(uniforms, { compress: canCompress(renderer) && COMP, fast: FAST, lite: INTEGRATED && !ULTRA, spacing: isMobile ? 10 : 8, overviewTex: photoTex, nearRoute, detailUrl: PHOTO.tileUrl, hiBase: PHOTO.hiBase, hiUrl: PHOTO.hiUrl, packUrl: PHOTO.packUrl, ultraBase: PHOTO.ultraBase, ultraUrl: PHOTO.ultraUrl, detailTex: 'data/wonders/textures/detail_2k.jpg', canopy: !!FEATURES.wonders, isMobile, phonePlus: PHONE_PLUS && !(navigator.connection && navigator.connection.saveData), prefetch: !!PHOTO.prefetch })
+  ? buildTiledTerrain(uniforms, { compress: !!PHOTO_FMT && COMP, fast: FAST, lite: INTEGRATED && !ULTRA, spacing: isMobile ? 10 : 8, overviewTex: photoTex, nearRoute, detailUrl: PHOTO.tileUrl, hiBase: PHOTO.hiBase, hiUrl: PHOTO.hiUrl, packUrl: PHOTO.packUrl, ultraBase: PHOTO.ultraBase, ultraUrl: PHOTO.ultraUrl, detailTex: 'data/wonders/textures/detail_2k.jpg', canopy: !!FEATURES.wonders, isMobile, phonePlus: PHONE_PLUS && !(navigator.connection && navigator.connection.saveData), prefetch: !!PHOTO.prefetch })
   : buildTerrain(uniforms, { spacing: isMobile ? 12 : 9 });
 if (globalThis.__gwProgress) globalThis.__gwProgress(0.7);
 const { mesh: terrain, heightTex } = built;
@@ -429,7 +430,7 @@ const layerOf = new Map();
 const markLayer = (name) => { for (const o of scene.children) if (!layerOf.has(o)) layerOf.set(o, name); };
 markLayer('sky and other');
 terrain.userData.mapLayer = true; scene.add(terrain); markLayer('ground');
-const waves = HALF_OK && !(isMobile && !PHONE_PLUS && FAST && !EL11) ? new Waves(isMobile ? 128 : 256) : null, lakes = [];      // (waves.js)
+const waves = HALF_OK && !(isMobile && !PHONE_PLUS && FAST && !EL11) ? new Waves(isMobile ? 128 : 256) : null, lakes = [], rings_ = { i: 0 };      // (waves.js)
 for (const w of WATERS) { const wm = buildWater(uniforms, heightTex, photoTex, w, !!built.gridRowsFromNorth, waves, waves && !FEATURES.wonders && CHAPTER !== 'lapland' ? groundTex(isMobile ? 2 : 4) : null); wm.userData.mapLayer = true; scene.add(wm); lakes.push(wm); }
 if (PHOTO && PHOTO.hiBase && !FEATURES.wonders && CHAPTER !== 'lapland' && WATERS.length) mirrorLand(heightTex, PHOTO.hiBase.replace('tiles_hi/', 'wood.webp'), (t) => { for (const m of lakes) m.userData.mirror(t); });
 // (the 3D city reads the same water mask, to cut its own frozen water away)
@@ -489,7 +490,7 @@ if (CLOUD_WALL) buildCloudWall(scene, uniforms, CLOUD_WALL, groundAt);
 markLayer('buildings');
 // 3D trees on the photo's tree crowns, found as each sharp photo tile streams in (desktop)
 // the bocage's hedgerows (maps that have them traced)
-const hedges = FEATURES.hedges && PHOTO ? new Hedges(scene, uniforms, groundAt, PHOTO.hedgesUrl) : null;
+const hedges = FEATURES.hedges && PHOTO ? new Hedges(scene, uniforms, groundAt, PHOTO.hedgesUrl, isMobile ? { near: PHONE_PLUS ? 130 : 0, thick: 22 } : FAST ? { near: 200, thick: 32 } : {}) : null;
 const defences = FEATURES.defences && PHOTO ? new Defences(scene, uniforms, groundAt, PHOTO.defencesUrl) : null;
 // Normandy 1944: towns and ruins, churches, Bailey bridges, vehicles, the fleet and landing craft
 const ww2 = FEATURES.ww2 && PHOTO ? new WW2(scene, uniforms, groundAt, PHOTO.sceneUrl, WATERS[0].level) : null;
@@ -536,7 +537,7 @@ try { const v = +localStorage.getItem('gw-treedist'); if (v >= 300 && v <= 3000)
 // 3D river surface over the flowing rivers (desktop)
 const river3d = FEATURES.rivers && built.chunkList && (!isMobile || PHONE_PLUS && waves) ? new River3D(scene, uniforms, built, groundAt, waves, PHOTO && PHOTO.hiBase ? PHOTO.hiBase.replace('tiles_hi/', 'river/') : null) : null;
 markLayer('rivers');
-const falls = FEATURES.falls ? new Falls(scene, uniforms) : null;
+const falls = FEATURES.falls ? new Falls(scene, uniforms, isMobile) : null;
 markLayer('waterfalls');
 const clouds = new Clouds(scene, uniforms, makeRng(23));
 markLayer('clouds');
@@ -923,7 +924,7 @@ function updateChaseCamera(dt, approach) {
   // distance (so the birds stay big on screen); only climb if even straight down is blocked
   // ground clearance for the camera: less when it is closer in (smaller birds / zoomed in)
   if (rig.distUse === undefined) rig.distUse = rig.dist;
-  const clear = (CITY ? 40 : 90 * Math.min(1, rig.distUse / Math.max(1, rig.dist) + 0.1)) * Math.max(0.4, Math.min(1, birdZoom * rig.userZoom));
+  const clear = (CITY ? 40 : 90 * Math.min(1, rig.distUse / Math.max(1, rig.dist) + 0.1)) * Math.max(0.4, Math.min(1, birdZoom * rig.userZoom)) * (1 - 0.86 * (A.low || 0));      // (low: skimming a lake)
   // in a city the camera keeps clear of the buildings too (and its view of the flock passes between them)
   // (sculpted rock with open air under or beside it only counts where the line of sight really meets it)
   const solid = CITY ? solidAt : groundAt, rocks = !!FEATURES.rocks;
@@ -935,7 +936,7 @@ function updateChaseCamera(dt, approach) {
     for (let k = 1; k < K; k++) {
       const f = k / K;
       const px = cx + (A.pos.x - cx) * f, py = cy + (A.pos.y - cy) * f, pz = cz + (A.pos.z - cz) * f;
-      worst = Math.max(worst, solid(px, pz) + (CITY ? 6 : 25) - py);
+      worst = Math.max(worst, solid(px, pz) + (CITY ? 6 : 25 - 23 * (A.low || 0)) - py);
       if (rocks && f < 0.93) worst = Math.max(worst, Math.min(60, solidFor(px, pz, py) + 8 - py));
     }
     if (rocks) worst = Math.max(worst, Math.min(60, solidFor(cx, cz, cy) + 12 - cy));
@@ -979,6 +980,14 @@ function updateChaseCamera(dt, approach) {
     const lk = new THREE.Vector3(A.pos.x + hx * 60, A.pos.y - 1, A.pos.z + hz * 60).lerp(rig.look, 1 - rig.uBlend);
     camera.lookAt(lk);
     if (rig.uBlend > 0.98) { rig.tilt = 0; return; }
+  }
+  // skimming a lake: the camera comes down with the birds, close to the water, so the ripples and the light in the waves can be seen
+  rig.sBlend = damp(rig.sBlend || 0, rig.now === 'top' ? 0 : THREE.MathUtils.smoothstep(A.low || 0, 0.55, 1), A.low > 0.55 ? 0.9 : 1.4, dt);
+  if (rig.sBlend > 0.002) {
+    const zk = Math.max(0.55, Math.min(1.6, birdZoom * rig.userZoom)) * (portrait ? 1.35 : 1), D = (rig.now === 'overhead' ? 66 : 90) * zk, H = (rig.now === 'overhead' ? 46 : 21) * zk;
+    const cp = new THREE.Vector3(A.pos.x - camFwd.x * D, A.pos.y + H, A.pos.z - camFwd.z * D); cp.y = Math.max(cp.y, solidFor(cp.x, cp.z, cp.y) + 5);
+    camera.position.lerp(cp, rig.sBlend);
+    camera.lookAt(new THREE.Vector3(A.pos.x + camFwd.x * 45, A.pos.y - 1, A.pos.z + camFwd.z * 45).lerp(rig.look, 1 - rig.sBlend));
   }
   // in a canyon draft: a low chase camera down the street, behind and just above the flock
   const dr = A.draft && !A.draft.D.open ? A.draft : null;
@@ -1359,7 +1368,7 @@ const callHint = () => { if (game.mode !== 'fly' || (visitors && visitors.cur)) 
 // First Flight: the controls, one at a time
 const school = CHAPTER === 'school' ? new School({ input, flock, rig, game, bigMap, mode: () => inputMode, stick: () => controls.touch().layout === 'pad', key: (a) => controls.keys()[a].filter(Boolean).slice(0, 2).map((c) => `<kbd>${keyName(c)}</kbd>`).join(' or '), mapSeen: () => game.maps || 0, called: () => game.called || 0, leave: () => { learn(); goTo('kander'); }, good: () => chime([523.25, 659.25], 0.022, 1),
   bring: (side = 40) => { const A = flock.anchor, L = flock.birds.filter((b) => b.kind === 'lone').sort((a, b) => a.pos.distanceTo(A.pos) - b.pos.distanceTo(A.pos))[0]; if (!L) return; const hx = Math.sin(A.heading), hz = -Math.cos(A.heading); flock.makeLone(L, { x: A.pos.x + hx * 460 - hz * side, z: A.pos.z + hz * 460 + hx * side }); } }) : null;
-{ const b = document.getElementById('play-school'); if (b) b.addEventListener('click', () => goTo('school')); const go = document.querySelector('.title-actions'); if (school) { const k = document.createElement('button'); k.type = 'button'; k.className = 'link skip-school'; k.textContent = 'Skip the tutorial, start the journey'; k.addEventListener('click', () => { learn(); goTo('kander'); }); go.insertAdjacentElement('afterend', k); } else learn(); }
+{ const go = document.querySelector('.title-actions'); if (school) { const k = document.createElement('button'); k.type = 'button'; k.className = 'link skip-school'; k.textContent = 'Skip the tutorial, start the journey'; k.addEventListener('click', () => { learn(); goTo('kander'); }); go.insertAdjacentElement('afterend', k); } else learn(); }
 // the radar opens the map when you tap it
 document.getElementById('hud').addEventListener('click', () => { if (game.mode === 'fly' && !bigMap.open) toggleMap(); });
 // stay a while: the card goes, and the flock is yours again over this place; the way on waits in the corner
@@ -1417,7 +1426,7 @@ settings = buildSettings({
   },
   gfxAutoLabel: () => `Auto (${{ sharp: 'Sharp', smooth: 'Smooth', fast: 'Fast' }[autoTier]} for this device)`,
   gfx: { get: () => gfxChoice, set: (v) => { gfxChoice = v; if (v === 'auto') v = autoTier; const was = gfxMode; gfxMode = v; store('gw-gfx', gfxChoice); calmSecs = 0; cooldown = 0; if (gfxMode === 'sharp' && renderScale < 0.6) { renderScale = 0.6; applyPixelRatio(); resize(); } if ((v === 'fast') !== (was === 'fast') || (v === 'fast') !== FAST || (v === 'ultra') !== ULTRA) longToast('Quality changes fully on the next start (reload the page)', 4000); } },
-  comp: canCompress(renderer) ? { get: () => { try { return localStorage.getItem('gw-comp') || 'on'; } catch (e) { return COMP ? 'on' : 'off'; } }, set: (v) => { store('gw-comp', v); longToast('Photo compression changes on the next start (reload the page)', 4000); } } : null,
+  comp: { na: PHOTO_FMT ? null : 'Not available on this graphics chip', phone: PHOTO_FMT === 'etc', get: () => (COMP_SET ? 'on' : 'off'), set: (v) => { COMP_SET = v === 'on'; store('gw-comp', v); longToast('Photo compression changes on the next start (reload the page)', 4000); } },
   bsize: { get: birdSizeMode, set: (v) => { setBirdSizeMode(v); flock.rebuildMeshes(); rig.zoomPreview = 3; } },
   // World > Bird size: a log slider (fine control near life size), rebuilt a moment after you stop dragging
   birdScale: {
@@ -1438,12 +1447,13 @@ settings = buildSettings({
     hint: (v) => (v === 42 ? 'Default: game speed, about twice a real bird' : v <= 23 ? 'Realistic: real birds cruise at 8-23 m/s, so stages take longer'
       : v > 42 ? 'Faster than default' : 'Between realistic and default'),
   },
+  tutorial: { thumb: MAPS[0].thumb, here: CHAPTER === 'school', go: () => goTo('school'), steps: ['Turn, climb, dive and boost', 'Call the flock to a place, and let the wind carry it', 'Gather lone birds and ride warm air', 'Change the camera and open the map', 'Call something across your way', 'Pause, and make the game yours'] },
   cam: { get: () => rig.view, set: (v) => setView(v) },
   treeDist: trees ? { get: () => treeDist, set: (m) => { treeDist = m; ownTrees = true; store('gw-treedist', String(m)); } } : null,
   bldgDist: buildings ? { get: () => bldgDist, set: (m) => { bldgDist = m; store('gw-bldgdist', String(m)); } } : null,
   show3D, set3D: (k, v) => { show3D[k] = v; if (k in ownLight) ownLight[k] = true; store('gw-' + k, v ? 'on' : 'off'); apply3D(); if (game.paused) present(); },
   toggles: [
-    { key: 'river', label: '3D river', hint: 'Moving water surface' }, { key: 'trees', label: '3D trees' }, { key: 'bldg', label: '3D buildings' },
+    { key: 'trees', label: '3D trees' }, { key: 'bldg', label: '3D buildings' }, { key: 'river', label: '3D river', hint: 'Moving water surface' },
     { key: 'film', label: 'Film colours', hint: 'Each map has its own mood' }, { key: 'rays', label: 'Rays of sun', hint: 'When the sun is low and ahead of you' }, ...(landShade ? [{ key: 'mirror', label: 'Mountains mirrored in the lakes' }] : []), { key: 'shade', label: 'Shadows', hint: 'Of mountains, trees and houses' }, { key: 'ao', label: 'Soft shade in corners', hint: 'Under trees, between houses, in cracks' },
     { key: 'traffic', label: 'Road and rail traffic' }, { key: 'boats', label: 'Boats on the lakes' },
   ],
@@ -1759,6 +1769,14 @@ function frameInner(ts) {
   flock.update(dt, game.mode === 'title' ? { calling: false, turn: 0, pitch: 0 } : input, autopilot);
   if (visitors && game.mode === 'fly' && !game.callHint) { game.callHint = true; setTimeout(callHint, 7000); }
   if (wonders && game.mode === 'fly') wonders.assist(flock.anchor, dt);   // a gentle hand toward Tianmen's window
+  if (waves && lakes.length) {      // birds low over a lake leave rings on it, each time a wing comes down (water.js: rings)
+    const W = uniforms.uWake.value, t = uniforms.uTime.value, S = halfSpanOf(flock.spec); let on = A.low > 0;
+    if (on) for (const b of flock.birds) if (b.kind === 'flock' && isWater(b.pos.x, b.pos.z)) {
+      const h = b.pos.y - waterLevelAt(b.pos.x, b.pos.z); if (h > 7 || (b.wakeT || 0) > t) continue; b.wakeT = t + (b.lead ? 0.5 : 1.5 + Math.random() * 1.2); b.wakeS = -(b.wakeS || 1);
+      const l = Math.hypot(b.vel.x, b.vel.z) || 1, k = b.wakeS * S * b.scale * 0.8 / l; rings_.i = (rings_.i + 1) % W.length; W[rings_.i].set(b.pos.x - b.vel.z * k, b.pos.z + b.vel.x * k, t, (1 - h / 7) * (b.lead ? 1 : 0.7));
+    }
+    if (!on) for (const w of W) if (t - w.z < 5) { on = true; break; } uniforms.uWakeOn.value = on ? 1 : 0;
+  }
   balloons.update(dt, uniforms.uTime.value, A, flock.birds, halfSpanOf(flock.spec), game.mode !== 'title' && !ending.on);
   if (game.mode === 'fly' && !PERIOD) aircraft.update(dt, uniforms.uTime.value, A, camera, audio, flock);
   feathers.update(dt);
@@ -1776,7 +1794,7 @@ function frameInner(ts) {
   if (landmarks) landmarks.update(dt, uniforms.uTime.value, uniforms.uNight.value, buildings && buildings.mat.uniforms.uEnvOn.value ? buildings.mat.uniforms.uEnv.value : null);
   if (river3d && show3D.river) river3d.update(dt, camera.position);
   if (trees && show3D.trees) { trees.reach = treeDist; trees.near = PHONE_PLUS ? 90 : isMobile ? 70 : FAST ? 120 : ULTRA ? 320 : 200; trees.most = PHONE_PLUS ? 70 : isMobile ? 40 : FAST ? 110 : ULTRA ? 900 : 380; trees.dir = camera.getWorldDirection(trees.dir || new THREE.Vector3()); trees.loading = !loadDone; trees.update(camera.position); }
-  if (hedges && (frameNo % 6 === 0 || !loadDone)) hedges.update(camera.position);
+  if (hedges && (frameNo % 3 === 0 || !loadDone)) hedges.update(camera.position);
   if (defences && frameNo % 30 === 0) defences.update(camera.position);
   if (ww2) ww2.update(uniforms.uTime.value);
   if (lapland) { const lst = laplandState; lst.fly = game.mode === 'fly' && !game.paused; lst.playing = game.mode !== 'title'; lst.arrived = game.arrived || !!game.free; lst.loading = !loadDone; lst.px = ptScale; lst.aurora = sky.aurora || 0; lst.audio = audio; lst.hush = !!(audio.music && audio.music.last) || ending.credits; lst.party = ending.party; lst.titles = ending.credits; lst.near = game.testGate; lst.up = audio.music && audio.music.m === 3 ? 2 : 0; lst.toast = toast; lapland.update(dt, uniforms.uTime.value, A, camera, lst); sky.eve = lapland.eve; sky.auroraUp = lst.storm > 0 ? Math.min(1, lst.storm / 4, (40 - lst.storm) / 3) : 0; if (game.mode === 'fly' && !game.callHint) { game.callHint = true; setTimeout(callHint, 7000); } }
@@ -1925,6 +1943,6 @@ function jumpNearEnd(back = 1500) {
 }
 
 // exposed for automated tests
-window.__game = { programme, school, CALLS, callUp, aircraft, balloons, currents, ending, autocam, rig, frame, AT, ROUTE_LENGTH, lapland, visitors, BLOOM, terrain, sceneRT: () => sceneRT, ROUTE, underAt, WATERS, waterMask, isWater, get audio() { return audio; }, jumpNearEnd, THREE, solidAt, layoutEd, show3D, apply3D, present, finish, get landShade() { return landShade; }, get castShade() { return castShade; }, forceEnv: () => { const c = aircraft.cur; aircraft.cur = aircraft.cur || {}; envAt = -1e9; aircraftEnv(1e9); aircraft.cur = c; }, balloons, aircraft, predators, river3d, get village() { return village; }, trees, groundAt, clouds, boats, buildings, live, flock, game, input, camera, startFlight: () => startFlight(true), renderer, sky, living, uniforms, rig, scene, progress, ROUTE_LENGTH, AT, DRAFTS, draftAt };
+window.__game = { hedges, programme, school, CALLS, callUp, aircraft, balloons, currents, ending, autocam, rig, frame, AT, ROUTE_LENGTH, lapland, visitors, BLOOM, terrain, sceneRT: () => sceneRT, ROUTE, underAt, WATERS, waterMask, isWater, get audio() { return audio; }, jumpNearEnd, THREE, solidAt, layoutEd, show3D, apply3D, present, finish, get landShade() { return landShade; }, get castShade() { return castShade; }, forceEnv: () => { const c = aircraft.cur; aircraft.cur = aircraft.cur || {}; envAt = -1e9; aircraftEnv(1e9); aircraft.cur = c; }, balloons, aircraft, predators, river3d, get village() { return village; }, trees, groundAt, clouds, boats, buildings, live, flock, game, input, camera, startFlight: () => startFlight(true), renderer, sky, living, uniforms, rig, scene, progress, ROUTE_LENGTH, AT, DRAFTS, draftAt };
 // download the other birds' models in the background, so switching to one shows it fully textured at once
 { const pf = () => (loadDone ? setTimeout(() => prefetchBirdModels(flock.speciesName), 5000) : setTimeout(pf, 1000)); setTimeout(pf, 3000); }   // all bird models, once the map is in

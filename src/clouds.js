@@ -200,7 +200,7 @@ export class Clouds {
     const topT = baseT + 450 + 350 * cover + 600 * storm;
     c.uBase.value += (baseT - c.uBase.value) * Math.min(1, dt * 0.25);
     c.uTop.value += (topT - c.uTop.value) * Math.min(1, dt * 0.25);
-    c.uCover.value = cover; c.uStorm.value = storm;
+    c.uCover.value = cover; c.uStorm.value = storm; if (this.u.uCloudBase) this.u.uCloudBase.value = c.uBase.value;
     const B = c.uBase.value, T = c.uTop.value, cx = camera.position.x, cz = camera.position.z;
     // puffs: wrapped around the camera so they stay put in the world as you fly through
     const show = Math.min(1, 0.18 + cover * 0.95);
