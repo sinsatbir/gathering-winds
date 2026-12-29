@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import { TessellateModifier } from 'three/examples/jsm/modifiers/TessellateModifier.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { NOISE_TEX as NOISE, ATMOS, SHADOW } from './glsl.js';
+import { NOISE_TEX as NOISE, ATMOS, SHADOW, BOUNCE, BNC, BNC_SUN } from './glsl.js';
 import { loadTex, stamped, fetchBlob } from './teximg.js';
 import { Solids } from './solid.js';
 import { Flora, P as PL } from './flora.js';
@@ -581,6 +581,9 @@ export class Wonders {
         void main(){ vW = position; vN = normal; vC = color; vK = aKind; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
       fragmentShader: /* glsl */ `${NOISE}
         ${ATMOS}
+        ${BOUNCE}
+        ${BNC}
+        ${BNC_SUN}
         ${SHADOW}
         uniform vec3 uPhotoLight; uniform vec4 uBolt, uGateG; uniform float uStorm; uniform sampler2D tDetail, tBark, tBarkN, tCliff;
         uniform sampler2D uCanopy; uniform vec4 uCanopyRect; uniform float uCanopyOn;
@@ -690,6 +693,7 @@ export class Wonders {
             light += uSkyColor * 0.3;
           } else light = uSkyColor * (1.0 + 0.35 * n.y) + uSunColor * (0.8 * sunL + 0.08);
           if (vK > 1.5 && vK < 2.5) light += (uHaze * 1.1 + uGold * (0.7 + 0.8 * max(dot(n, vec3(uSunDir.x, 0.0, uSunDir.z)), 0.0))) + uSunColor * 0.25 * pow(1.0 - abs(dot(n, v)), 3.0) * max(dot(-v, uSunDir), 0.0);   // the glowing air between the trunks lights them from all round
+          light += bncSun(bounceAt(vW.xz), n);      // the forest and the water far below, seen in the undersides
           vec3 c = alb * light * (uPhotoLight.g / 2.05);
           if (vK > 4.5) c += uSunColor * pow(max(dot(reflect(-uSunDir, n), v), 0.0), 40.0) * 0.12;   // wet sheen
           c *= canopyShade(vW);

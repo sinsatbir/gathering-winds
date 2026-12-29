@@ -3,7 +3,7 @@
 // upright card that always shows the picture for the side you see, lit by the sun of the moment, so
 // thousands cost less than a few modelled ones. Boughs and vines are cards that stay where they grow.
 import * as THREE from 'three';
-import { NOISE_TEX as NOISE, ATMOS, WIND, SHADOW, LIT } from './glsl.js';
+import { NOISE_TEX as NOISE, ATMOS, WIND, SHADOW, LIT, BOUNCE, BNC, BNC_SUN } from './glsl.js';
 import { loadTex, stamped } from './teximg.js';
 import { compressBitmap, canCompress, compressorBroken } from './texcomp.js';
 
@@ -18,10 +18,13 @@ export const CANOPY = /* glsl */ `
 // leaf light: sun wrapped round the crown, sky from above, and the glow of sun coming through from behind
 const LEAF = /* glsl */ `
   const vec3 uThru = vec3(0.95, 1.05, 0.48);
+  varying vec4 vBn;
+  ${BNC}
+  ${BNC_SUN}
   vec3 leafLight(vec3 a, vec3 n, vec3 v, float sh, float ao, float thru){
     float nl = dot(n, uSunDir), w = clamp((nl + 0.3) / 1.3, 0.0, 1.0), back = max(dot(-v, uSunDir), 0.0), rim = 1.0 - max(dot(n, v), 0.0); back *= back * back;
     vec3 sky = (mix(uHaze * vec3(0.9, 0.95, 0.8), uSkyColor * 1.9, 0.5 + 0.5 * n.y) + uGold * 0.25) * ao;
-    vec3 c = a * (sky + uSunColor * sh * (0.92 * w * ao + thru * (0.22 + 1.5 * back) * uThru));
+    vec3 c = a * (sky + bncSun(vBn, n) * (0.4 + 0.6 * ao) + uSunColor * sh * (0.92 * w * ao + thru * (0.22 + 1.5 * back) * uThru));
     return c + uSunColor * sh * a * (rim * rim * rim) * (0.35 + 1.4 * back);                     // the bright rim of a backlit crown
   }`;
 
@@ -43,6 +46,8 @@ export class Flora {
         ${WIND}
         ${SHADOW}
         ${CANOPY}
+        ${BOUNCE}
+        varying vec4 vBn;
         ${LIT}
         varying vec2 vC; varying vec4 vS; varying vec3 vW, vR, vU, vT; varying vec3 vI; varying float vG;
         void main(){
@@ -56,7 +61,7 @@ export class Flora {
           vec3 w = c + rt * q.x * 0.5 * ww + up * q.y * 0.5 * hh; float t = q.y * 0.5 + 0.5;
           float gu = gust(iP.xz), shiver = sin(uTime * (0.7 + seed * 0.5) + seed * 40.0 + iP.x * 0.03) + 0.5 * sin(uTime * 1.9 + iP.z * 0.05 + seed * 9.0);
           w.xz += (iL.xy * H + WDIR * (shiver * (0.004 + 0.009 * gu) + 0.045 * gu) * min(H, 26.0)) * t * t;
-          vC = vec2(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5); vW = w; vHz = hazeAt(w); vTn = vnoise(w.xz * 0.012 + 7.0); vR = rt; vU = up; vT = fw;
+          vC = vec2(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5); vW = w; vHz = hazeAt(w); vBn = bounceAt(w.xz); vTn = vnoise(w.xz * 0.012 + 7.0); vR = rt; vU = up; vT = fw;
           float a8 = fract((az - iQ.y) / 6.28318 + 2.0) * 8.0, er = clamp((el * 57.2958 - 4.0) / 30.0, 0.0, 2.0);
           vG = vi > 12 && H < 12.0 && dist < 900.0 && fract(seed * 7.3) < 0.55 ? lit(c, seed) * uGlowK * (0.75 + 0.25 * sin(uTime * (0.5 + seed) + seed * 50.0)) : 0.0;
           vI = vec3(a8, er, float(vi)); vS = vec4(seed, sunShadow(c + vec3(0.0, H * 0.35, 0.0), 0.0012), canopyDim(c), keep);
@@ -93,6 +98,8 @@ export class Flora {
         ${ATMOS}
         ${SHADOW}
         ${CANOPY}
+        ${BOUNCE}
+        varying vec4 vBn;
         varying vec2 vC; varying vec3 vW, vX, vY, vZ; varying vec4 vS;
         void main(){
           float L = iP.w, t = position.y, sd = iS.z; float dist = length(cameraPosition - iP.xyz); float TH = 1.2;
@@ -107,7 +114,7 @@ export class Flora {
           float ro = (sd - 0.5) * 1.1, cr = cos(ro), sr = sin(ro); vec3 ax = sx * cr + sy * sr, nz = sy * cr - sx * sr;
           float sway = sin(uTime * (0.9 + sd * 0.5) + sd * 40.0 + iP.x * 0.06) * 0.02 + sin(uTime * 2.3 + sd * 17.0) * 0.008;
           vec3 w = iP.xyz + d * t * L + ax * position.x * L * iS.y * grow * 0.5 + vec3(0.0, -iD.w * t * t * L, 0.0) + (nz + vec3(0.4, 0.0, 0.3)) * sway * t * t * L;
-          vC = vec2(position.x * 0.5 + 0.5, iS.x > 5.5 ? t : 1.0 - t); vW = w; vHz = hazeAt(w); vX = ax; vY = iS.x > 5.5 ? -d : d; vZ = nz; vS = vec4(iS.x, sd, sunShadow(iP.xyz + vec3(0.0, 6.0, 0.0), 0.0012), canopyDim(iP.xyz + vec3(0.0, 4.0, 0.0)));
+          vC = vec2(position.x * 0.5 + 0.5, iS.x > 5.5 ? t : 1.0 - t); vW = w; vHz = hazeAt(w); vBn = bounceAt(w.xz); vX = ax; vY = iS.x > 5.5 ? -d : d; vZ = nz; vS = vec4(iS.x, sd, sunShadow(iP.xyz + vec3(0.0, 6.0, 0.0), 0.0012), canopyDim(iP.xyz + vec3(0.0, 4.0, 0.0)));
           gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
         }`,
       fragmentShader: /* glsl */ `${NOISE}

@@ -3,7 +3,7 @@
 // a quarter at a time into a small picture of the whole sky, which the sky, the ice and the snow all read) and the
 // shader of the snow-covered ground.
 import * as THREE from 'three';
-import { NOISE_TEX as NOISE, ATMOS, SHADOW } from './glsl.js';
+import { NOISE_TEX as NOISE, ATMOS, SHADOW, BOUNCE, BNC, BNC_SUN } from './glsl.js';
 import { PHOTO } from './world.js';
 import { loadTex, stamped } from './teximg.js';
 
@@ -75,8 +75,9 @@ export function snowMaterial(uniforms, landTex) {
   return new THREE.ShaderMaterial({
     uniforms: Object.assign({}, uniforms, { uPhoto: { value: landTex }, uGA: { value: a }, uSnow: { value: loadTex(stamped(`${P}textures/snow.webp`), { neutral: [128, 128, 110], flipY: false, aniso: 8 }) }, uTracks: { value: loadTex(stamped(`${P}textures/tracks.webp`), { neutral: [128, 128, 0], flipY: false, aniso: 4 }) }, uPhotoRect: { value: new THREE.Vector4(PHOTO.x0, PHOTO.z0, PHOTO.w, PHOTO.h) } }),
     vertexShader: /* glsl */ `
-      varying vec3 vW; varying vec3 vN;
-      void main(){ vW = position; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
+      ${BOUNCE}
+      varying vec4 vBn; varying vec3 vW; varying vec3 vN;
+      void main(){ vW = position; vN = normal; vBn = bounceAt(position.xz); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
       precision highp float; varying vec3 vW; varying vec3 vN;
       uniform sampler2D uPhoto, uGA, uSnow, uTracks; uniform vec4 uPhotoRect; uniform float uTreeFar, uTAA, uFr; uniform vec4 uRing;
@@ -85,6 +86,9 @@ export function snowMaterial(uniforms, landTex) {
       ${SHADOW}
       ${AUR}
       ${LAMPS}
+      varying vec4 vBn;
+      ${BNC}
+      ${BNC_SUN}
       // distance to the nearest fracture between plates of ice, in cells
       float plates(vec2 p){ vec2 i = floor(p), f = fract(p), mr = vec2(0.0), mg = vec2(0.0); float md = 8.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(float(x), float(y)), o = vec2(hash12(i + g), hash12(i + g + 37.0)), r = g + o - f; float d = dot(r, r); if (d < md) { md = d; mr = r; mg = g; } }
         md = 8.0; for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) { vec2 g = mg + vec2(float(x), float(y)), o = vec2(hash12(i + g), hash12(i + g + 37.0)), r = g + o - f; if (dot(mr - r, mr - r) > 0.0001) md = min(md, dot(0.5 * (mr + r), normalize(r - mr))); } return md; }
@@ -123,7 +127,7 @@ export function snowMaterial(uniforms, landTex) {
         // light: the moon wraps a little round soft snow, the sky fills from above, hollows keep their blue
         float sh = sunShadow(vW + vec3(0.0, 1.2, 0.0), 0.0006); if (dist < 420.0) sh = 0.34 * sh + 0.22 * (sunShadow(vW + vec3(0.9, 1.2, 0.4), 0.0006) + sunShadow(vW + vec3(-0.8, 1.2, 0.6), 0.0006) + sunShadow(vW + vec3(0.1, 1.2, -1.0), 0.0006)); float nl = dot(n, uSunDir), wrap = clamp((nl + 0.10) / 1.10, 0.0, 1.0), cs = cloudShadow(vW.xz);
         float ao = mix(0.62, 1.10, smoothstep(0.12, 0.85, op)) * (1.0 - 0.42 * cov);
-        vec3 amb = mix(uHaze * 0.72, uSkyColor * 1.25, 0.55 + 0.45 * n.y) + uAur * (0.45 + 0.55 * n.y); vec3 key = uSunColor * (1.0 - 0.6 * cs);
+        vec3 amb = mix(uHaze * 0.72, uSkyColor * 1.25, 0.55 + 0.45 * n.y) + uAur * (0.45 + 0.55 * n.y) + bncSun(vBn, n) * 0.9; vec3 key = uSunColor * (1.0 - 0.6 * cs);
         vec3 c = alb * (amb * ao + key * wrap * sh);
         vec3 lamp = (lampAt(vW.xz) + poolAt(vW)) * 0.42; c += alb * lamp * (0.75 + 0.25 * n.y);
         // ---- ice: mostly under wind-packed snow, swept clear in long dark lanes, cracked and mirror-smooth

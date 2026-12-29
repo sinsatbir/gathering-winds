@@ -1,7 +1,10 @@
 // What is new, for Settings > Release notes: the newest day first. Each time an update goes to the public page, its lines are added here.
 // [day, headline, [[where, what changed], ...]]
 export const RELEASES = [
-  ['2026-12-29', 'Living feathers, picture tones and a music player', [
+  ['2026-12-29', 'Deep clouds, bounced light, living feathers and a music player', [
+    ['Clouds', 'Clouds with real depth: sunlit heaps, grey bellies, and a real cloud around you when you climb into one. On by itself on strong computers; Graphics › Light has the switch for the others.'],
+    ['Light', 'The land lights what stands on it: walls, trees, slopes and birds pick up the colour of the ground around them.'],
+    ['Ground', 'Skim low over Lake Thun, Crater Lake or Normandy for standing grass, wild flowers in drifts, ferns and broken rock. Graphics sets how much.'],
     ['Birds', 'Every flight and tail feather is now a separate feather. They bend with the air, twist open on the upstroke and flutter in dives and gusts.'],
     ['Picture', 'Graphics › Tone has six looks, from ACES Filmic to Soft. T steps through them in flight.'],
     ['Music', 'A music player for the whole score, in Audio. It is made to play on with the phone locked, with lock-screen controls.'],

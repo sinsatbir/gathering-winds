@@ -331,7 +331,7 @@ export class Effects {
     tp.needsUpdate = ta.needsUpdate = ts.needsUpdate = true;
     // cumulus caps: lit like the other clouds, breathing slowly, faded at night and when the
     // sky is already full of cloud (then the caps merge into the overcast)
-    const capK = (this.cloudCol ? Math.max(0, Math.min(1, (this.cloudCol.r - 0.32) * 1.9)) : 1) * (1 - Math.max(0, (this.cloudK || 1) - 1.3));
+    const capK = this.deep ? 0 : (this.cloudCol ? Math.max(0, Math.min(1, (this.cloudCol.r - 0.32) * 1.9)) : 1) * (1 - Math.max(0, (this.cloudK || 1) - 1.3));
     for (const c of this.caps) {
       c.material.opacity = c.userData.o * capK * (0.85 + 0.15 * Math.sin(t * 0.2 + c.userData.ph));
       if (this.cloudCol) c.material.color.copy(this.cloudCol);

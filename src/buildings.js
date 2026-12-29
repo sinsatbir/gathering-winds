@@ -8,7 +8,7 @@
 // with a tower and dark spire. Windows light up at night. Built per 500 m cell near the camera.
 import { marksTex } from './marks.js';
 import * as THREE from 'three';
-import { NOISE_TEX as NOISE, ATMOS } from './glsl.js';
+import { NOISE_TEX as NOISE, ATMOS, BOUNCE, BNC } from './glsl.js';
 import { CHAPTER } from './chapter.js';
 import { loadHouses, buildHouse } from './houses.js';
 import { groundTex } from './ground.js';
@@ -235,16 +235,17 @@ export class Buildings {
     return new THREE.ShaderMaterial({
       side: THREE.DoubleSide,
       uniforms: {
-        uSunDir: u.uSunDir, uSunColor: u.uSunColor, uSkyColor: u.uSkyColor, uHaze: u.uHaze, uWallTex: u.uWallTex, uWallRect: u.uWallRect, uWallOn: u.uWallOn, uGold: u.uGold, uMistTex: u.uMistTex, uMistRect: u.uMistRect, uMistOn: u.uMistOn, uFogDensity: u.uFogDensity, uDamp: u.uDamp, uLandTex: u.uLandTex, uLandRect: u.uLandRect, uLandOn: u.uLandOn,
+        uSunDir: u.uSunDir, uSunColor: u.uSunColor, uSkyColor: u.uSkyColor, uHaze: u.uHaze, uWallTex: u.uWallTex, uWallRect: u.uWallRect, uWallOn: u.uWallOn, uGold: u.uGold, uMistTex: u.uMistTex, uMistRect: u.uMistRect, uMistOn: u.uMistOn, uFogDensity: u.uFogDensity, uDamp: u.uDamp, uLandTex: u.uLandTex, uLandRect: u.uLandRect, uLandOn: u.uLandOn, uBncTex: u.uBncTex, uBncRect: u.uBncRect, uBncOn: u.uBncOn,
         uTime: u.uTime, uNoiseTex: u.uNoiseTex, uCloudWind: u.uCloudWind, uCloudCover: u.uCloudCover, uPhotoLight: u.uPhotoLight, uNight: u.uNight,
         uSeason: u.uSeason, uWet: u.uWet, uSnowLine: u.uSnowLine, uFlash: u.uFlash,
         uDraw: { value: this.R }, tSkin: { value: groundTex(4, 'house') }, tMarks: { value: marksTex() }, tPhoto: { value: blank }, uPhotoAt: { value: new THREE.Vector4(0, 0, 1, 1) }, uPhotoOn: { value: 0 },
       },
       vertexShader: /* glsl */`
         attribute vec3 aCol; attribute vec4 aM;
-        varying vec3 vW; varying vec3 vN; varying vec3 vCol; varying vec4 vM;
+        ${BOUNCE}
+        varying vec4 vB; varying vec3 vW; varying vec3 vN; varying vec3 vCol; varying vec4 vM;
         void main() {
-          vec4 w = modelMatrix * vec4(position, 1.0);
+          vec4 w = modelMatrix * vec4(position, 1.0); vB = bounceAt(w.xz);
           vW = w.xyz; vN = normal; vCol = aCol; vM = aM;
           gl_Position = projectionMatrix * viewMatrix * w;
         }`,
@@ -253,6 +254,8 @@ export class Buildings {
         ${ATMOS}
         uniform vec3 uPhotoLight; uniform float uNight; uniform vec4 uSeason; uniform float uWet; uniform float uSnowLine; uniform float uFlash; uniform float uDraw; uniform sampler2D tSkin, tPhoto, tMarks; uniform vec4 uPhotoAt; uniform float uPhotoOn;
         varying vec3 vW; varying vec3 vN; varying vec3 vCol; varying vec4 vM;
+        varying vec4 vB;
+        ${BNC}
         vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
         // a window grid: returns (glass mask, frame mask, window id)
         float gPane = 0.0; vec2 gF; float gSill;                                        // inside a pane: place on the glass; below a sill: how much runs down there
@@ -404,7 +407,7 @@ export class Buildings {
           float sun = max(dot(n, uSunDir), 0.0);
           float cs = cloudShadow(vW.xz), lnd = landSun(vW.xz);
           float sky = 0.5 + 0.5 * n.y;
-          vec3 light = uPhotoLight * (0.3 + 0.16 * sky + 0.78 * sun * lnd * (1.0 - 0.6 * cs)) * (1.0 - 0.15 * cs) * mix(vec3(0.72, 0.8, 0.95), vec3(1.0), lnd);
+          vec3 light = uPhotoLight * ((0.3 + 0.16 * sky) * bncSky(vB, n) + 0.78 * sun * lnd * (1.0 - 0.6 * cs)) * (1.0 - 0.15 * cs) * mix(vec3(0.72, 0.8, 0.95), vec3(1.0), lnd) + uPhotoLight * bncLight(vB, n);
           // darker where walls meet the ground (contact shadow), and in the shade under the eaves
           if (mat > 0.5 && mat < 12.5) light *= mix(0.62, 1.0, smoothstep(-0.5, 1.6, uv.y));
           if (mat > 0.5 && (mat < 6.5 || mat > 10.5 && mat < 12.5) && vCol.r > 0.01) light *= mix(0.5, 1.0, smoothstep(0.0, 1.5, under));

@@ -306,7 +306,8 @@ export function buildSettings(o) {
     sect('Land in 3D', el('p', { class: 'sw-intro' }, 'Looks best, but costs frame rate. A shorter distance is the gentlest way to a smoother game.'),
       ...some(['trees']), ...reach('trees', 'Tree distance', o.treeDist, 300, 3000, 50),
       ...some(['bldg']), ...reach('bldg', 'Building distance', o.bldgDist, 400, 4000, 100),
-      ...some(['river'])),
+      ...some(['river']),
+      add(unavailable(choiceRow('Grass, flowers and stones', o.cover.list, () => o.cover.get(), o.cover.set), o.cover.na)), el('p', { class: 'sw-hint' }, 'Close to the ground. More of it costs some frame rate.')),
     sect('Cinematic', el('p', { class: 'sw-intro' }, 'Like a film camera flying along. The first two cost some frame rate.'), ...some(CINE_TOGGLES)),
     sect('Light', ...o.toggles.filter((t) => !WORLD_TOGGLES.includes(t.key) && !LAND_TOGGLES.includes(t.key) && !CINE_TOGGLES.includes(t.key)).map(toggle)),
     sect('Performance', add(switchRow('Show speed numbers', matchMedia('(pointer: coarse)').matches ? 'Frames a second, sharpness and graphics chip, in a corner while you fly' : 'Frames a second, sharpness and graphics chip, in a corner while you fly (F in flight)', () => o.perf.get(), (v) => o.perf.set(v)))));

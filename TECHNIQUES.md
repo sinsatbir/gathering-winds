@@ -11,7 +11,7 @@ The game is built with **three.js** (WebGL 2) and **Vite**; most of what you see
 | --- | --- |
 | Land | Heightfield terrain, aerial-photo texturing, chunked level of detail, detail texturing, triplanar mapping |
 | Materials | PBR materials, image-based lighting, normal maps, baked ambient occlusion, procedural textures |
-| Light | Shadow mapping, heightfield ray-marched shadows, screen-space ambient occlusion, sun rays, bloom |
+| Light | Bounced light (diffuse global illumination), shadow mapping, heightfield ray-marched shadows, screen-space ambient occlusion, sun rays, bloom |
 | Water | Sum-of-sines waves with real dispersion, Fresnel reflection, microfacet sun glitter, ray-marched reflections |
 | Forests | Real laser-surveyed trees, GPU instancing, multi-view impostors |
 | Birds | Alpha cut-out feathers, jointed wings in the vertex shader, boids flocking |
@@ -27,6 +27,7 @@ The game is built with **three.js** (WebGL 2) and **Vite**; most of what you see
 | **Chunked level of detail (LOD)** | The land is cut into squares; far squares use a coarser mesh, and hidden "skirts" cover the seams between the two | `src/terrain.js` |
 | **Texture streaming** | Sharp photo tiles load only near the flock; elsewhere a lighter picture is shown | `src/terrain.js` |
 | **Detail texturing** | Scanned meadow, forest floor, gravel and scree are laid over the photo close up, so the ground is not a blur when you skim it | `src/ground.js`, `tools/ground` |
+| **Procedural ground cover** | Grass, flowers, ferns and stones stand where the photo shows meadow, wood or bare rock. Nothing is stored: each spot's number decides what grows there, and the graphics chip reads the photo to check | `src/cover.js` |
 | **Shadow removal (de-lighting)** | Shadows painted into the aerial photos are lifted out near the camera, because the 3D trees and houses cast their own | `src/ground.js` |
 | **Slope-aware and triplanar mapping** | Cliffs are textured from the side as well as from above, so rock does not stretch | `src/terrain.js`, `src/wonders.js` |
 | **Procedural noise (value noise, simplex, fBm)** | Breaks up repetition in rock, grass, snow, cloud and water | `src/glsl.js`, `src/noise.js` |
@@ -56,6 +57,7 @@ The game is built with **three.js** (WebGL 2) and **Vite**; most of what you see
 | **Shadow mapping** | Trees and houses near the flock, the canyon's mountains, and moonlit Lapland cast real shadows. They are redrawn only when the view or light has moved | `src/lightfx.js`, `src/wonders.js`, `src/lapland.js` |
 | **Projected bird shadows** | Each bird is flattened onto the ground as its own shadow | `src/flock.js` |
 | **Moving cloud shadows** | Soft patches of shade drift over the land with the wind | `src/glsl.js` |
+| **Global illumination (diffuse bounce)** | A small map-wide picture holds the light each slope throws back, in the colour of its ground, and how much sky is open there. It is worked out from the land's shape and the aerial photo, a strip per frame, and lights land, trees, houses and birds | `src/bounce.js` |
 | **Screen-space ambient occlusion (SSAO)** | Darkens corners and hollows where little sky can reach, then smooths the result without crossing edges | `src/lightfx.js` |
 | **Sun rays (radial-blur light shafts)** | Beams from a low sun, blocked by whatever stands in front of it | `src/lightfx.js` |
 | **Wrapped and translucent leaf light** | Sun bends softly round a tree's crown and glows through its leaves from behind | `src/flora.js` |
@@ -69,7 +71,10 @@ The game is built with **three.js** (WebGL 2) and **Vite**; most of what you see
 | **Procedural sky dome** | The sky's colours, sun, moon and stars are worked out in a shader, not taken from a photo | `src/sky.js` |
 | **Distance haze (aerial perspective)** | Far land fades into the sky's colour, and the air glows toward a low sun | `src/glsl.js` |
 | **Height-based mist** | Mist lies in the hollows; its thickness follows how far you look through it | `src/glsl.js` |
-| **Billboard clouds** | Soft camera-facing puffs and cloud sheets, with a white-out when you fly through | `src/clouds.js` |
+| **Billboard clouds** | On phones and slower computers: soft camera-facing puffs and cloud sheets, with a white-out when you fly through | `src/clouds.js` |
+| **Volumetric clouds** | On computers: every line of sight is walked through a layer of cloud density, with a second short walk towards the sun for the light. Beer's law, the powder effect and a Henyey-Greenstein phase function shape the glow | `src/deepclouds.js` |
+| **3D noise texture (Perlin-Worley)** | A repeating block of billows, drawn once on the graphics chip, gives the clouds their heaps and crumbs | `src/deepclouds.js` |
+| **Temporal reprojection** | The clouds are drawn at about half size with few steps; each frame adds to the ones before, moved along with the camera | `src/deepclouds.js` |
 | **GPU rain and snow** | Drops and flakes at three distances, moved by the graphics chip, with motion streaks and out-of-focus ones close by | `src/precip.js` |
 | **Wet surfaces** | Rain makes the ground shine and form puddles with rings; birds get wet too | `src/terrain.js`, `src/bird-models.js` |
 | **Seasons** | Snow line, autumn leaves and summer green change the land and trees | `src/sky.js`, `src/trees.js` |
@@ -97,6 +102,7 @@ The game is built with **three.js** (WebGL 2) and **Vite**; most of what you see
 | **Tree-crown detection** | In Normandy, trees are found as dark, textured spots in the aerial photo | `src/trees.js` |
 | **Multi-view impostors** | A distant tree is one flat card showing a picture of the real model from the side you see, lit live by the sun | `src/farwood.js`, `src/flora.js`, `src/snowtrees.js` |
 | **GPU instancing** | One tree, plant or blade of grass is drawn many times in a single command | `src/farwood.js`, `src/wonders.js` |
+| **CPU view culling** | Of the thousands of places for grass around you, only those inside the view are sent to the graphics chip | `src/cover.js` |
 | **Dithered cross-fade** | Trees dissolve grain by grain between versions instead of popping | `src/trees.js`, `src/flora.js` |
 | **Vertex-shader wind** | Gusts cross the land; forests lean and shimmer, meadows bend | `src/farwood.js`, `src/ground.js` |
 | **Traced hedgerows** | Normandy's hedges follow the lines in 1950s aerial photos | `tools/normandy_hedges.py`, `src/hedges.js` |
@@ -185,7 +191,6 @@ Listed so that nobody is misled:
 
 - **Ray tracing hardware, DLSS, or AI-generated frames.** Shadows and reflections are lighter methods that run on ordinary laptops and phones.
 - **PBR on everything.** Land, water, trees and birds have their own lighting, made for speed and for photo-based colours.
-- **Fully volumetric clouds.** Clouds are soft layered cards, which cost far less.
 - **FFT ocean simulation.** The waves are a direct sum of sines.
 - **Skeletal animation files or motion capture.** Movement is worked out by code.
 - **WebGPU.** The game runs on WebGL 2, which works on more devices.

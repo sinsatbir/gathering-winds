@@ -186,6 +186,8 @@ export class Clouds {
     return Math.min(1, Math.max(0, into / (b.ramp || 380))) * Math.min(1, Math.max(0, (b.wide - side) / 300));
   }
 
+  // clouds with a body (deepclouds.js) have taken over, or not
+  plain(v) { this.hidden = !v; if (this.hidden) this.puffs.visible = this.base.visible = this.top.visible = false; }
   // cover: 0..1 cloud cover; storm: 0..1; speed: the flock's speed (wisps rush faster)
   update(dt, camera, cover, storm, speed) {
     const c = this.cu, t = this.u.uTime.value;
@@ -221,17 +223,18 @@ export class Clouds {
       this.iA.setXY(j, on * (0.55 + 0.35 * cover), s[k]);
       j++;
     }
-    this.puffs.geometry.instanceCount = j; this.puffs.visible = j > 0;
+    this.puffs.geometry.instanceCount = j; this.puffs.visible = j > 0 && !this.hidden;
     this.iP.needsUpdate = true; this.iA.needsUpdate = true;
     this.base.position.set(cx, B + 40, cz); this.top.position.set(cx, T - 30, cz);
-    this.base.visible = this.top.visible = cover > 0.45;
+    this.base.visible = this.top.visible = cover > 0.45 && !this.hidden;
     // inside the cloud?
     const y = camera.position.y;
     const inLayer = Math.min(1, Math.max(0, (y - B) / 70)) * Math.min(1, Math.max(0, (T - y) / 70));
     const patt = vnoise(cx * 0.0009 + t * 0.004, cz * 0.0009 + t * 0.002) * 0.75 + vnoise(cx * 0.0045, cz * 0.0045) * 0.25;
     const dense = Math.min(1, Math.max(0, (patt - (1 - cover * 0.95)) / 0.12));
     const want = inLayer * dense * Math.min(1, cover * 1.25);
-    this.inside += (want - this.inside) * Math.min(1, dt * 1.6);
+    if (this.hidden) this.inside = 0;                    // (the real cloud closes in by itself)
+    else this.inside += (want - this.inside) * Math.min(1, dt * 1.6);
     c.uIn.value = this.inside;
     // above the deck: the overcast gloom is below you, the sun is out
     const above = Math.min(1, Math.max(0, (y - T) / 120)) * Math.min(1, cover * 1.4);

@@ -1168,7 +1168,7 @@ export class Flock {
     this.P.mesh.count = Math.min(ip, MAX_BIRDS); this.R.mesh.count = Math.min(ir, MAX_BIRDS);
     if (this.H) this.H.mesh.count = Math.min(ih, 8);
     for (const M of [this.P, this.R, this.H]) if (M && M.model) { M.model.mesh.count = M.mesh.count; if (M.model.mesh.morphTexture) M.model.mesh.morphTexture.needsUpdate = true; }
-    if (this.birdLights) this.birdLights.update(this.uniforms);
+    if (this.birdLights) this.birdLights.update(this.uniforms, this.bounce, this.anchor || (this.birds && this.birds[0] && this.birds[0].pos));
     for (const M of [this.P, this.R, this.H]) { if (!M) continue; M.shadow.count = M.mesh.count; M.mesh.instanceMatrix.needsUpdate = true; M.aWing.needsUpdate = true; M.aWing2.needsUpdate = true; M.aWing3.needsUpdate = true; M.aWing4.needsUpdate = true; M.aTint.needsUpdate = true; M.aGround.needsUpdate = true; M.aShadowA.needsUpdate = true; }
     this.trails.geometry.attributes.position.needsUpdate = true;
     this.trails.geometry.attributes.aAlpha.needsUpdate = true;

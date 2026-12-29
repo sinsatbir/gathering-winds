@@ -3,7 +3,7 @@
 // bark's own colours, how much sky reaches each spot and which way it faces, so the sun, the season, clouds, haze and the mountains' shadow fall on
 // it as on everything else. Two triangles a tree: a whole valley of forest costs less than a handful of close ones.
 import * as THREE from 'three';
-import { NOISE_TEX as NOISE, ATMOS, WIND } from './glsl.js';
+import { NOISE_TEX as NOISE, ATMOS, WIND, BOUNCE, BNC } from './glsl.js';
 
 const COLS = 12, Q = 500, BASE = 'data/trees/';
 // what is the same for a tree close by and far off: its own shade of green (nudged towards its crown in the photo), the seasons, the light at its foot
@@ -17,22 +17,26 @@ float bl = dot(b, vec3(0.3, 0.59, 0.11)) / max(tl, 1e-4); b = clamp(b, tint * bl
   }
   // in a gust the leaves turn up their pale undersides (a beech or maple far more than a spruce): a shimmer that runs through the wood
   vec3 turned(float g, float fall) { return 1.0 + (g - 0.28) * mix(vec3(0.10, 0.10, 0.09), vec3(0.24, 0.21, 0.22), step(0.5, fall) * (1.0 - uSeason.y)); }
+  varying vec4 vB;
   void lightAt(vec2 xz, out vec3 l0, out vec3 l1) {
+    vB = bounceAt(xz); vB.rgb *= uPhotoLight;
     float cs = cloudShadow(xz), ls = landSun(xz); vec3 sh = mix(vec3(0.72, 0.8, 0.95), vec3(1.0), ls);
     l0 = uPhotoLight * (1.0 - 0.15 * cs) * sh; l1 = uPhotoLight * ls * (1.0 - 0.6 * cs) * (1.0 - 0.15 * cs) * sh; l0 += vec3(1.5, 1.6, 2.0) * uFlash;
   }`;
 const SHADE = /* glsl */`
   float grain(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+  varying vec4 vB;
+  ${BNC}
   vec3 shade(vec3 alb, vec3 n, float sky, float leaf, vec3 l0, vec3 l1) {
     float sk = smoothstep(0.12, 0.95, sky), fresh = max(uSeason.y * 0.55, uSeason.w * 0.75), sn = fresh * smoothstep(0.35, 0.8, n.y + sky * 0.35 - 0.1) * leaf;
     vec3 c = mix(alb, vec3(0.579, 0.629, 0.736), clamp(sn, 0.0, 1.0)); float s = dot(n, uSunDir);
-    return c * (l0 * (0.10 + 0.52 * sk) * (0.85 + 0.3 * n.y) + l1 * (1.3 * max(s, 0.0) + 0.22 * leaf * max(-s, 0.0)) * (0.12 + 1.05 * sk));      // (a little sunlight comes through the leaves from behind)
+    return c * (l0 * (0.10 + 0.52 * sk) * (0.85 + 0.3 * n.y) * bncSky(vB, n) + bncLight(vB, n) * (0.35 + 0.65 * sk) + l1 * (1.3 * max(s, 0.0) + 0.22 * leaf * max(-s, 0.0)) * (0.12 + 1.05 * sk));      // (a little sunlight comes through the leaves from behind)
   }`;
 
 export class FarWood {
   constructor(group, u, species, map, phone) {
     this.group = group; this.ready = false; this.failed = false; const K = this.kinds = Object.keys(species); this.n = K.length; this.species = species; this.models = {}; this.nearMat = {};
-    const all = { uSunDir: u.uSunDir, uSunColor: u.uSunColor, uSkyColor: u.uSkyColor, uHaze: u.uHaze, uWallTex: u.uWallTex, uWallRect: u.uWallRect, uWallOn: u.uWallOn, uGold: u.uGold, uMistTex: u.uMistTex, uMistRect: u.uMistRect, uMistOn: u.uMistOn, uFogDensity: u.uFogDensity, uDamp: u.uDamp, uLandTex: u.uLandTex, uLandRect: u.uLandRect, uLandOn: u.uLandOn,
+    const all = { uSunDir: u.uSunDir, uSunColor: u.uSunColor, uSkyColor: u.uSkyColor, uHaze: u.uHaze, uWallTex: u.uWallTex, uWallRect: u.uWallRect, uWallOn: u.uWallOn, uGold: u.uGold, uMistTex: u.uMistTex, uMistRect: u.uMistRect, uMistOn: u.uMistOn, uFogDensity: u.uFogDensity, uDamp: u.uDamp, uLandTex: u.uLandTex, uLandRect: u.uLandRect, uLandOn: u.uLandOn, uBncTex: u.uBncTex, uBncRect: u.uBncRect, uBncOn: u.uBncOn,
       uNoiseTex: u.uNoiseTex, uTime: u.uTime, uCloudWind: u.uCloudWind, uCloudCover: u.uCloudCover, uPhotoLight: u.uPhotoLight, uSeason: u.uSeason, uWet: u.uWet, uFlash: u.uFlash, uNear: { value: 100 }, tLeaf: { value: null } };
     this.all = all; this.uni = { ...all, uReach: { value: 1500 }, tColour: { value: null }, tForm: { value: null }, uCell: { value: new THREE.Vector2(160, 256) }, uRows: { value: 1 }, uHalf: { value: K.map(() => 0.3) }, uRow: { value: K.map(() => 0) }, uTint: { value: K.map((k) => new THREE.Vector3(...species[k].tint)) }, uFall: { value: K.map((k) => species[k].fall || 0) } };
     this.quad = new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0]), 3);
@@ -103,6 +107,7 @@ export class FarWood {
         uniform float uNear, uWet, uFall1, uFlash; uniform vec3 uTint1, uPhotoLight; uniform vec4 uSeason;
         ${NOISE}
         ${ATMOS}
+        ${BOUNCE}
         ${WIND}
         ${TREE}
         varying vec2 vUv; varying vec4 vA; varying vec3 vN, vGain, vL0, vL1; varying vec4 vHz; varying vec3 vF;
@@ -139,6 +144,7 @@ export class FarWood {
         uniform float uNear, uReach, uHalf[${N}], uRow[${N}], uFall[${N}], uWet, uFlash; uniform vec3 uTint[${N}]; uniform vec3 uPhotoLight; uniform vec4 uSeason;
         ${NOISE}
         ${ATMOS}
+        ${BOUNCE}
         ${WIND}
         ${TREE}
         varying vec2 vC, vY; varying vec3 vCell; varying float vMix; varying vec3 vGain, vL0, vL1, vR, vU, vD; varying vec4 vHz; varying vec3 vF;

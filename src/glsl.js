@@ -146,3 +146,17 @@ vec2 treeWind(vec2 xz, float h, float seed, float g, float stiff){
   float w = 6.2831 / (1.1 + 0.115 * h) , a = uTime * w * (0.9 + 0.2 * seed) + seed * 40.0, len = min(h, 34.0);
   return (WDIR * (0.004 + 0.050 * g + (0.004 + 0.016 * g) * sin(a)) + vec2(WDIR.y, -WDIR.x) * (0.004 + 0.007 * g) * sin(a * 0.83 + 1.7)) * len * stiff; }
 `;
+
+
+// Bounced light (bounce.js): what the land round a place sends back at it, and how much sky is open there. Read once per corner or per tree, it changes slowly.
+// bncLight(): for a surface facing n, as a share of full daylight; bncSky(): how much of the sky's own light is left to it
+export const BOUNCE = /* glsl */ `
+uniform sampler2D uBncTex; uniform vec4 uBncRect; uniform float uBncOn;
+vec4 bounceAt(vec2 xz){ if (uBncOn < 0.004) return vec4(0.0, 0.0, 0.0, 1.0); vec4 b = textureLod(uBncTex, (xz - uBncRect.xy) / uBncRect.zw, 0.0); return vec4(b.rgb * uBncOn, mix(1.0, b.a, uBncOn)); }`;
+export const BNC = /* glsl */ `
+vec3 bncLight(vec4 b, vec3 n){ float up = 0.5 + 0.5 * n.y; return b.rgb * (2.0 * (1.0 - up) + 2.6 * (1.0 - b.a) * up); }
+// (the even fill that every side of a thing used to get gives way to it: from below comes the colour of the ground, from above the sky, as much as the slopes leave open)
+float bncSky(vec4 b, vec3 n){ return mix(1.0, mix(0.6, b.a, 0.5 + 0.5 * n.y), min(1.0, dot(b.rgb, vec3(40.0)))); }`;
+// ... and in the units of the shaders that are lit by uSunColor and uSkyColor (after ATMOS)
+export const BNC_SUN = /* glsl */ `
+vec3 bncSun(vec4 b, vec3 n){ return bncLight(b, n) * (uSunColor * 0.62 + uSkyColor * 0.9); }`;

@@ -2,7 +2,7 @@
 // snowed on and photographed from 24 directions with its surface direction (tools/flora/snow_bake.py); a tree is one upright
 // card that always shows the picture for the side you see, lit by the moon, the northern lights and the village lamps.
 import * as THREE from 'three';
-import { NOISE_TEX as NOISE, ATMOS, SHADOW } from './glsl.js';
+import { NOISE_TEX as NOISE, ATMOS, SHADOW, BOUNCE, BNC, BNC_SUN } from './glsl.js';
 import { AUR, LAMPS } from './northlight.js';
 import { loadTex, stamped } from './teximg.js';
 import { compressBitmap, canCompress, compressorBroken } from './texcomp.js';
@@ -25,7 +25,8 @@ export class SnowTrees {
         ${SHADOW}
         ${AUR}
         ${LAMPS}
-        varying vec2 vC; varying vec4 vS; varying vec3 vR, vU, vT, vV; varying vec3 vI; varying vec3 vLamp; varying vec2 vSh;
+        ${BOUNCE}
+        varying vec4 vBn; varying vec2 vC; varying vec4 vS; varying vec3 vR, vU, vT, vV; varying vec3 vI; varying vec3 vLamp; varying vec2 vSh;
         void main(){
           int vi = int(iQ.x + 0.5); float seed = iQ.z, H = iP.w, R = H * uRH[vi] * (0.84 + 0.40 * fract(seed * 5.31)); vec3 c = iP.xyz + vec3(0.0, H * 0.5, 0.0), to = cameraPosition - c; float dist = length(to);
           float keep = 1.0 - smoothstep(uTreeFar * 0.82, uTreeFar, dist + seed * 160.0), small = 260.0 + H * 150.0; keep *= 1.0 - smoothstep(small * 0.85, small, dist);      // (all of the wood stands, all the way out: thinned with distance, trees sprang up ahead)
@@ -36,7 +37,7 @@ export class SnowTrees {
           vec2 q = position.xy; float hh = (H * ce + 2.0 * R * se) * 1.05, ww = 2.0 * R * 1.06; vec3 w = c + rt * q.x * 0.5 * ww + up * q.y * 0.5 * hh; float t = q.y * 0.5 + 0.5;
           w.xz += (vec2(fract(seed * 13.7), fract(seed * 29.3)) - 0.5) * (fract(seed * 3.9) > 0.86 ? 0.34 : 0.07) * H * t * t;                 // (none stands quite straight, and here and there one bows under its load)
           w.xz += vec2(0.8, 0.5) * (sin(uTime * (0.5 + seed * 0.4) + seed * 40.0) * 0.0028) * H * t * t;                 // heavy with snow: they barely stir
-          vC = vec2(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5); vHz = hazeAt(w); vR = rt; vU = up; vT = fw; vV = normalize(cameraPosition - w);
+          vC = vec2(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5); vHz = hazeAt(w); vBn = bounceAt(w.xz); vR = rt; vU = up; vT = fw; vV = normalize(cameraPosition - w);
           float a8 = fract((az - iQ.y) / 6.28318 + 2.0) * 8.0, er = clamp((el * 57.2958 - 4.0) / 30.0, 0.0, 2.0); vI = vec3(a8, er, float(vi));
           vS = vec4(seed, 0.0, t, keep); { vec3 o = c + uSunDir * R * 1.5; vSh = vec2(sunShadow(o + vec3(0.0, H * 0.40, 0.0), 0.0010), 0.5 * sunShadow(o - vec3(0.0, H * 0.12, 0.0), 0.0010) + 0.5 * sunShadow(o - vec3(0.0, H * 0.34, 0.0), 0.0010)); } vLamp = (lampAt(iP.xz + rt.xz * q.x * R * 1.5) * lampH(w.y) + poolAt(w)) * 0.6;
           gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); vec4 fr = projectionMatrix * viewMatrix * vec4(w + fw * min(R * (0.35 + 0.65 * se), dist * 0.5), 1.0); gl_Position.z = fr.z / fr.w * gl_Position.w;
@@ -44,7 +45,9 @@ export class SnowTrees {
       fragmentShader: /* glsl */ `${NOISE}
         ${ATMOS}
         ${AUR}
-        uniform float uMSAA, uFr, uTAA; uniform sampler2D tPl, tPd; varying vec2 vC; varying vec4 vS; varying vec3 vR, vU, vT, vV; varying vec3 vI; varying vec4 vHz; varying vec3 vLamp; varying vec2 vSh;
+        ${BNC}
+        ${BNC_SUN}
+        varying vec4 vBn; uniform float uMSAA, uFr, uTAA; uniform sampler2D tPl, tPd; varying vec2 vC; varying vec4 vS; varying vec3 vR, vU, vT, vV; varying vec3 vI; varying vec4 vHz; varying vec3 vLamp; varying vec2 vSh;
         void main(){
           float sunK = mix(vSh.y, vSh.x, smoothstep(0.22, 0.80, vS.z));
           float di = fract(52.9829189 * fract(dot(gl_FragCoord.xy + uFr, vec2(0.06711056, 0.00583715)))); if (di > vS.w || vHz.a < 0.22 * di + 0.01) discard;
@@ -57,7 +60,7 @@ export class SnowTrees {
           alb = pow(alb, vec3(1.42)) * 1.06; float white = smoothstep(0.10, 0.45, alb.b); { float sd = fract(vS.x * 17.3), shed = smoothstep(0.62, 1.0, sd) * smoothstep(0.95, 0.25, vS.z + 0.5 * (vnoise(vC * vec2(5.0, 9.0) + vS.x * 40.0) - 0.5)) * white; alb = mix(alb, vec3(0.050, 0.078, 0.066) * (0.6 + 1.6 * alb.g), shed * 0.80); white *= 1.0 - shed; }      // some have shaken the snow off their lower boughs
           vec2 xy = d.rg * 2.0 - 1.0; vec3 n = normalize(vR * xy.x + vU * xy.y + vT * sqrt(max(0.05, 1.0 - dot(xy, xy)))); vec3 big = normalize(vR * (vC.x - 0.5) * 1.8 + vT * 0.7 + vec3(0.0, 0.25, 0.0)); vec3 nn = normalize(n * 0.72 + big * 0.42);
           float nl = dot(nn, uSunDir), wrap = clamp((nl + 0.18) / 1.18, 0.0, 1.0), ao = mix(0.50, 1.0, smoothstep(0.0, 0.7, vS.z)), back = pow(max(dot(-vV, uSunDir), 0.0), 3.0), rim = 1.0 - clamp(dot(nn, vV), 0.0, 1.0);
-          vec3 amb = mix(uHaze * 0.72, uSkyColor * 1.25, 0.5 + 0.5 * nn.y) + uAur * (0.55 + 0.45 * nn.y);
+          vec3 amb = mix(uHaze * 0.72, uSkyColor * 1.25, 0.5 + 0.5 * nn.y) + uAur * (0.55 + 0.45 * nn.y) + bncSun(vBn, nn);
           vec3 c = alb * (amb * ao + uSunColor * sunK * wrap * 1.02 + vLamp * (0.55 + 0.45 * clamp(-nn.y + 0.6, 0.0, 1.0)));
           c += uSunColor * sunK * (white * rim * rim * (0.05 + 0.85 * back) + back * 0.05) * alb;                              // moonlight coming through the thin edges of the snow
           c *= 0.90 + 0.22 * vS.x; gl_FragColor = vec4(c * vHz.a + vHz.rgb, a);

@@ -7,7 +7,7 @@
 //   rust streaks)   4 glass (dark, glinting)   5 canvas and wood   6 olive drab aircraft (grey
 //   underside)   7 German aircraft (mottled grey-green top, pale blue-grey underside)
 import * as THREE from 'three';
-import { NOISE_TEX as NOISE, ATMOS } from './glsl.js';
+import { NOISE_TEX as NOISE, ATMOS, BOUNCE, BNC, BNC_SUN } from './glsl.js';
 
 export function part(list, geo, col, m) {
   geo = geo.index ? geo.toNonIndexed() : geo.clone();
@@ -168,6 +168,9 @@ export function kitMaterial(uniforms, doubleSide = false, dead = null) {
     fragmentShader: /* glsl */ `
       ${NOISE}
       ${ATMOS}
+      ${BOUNCE}
+      ${BNC}
+      ${BNC_SUN}
       uniform vec3 uPhotoLight;
       varying vec3 vW; varying vec3 vN; varying vec3 vC; varying vec3 vL; varying vec3 vLN; varying float vMat;
       // thin seams on a grid of s metres across the two axes the surface runs along
@@ -211,7 +214,7 @@ export function kitMaterial(uniforms, doubleSide = false, dead = null) {
         vec3 v = normalize(cameraPosition - vW), h = normalize(uSunDir + v);
         float sp = pow(max(dot(n, h), 0.0), shin) * spec * sun;
         float fres = pow(1.0 - max(dot(n, v), 0.0), 4.0) * (m == 4 ? 0.6 : 0.1);
-        vec3 light = uSkyColor * (1.45 + 0.55 * n.y) + uSunColor * 0.34 * sun;
+        vec4 bn = bounceAt(vW.xz); vec3 light = uSkyColor * (1.45 + 0.55 * n.y) * bncSky(bn, n) + bncSun(bn, n) + uSunColor * 0.34 * sun;
         vec3 c = alb * light * (uPhotoLight.g / 2.05) + (uSunColor * sp * 0.5 + uSkyColor * fres) * (uPhotoLight.g / 2.05);
         gl_FragColor = vec4(applyHaze(c, vW), 1.0);
       }`,

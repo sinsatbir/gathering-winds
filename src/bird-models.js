@@ -503,18 +503,21 @@ export function makeBirdModelMaterial(S) {
 
 // shared lights for the model birds (the rest of the scene uses its own shaders); kept in step
 // with the sky's sun and sky colours every frame
+const _bn = new THREE.Vector3();
 export function makeBirdLights(scene) {
   const hemi = new THREE.HemisphereLight(0xffffff, 0x445533, 1);
   const sun = new THREE.DirectionalLight(0xffffff, 1);
   sun.target.position.set(0, 0, 0);
   scene.add(hemi, sun, sun.target);
   return {
-    update(u) {
+    update(u, bounce, at) {
       const s = u.uSunColor.value, k = u.uSkyColor.value, d = u.uSunDir.value;
       sun.position.copy(d); sun.color.setRGB(s.x, s.y, s.z); sun.intensity = 0.72 * Math.PI * 0.55;
       hemi.color.setRGB(k.x, k.y, k.z); hemi.groundColor.setRGB(k.x * 0.45, k.y * 0.45, k.z * 0.4);
       // by night the moonlit land (snow above all) lights a bird too: dark, but not a hole in the picture
       const P = u.uPhotoLight && u.uPhotoLight.value, nt = u.uNight ? u.uNight.value : 0; if (P && nt > 0) { const q = 0.6 * nt; hemi.color.r += P.x * q * 0.8; hemi.color.g += P.y * q * 0.8; hemi.color.b += P.z * q * 0.8; hemi.groundColor.r += P.x * q; hemi.groundColor.g += P.y * q; hemi.groundColor.b += P.z * q; }
+      // by day the land below lights the underside in its own colour: green over meadows, warm over rock, bright over snow (bounce.js)
+      if (bounce && at && at.x !== undefined && bounce.at(at.x, at.z, _bn)) { const q = 0.85 * bounce.k, sn = u.uSunColor.value, g = hemi.groundColor, m = (a, b) => a * (1 - q) + b * q; g.setRGB(m(g.r, k.x * 0.2 + _bn.x * (sn.x * 0.62 + k.x)), m(g.g, k.y * 0.2 + _bn.y * (sn.y * 0.62 + k.y)), m(g.b, k.z * 0.18 + _bn.z * (sn.z * 0.62 + k.z))); }
       hemi.intensity = 0.9 * Math.PI * 0.62;
     },
   };

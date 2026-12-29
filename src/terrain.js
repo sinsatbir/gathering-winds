@@ -1,7 +1,7 @@
 import { groundTex, GROUND_PARS, GROUND_READ, GROUND_LAY } from './ground.js';
 import * as THREE from 'three';
 import { MAP, height, WATER_Y, WATERS, waterMask, PHOTO, CHAPTER } from './world.js';
-import { SHADOW, NOISE_TEX as NOISE, ATMOS, WIND } from './glsl.js';
+import { SHADOW, NOISE_TEX as NOISE, ATMOS, WIND, BOUNCE, BNC } from './glsl.js';
 import { snowMaterial } from './northlight.js';
 import { compressBitmap, compressorBroken } from './texcomp.js';
 import { loadTex, stamped, fetchBlob, pics } from './teximg.js';
@@ -89,17 +89,19 @@ function makeMaterial(uniforms, photoTex) {
     uniforms: u,
     defines: photoTex ? { USE_PHOTO: '' } : {},
     vertexShader: /* glsl */ `
-      varying vec3 vW; varying vec3 vN; varying float vCs;
+      varying vec3 vW; varying vec3 vN; varying float vCs; varying vec4 vBnc;
       ${NOISE}
       ${ATMOS}
+      ${BOUNCE}
       void main(){
-        vW = position; vN = normal;
+        vW = position; vN = normal; vBnc = bounceAt(position.xz);
         vCs = cloudShadow(position.xz);     // cloud shadows are hundreds of metres across: per vertex is plenty
         gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: /* glsl */ `
       precision highp float;
-      varying vec3 vW; varying vec3 vN; varying float vCs;
+      varying vec3 vW; varying vec3 vN; varying float vCs; varying vec4 vBnc;
+      ${BNC}
       #ifdef USE_PHOTO
       uniform sampler2D uPhoto; uniform vec4 uPhotoRect;
       #endif
@@ -565,9 +567,12 @@ function makeMaterial(uniforms, photoTex) {
         if (camD < 620.0) { vec3 a1 = normalize(cross(n, vec3(0.31, 0.2, 0.93))) * 2.3, a2 = cross(n, a1); float s4 = 0.25 * (sunShadow(vW + a1, 0.0004) + sunShadow(vW - a1, 0.0004) + sunShadow(vW + a2, 0.0004) + sunShadow(vW - a2, 0.0004)); shG = mix(0.28 * shG + 0.72 * s4, shG, smoothstep(320.0, 620.0, camD)); }
         #endif
         light *= inShade(landSun(vW.xz));
-        light *= mix(0.42, 1.0, shG);   // only buildings cast into this map: a small bias, no lit strip at their feet
+        light *= mix(1.0, bncSky(vBnc, n), 0.7); light *= mix(0.42, 1.0, shG);   // only buildings cast into this map: a small bias, no lit strip at their feet
         #endif
         light += vec3(1.5, 1.6, 2.0) * uFlash;
+        #ifdef USE_PHOTO
+        light += uPhotoLight * bncLight(vBnc, n) * 0.9;      // what the slopes round about send over
+        #endif
         // cheap occlusion: valley floors and gullies a touch darker
         #ifndef USE_PHOTO
         light *= mix(0.82, 1.0, smoothstep(-10.0, 220.0, h));
@@ -967,5 +972,5 @@ export function buildTiledTerrain(uniforms, { compress, fast, spacing, overviewT
   const compressCanvas = compress ? async (cv) => compressBitmap(await createImageBitmap(cv)) : null;
   // every 2 m photo tile within r of a point is on the chip (or has failed): the start view is complete
   const nearReady = (x, z, r) => chunks.every((c) => !c.url || Math.hypot(c.cx - x, c.cz - z) > r || !!c.tex);
-  return { hooks, tick, compressCanvas, tileBlob, nearReady, get photosReady() { return bundleState !== 'loading' || performance.now() > 45000; }, mesh: group, heightTex, stream, gridRowsFromNorth: true, makePatch, detailUnder, chunkList, chunkUniforms, PATCH, grid: { x0: MAP.x0, z0: MAP.z1, sx } };
+  return { hooks, tick, compressCanvas, tileBlob, nearReady, get photosReady() { return bundleState !== 'loading' || performance.now() > 45000; }, mesh: group, heightTex, stream, gridRowsFromNorth: true, makePatch, detailUnder, chunkList, chunkUniforms, PATCH, grid: { x0: MAP.x0, z0: MAP.z1, sx, H, nx, nz, wet: (i, j) => THREE.DataUtils.fromHalfFloat(hData[(j * nx + i) * 2 + 1]) }, chunksIn: (xa, za, xb, zb) => chunks.filter((c) => c.cx + T / 2 > xa && c.cx - T / 2 < xb && c.cz + T / 2 > za && c.cz - T / 2 < zb).map((c) => [c.mesh.material.uniforms, c.cx - T / 2, c.cz - T / 2, T]) };
 }

@@ -6,7 +6,7 @@
 // also wears its leaves: sprays of them standing out of the green all along it, so its outline is ragged
 // and the light catches it as it does a bush (planted cell by cell, 64 m each, and let go again behind).
 import * as THREE from 'three';
-import { NOISE_TEX as NOISE, ATMOS } from './glsl.js';
+import { NOISE_TEX as NOISE, ATMOS, BOUNCE, BNC, BNC_SUN } from './glsl.js';
 
 const REACH = 2400, DROP = 3400, STEP = 5, CELL = 64;           // metres: build / forget distance, slice spacing, a cell of leaves
 const PROF = [[-1.95, -0.3], [-1.75, 0.34], [-1.3, 0.78], [-0.45, 1.0], [0.45, 1.0], [1.3, 0.78], [1.75, 0.34], [1.95, -0.3]], NP = PROF.length;      // a rounded bank of green: across (m), up (share of its height)
@@ -18,8 +18,11 @@ const vn = (x, z) => {            // smooth value noise for the crest height
 
 // what the body and its leaves share: hedge to hedge the green changes (hawthorn, hazel, holly, bramble), and how light falls on it
 const LEAF = /* glsl */`
+  ${BOUNCE}
+  ${BNC}
+  ${BNC_SUN}
   vec3 leafTone(vec2 p) { float t = vnoise(p * 0.012), u = vnoise(p * 0.11 + 5.0); return mix(mix(vec3(0.050, 0.080, 0.030), vec3(0.088, 0.118, 0.042), t), vec3(0.108, 0.106, 0.046), smoothstep(0.62, 0.9, u) * 0.6); }
-  vec3 leafLight(vec3 n, float ao) { float sun = max(dot(n, uSunDir), 0.0); return (uSkyColor * (2.0 + 0.8 * n.y) + uSunColor * 0.52 * sun * (1.0 - 0.5 * cloudShadow(vW.xz))) * ao * (uPhotoLight.g / 2.05); }`;
+  vec3 leafLight(vec3 n, float ao) { float sun = max(dot(n, uSunDir), 0.0); vec4 b = bounceAt(vW.xz); return (uSkyColor * (2.0 + 0.8 * n.y) * bncSky(b, n) + bncSun(b, n) + uSunColor * 0.52 * sun * (1.0 - 0.5 * cloudShadow(vW.xz))) * ao * (uPhotoLight.g / 2.05); }`;
 
 // a spray of leaves, drawn once: brightness in the colour, its outline in the alpha
 function sprays() {

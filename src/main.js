@@ -50,6 +50,9 @@ import { Marvels } from './marvels.js';
 import { Lakes, rexSites } from './valley.js';
 import { Air44 } from './air44.js';
 import { Fx44 } from './fx44.js';
+import { Bounce } from './bounce.js';
+import { Cover } from './cover.js';
+import { DeepClouds } from './deepclouds.js';
 import { LandShade, CastShade, Finish, POST_PARS, postUniforms } from './lightfx.js';
 import { Lens } from './lens.js';
 import { Sound44 } from './sound44.js';
@@ -250,7 +253,7 @@ const bloomMat = new THREE.ShaderMaterial({
       } else c = texture2D(tSrc, vUv).rgb * 0.227 + (texture2D(tSrc, vUv + uD * 1.385).rgb + texture2D(tSrc, vUv - uD * 1.385).rgb) * 0.316 + (texture2D(tSrc, vUv + uD * 3.231).rgb + texture2D(tSrc, vUv - uD * 3.231).rgb) * 0.0703;
       gl_FragColor = vec4(c, 1.0); }`,
 });
-let marks = null; let preRender = null, landShade = null, castShade = null; const finish = new Finish(POST, HALF_OK), lens = HALF_OK ? new Lens(isMobile, !SPLIT) : null; finish.lens = lens;
+let marks = null; let preRender = null, landShade = null, castShade = null, bounce = null, deep = null; const finish = new Finish(POST, HALF_OK), lens = HALF_OK ? new Lens(isMobile, !SPLIT) : null; finish.lens = lens;
 // the shutter and the lens (lens.js) over the picture `tex` of w × h: gives back what to go on with
 function throughLens(tex, w, h) {
   if (!lens || !(show3D.blur || show3D.soft) || !finish._ready(renderer, 'lens', [lens.mat])) return tex;
@@ -267,7 +270,8 @@ function present() {
     if (HALF_OK) { sceneRT.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedInt248Type); sceneRT.depthTexture.format = THREE.DepthStencilFormat; }
     sceneRT.texture.minFilter = sceneRT.texture.magFilter = THREE.LinearFilter; sceneRT.texture.generateMipmaps = false;
   }
-  if (landShade) landShade.update(renderer, show3D.shade, sky.sunK); if (castShade) castShade.update(renderer, camera, show3D.shade, sky.sunK);
+  if (landShade) landShade.update(renderer, show3D.shade, sky.sunK); if (bounce) bounce.update(renderer, show3D.bounce);
+  if (deep) { deep.update(renderer, camera, w, h, show3D.deep, fx.caps, flock.anchor.pos); fx.deep = deep.on; } if (castShade) castShade.update(renderer, camera, show3D.shade, sky.sunK);
   if (preRender && show3D.shade) preRender(); else if (preRender) { uniforms.uShadowOn.value = 0; const q = wonders || lapland; if (q && q.shAt) q.shAt.x = 1e9; }    // city: sun shadows, glass reflections
   if (waves && lakes.length) waves.update(renderer, uniforms.uTime.value, true);
   renderer.setRenderTarget(sceneRT);
@@ -356,6 +360,8 @@ const uniforms = {
   // sun shadows (city maps): the depth map, world -> shadow-map matrix, on/off, texel size
   // the mountains' own shadow over the whole map (lightfx.js), and how many steps a lake looks for the hills it mirrors
   uLandTex: { value: null }, uLandRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uLandOn: { value: 0 }, uMirror: { value: 0 },
+  // light thrown back by the land (bounce.js)
+  uBncTex: { value: null }, uBncRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uBncOn: { value: 0 },
   uShadowMap: { value: null }, uShadowMat: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 }, uShadowTexel: { value: 1 / 2048 },
   // the flying area's cloud wall (maps with a corridor): fog amount per 25 m cell, its rectangle, on/off
   uWallTex: { value: null }, uWallRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uWallOn: { value: 0 }, uGold: { value: new THREE.Vector3() }, uRose: { value: new THREE.Vector3() }, uRoseD: { value: new THREE.Vector4(0, 0, 1, 0) }, uMistTex: { value: null }, uMistRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uMistOn: { value: 0 },
@@ -364,7 +370,7 @@ const uniforms = {
 };
 // (Lapland: the aurora, lamp light on the snow, how far the standing forest reaches)
 if (FEATURES.lapland) Object.assign(uniforms, northUniforms(), { uTreeFar: { value: FAST ? 1250 : ULTRA ? 2600 : 1700 }, uMSAA: { value: SAMPLES ? 1 : 0 }, uFr: { value: 0 }, uTAA: { value: TAA ? 1 : 0 } });
-{ const w = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); w.needsUpdate = true; uniforms.uShadowMap.value = w; uniforms.uCanopy.value = w; }
+{ const w = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); w.needsUpdate = true; uniforms.uShadowMap.value = w; uniforms.uCanopy.value = w; uniforms.uBncTex.value = w; }
 // the cloud wall round a map's flying area: distance from the route on a 25 m grid (route drawn in,
 // then two chamfer passes), turned into how much cloud: none inside, thickening over the last
 // ~150 m before the edge and solid ~400 m beyond it
@@ -1437,7 +1443,7 @@ const show3D = { trees: true, bldg: true, river: true, traffic: true, boats: tru
 for (const k of ['trees', 'bldg', 'river', 'traffic', 'boats']) try { show3D[k] = localStorage.getItem('gw-' + k) !== 'off'; } catch (e) { /* storage unavailable */ }
 // light (lightfx.js): what this device starts with, until the player says otherwise
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const LIGHT = { blur: !isMobile && !FAST && !CALM, soft: false, close: false, film: true, rays: !isMobile, mirror: true, shade: !isMobile, ao: !isMobile && (!FAST || ['kander', 'crater', 'school'].includes(CHAPTER)) }, ownLight = {};
+const LIGHT = { blur: !isMobile && !FAST && !CALM, soft: false, close: false, film: true, rays: !isMobile, mirror: true, shade: !isMobile, bounce: true, deep: !isMobile && !FAST && !INTEGRATED && !SOFTWARE_GPU, ao: !isMobile && (!FAST || ['kander', 'crater', 'school'].includes(CHAPTER)) }, ownLight = {};
 for (const k in LIGHT) { let v = null; try { v = localStorage.getItem('gw-' + k); } catch (e) { /* storage unavailable */ } ownLight[k] = !!v; show3D[k] = v ? v !== 'off' : LIGHT[k]; }
 // a computer that stays below 25 fps even with the picture at its softest: the light it started with goes, one part at a time (never what the
 // player chose). A part whose going makes no difference comes back: then something else is the brake, a 30 fps power saver for one
@@ -1445,8 +1451,11 @@ let strainSecs = 0, easing = null; const easeTried = new Set(); function easeLig
   const set = (k, v) => { show3D[k] = v; apply3D(); if (settings) settings.sync(); };
   if (easing) { if (game.mode !== 'fly' || ++easing.t < 8) return; if (mean > easing.mean * 0.9 && !ownLight[easing.k]) set(easing.k, true); else console.info('light: ' + easing.k + ' stays off, this device is short of time'); easing = null; strainSecs = 0; return; }
   strainSecs = softest && mean > 40 && game.mode === 'fly' ? strainSecs + 1 : Math.max(0, strainSecs - 1); if (strainSecs < 8) return; strainSecs = 0;
-  const k = ['soft', 'blur', 'ao', 'shade', 'rays'].find((x) => show3D[x] && !ownLight[x] && !easeTried.has(x)); if (!k) { if (trees && trees.wood && treeDist > 800 && !ownTrees) { treeDist = Math.max(600, Math.round(treeDist * 0.6)); if (settings) settings.sync(); console.info('trees: drawn out to ' + treeDist + ' m, this device is short of time'); } return; } easeTried.add(k); easing = { k, mean, t: 0 }; set(k, false);
+  const k = ['deep', 'soft', 'blur', 'ao', 'shade', 'rays'].find((x) => show3D[x] && !ownLight[x] && !easeTried.has(x)); if (!k) { if (trees && trees.wood && treeDist > 800 && !ownTrees) { treeDist = Math.max(600, Math.round(treeDist * 0.6)); if (settings) settings.sync(); console.info('trees: drawn out to ' + treeDist + ' m, this device is short of time'); } return; } easeTried.add(k); easing = { k, mean, t: 0 }; set(k, false);
 }
+// grass, flowers and stones round the bird (cover.js): how much of them
+const COVERS = [['off', 'Off'], ['light', 'Light'], ['full', 'Full']]; let coverSize = isMobile && !PHONE_PLUS ? 'off' : FAST || INTEGRATED || isMobile ? 'light' : 'full'; try { const v = localStorage.getItem('gw-cover'); if (COVERS.some((c) => c[0] === v)) coverSize = v; } catch (e) { /* storage unavailable */ }
+const cover = Cover.has(CHAPTER) && built.chunksIn && HALF_OK ? new Cover(scene, uniforms, built, CHAPTER, coverSize) : null; markLayer('cover');
 const apply3D = () => {
   uniforms.uMirror.value = show3D.mirror ? (FAST || isMobile ? 14 : 22) : 0;
   if (trees) trees.group.visible = show3D.trees;
@@ -1458,6 +1467,8 @@ const apply3D = () => {
 apply3D();
 // the mountains' shadow where there are mountains, and what trees and houses cast (the Canyon and Lapland have shadows of their own)
 if (HALF_OK && ['kander', 'crater', 'school'].includes(CHAPTER)) landShade = new LandShade(uniforms);
+if (HALF_OK && !isMobile) deep = new DeepClouds(scene, uniforms, clouds, FAST || INTEGRATED ? { steps: 36, div: 2.8 } : ULTRA ? { steps: 72, div: 2 } : {});
+if (HALF_OK && PHOTO) { const rect = new THREE.Vector4(PHOTO.x0, PHOTO.z0, PHOTO.w, PHOTO.h); bounce = new Bounce(uniforms, () => (overviewReady ? { tex: photoTex, rect } : null), { snow: lapland ? 1 : 0, phone: isMobile }); flock.bounce = bounce; }
 if (HALF_OK && !wonders && !lapland && !isMobile && (trees || buildings)) castShade = new CastShade(uniforms, trees, buildings);
 // ---- the Settings panel
 settings = buildSettings({
@@ -1497,6 +1508,7 @@ settings = buildSettings({
   },
   tutorial: { thumb: MAPS[0].thumb, here: CHAPTER === 'school', go: () => goTo('school'), steps: ['Turn, climb, dive and boost', 'Call the flock to a place, and let the wind carry it', 'Gather lone birds and ride warm air', 'Change the camera and open the map', 'Call something across your way', 'Pause, and make the game yours'] },
   cam: { get: () => rig.view, set: (v) => setView(v) },
+  cover: { list: COVERS, get: () => coverSize, set: (v) => { coverSize = v; store('gw-cover', v); if (cover) cover.set(v); if (game.paused) { if (cover) cover.update(camera.position, camera, renderer.domElement.height * renderScale); present(); } }, na: cover ? null : lapland ? 'Deep snow covers the ground on this map.' : 'This map has grass and stones of its own.' },
   treeDist: trees ? { get: () => treeDist, set: (m) => { treeDist = m; ownTrees = true; store('gw-treedist', String(m)); } } : null,
   bldgDist: buildings ? { get: () => bldgDist, set: (m) => { bldgDist = m; store('gw-bldgdist', String(m)); } } : null,
   marks: { looks: LOOKS, bright: BRIGHT, size: SIZE, get: () => ({ look: marks.look, bright: marks.bright, size: marks.size }), set: (k, v) => { marks[k] = v; store(k === 'look' ? 'gw-marks' : 'gw-marks-' + k, String(v)); if (game.paused) present(); } },
@@ -1507,7 +1519,7 @@ settings = buildSettings({
   show3D, set3D: (k, v) => { show3D[k] = v; if (k in ownLight) ownLight[k] = true; store('gw-' + k, v ? 'on' : 'off'); apply3D(); if (game.paused) present(); },
   toggles: [
     { key: 'trees', label: '3D trees' }, { key: 'bldg', label: '3D buildings' }, { key: 'river', label: '3D river', hint: 'Moving water surface' },
-    { key: 'film', label: 'Film colours', hint: 'Each map has its own mood' }, { key: 'rays', label: 'Rays of sun', hint: 'When the sun is low and ahead of you' }, ...(landShade ? [{ key: 'mirror', label: 'Mountains mirrored in the lakes' }] : []), { key: 'shade', label: 'Shadows', hint: 'Of mountains, trees and houses' }, { key: 'ao', label: 'Soft shade in corners', hint: 'Under trees, between houses, in cracks' },
+    { key: 'film', label: 'Film colours', hint: 'Each map has its own mood' }, { key: 'rays', label: 'Rays of sun', hint: 'When the sun is low and ahead of you' }, ...(landShade ? [{ key: 'mirror', label: 'Mountains mirrored in the lakes' }] : []), { key: 'shade', label: 'Shadows', hint: 'Of mountains, trees and houses' }, ...(deep ? [{ key: 'deep', label: 'Clouds with depth', hint: 'Best on a strong computer; costs some frame rate' }] : []), { key: 'bounce', label: 'Bounced light', hint: 'The land lights what stands on it' }, { key: 'ao', label: 'Soft shade in corners', hint: 'Under trees, between houses, in cracks' },
     ...(lens ? [{ key: 'blur', label: 'Flight motion blur', hint: 'The land streaks past you' }, { key: 'soft', label: 'Soft background', hint: 'Far land out of focus' }] : []), { key: 'close', label: 'Closer camera', hint: 'Right behind your bird' },
     { key: 'traffic', label: 'Road and rail traffic' }, { key: 'boats', label: 'Boats on the lakes' },
   ],
@@ -1848,6 +1860,7 @@ function frameInner(ts) {
   if (buildings && show3D.bldg) { buildings.R = CITY ? bldgDist * 0.85 : bldgDist; buildings.loading = !loadDone; buildings.update(camera.position); }
   if (landmarks) landmarks.update(dt, uniforms.uTime.value, uniforms.uNight.value, buildings && buildings.mat.uniforms.uEnvOn.value ? buildings.mat.uniforms.uEnv.value : null);
   if (river3d && show3D.river) river3d.update(dt, camera.position);
+  if (cover) cover.update(camera.position, camera, renderer.domElement.height * renderScale);
   if (trees && show3D.trees) { trees.reach = treeDist; trees.near = PHONE_PLUS ? 90 : isMobile ? 70 : FAST ? 120 : ULTRA ? 320 : 200; trees.most = PHONE_PLUS ? 70 : isMobile ? 40 : FAST ? 110 : ULTRA ? 900 : 380; trees.dir = camera.getWorldDirection(trees.dir || new THREE.Vector3()); trees.loading = !loadDone; trees.update(camera.position); }
   if (hedges && (frameNo % 3 === 0 || !loadDone)) hedges.update(camera.position);
   if (defences && frameNo % 30 === 0) defences.update(camera.position);
@@ -1997,6 +2010,6 @@ function jumpNearEnd(back = 1500) {
 }
 
 // exposed for automated tests
-window.__game = { lens, hedges, programme, school, CALLS, callUp, aircraft, balloons, currents, ending, autocam, rig, frame, AT, ROUTE_LENGTH, lapland, visitors, BLOOM, terrain, sceneRT: () => sceneRT, ROUTE, underAt, WATERS, waterMask, isWater, get audio() { return audio; }, jumpNearEnd, THREE, solidAt, layoutEd, show3D, apply3D, present, finish, get landShade() { return landShade; }, get castShade() { return castShade; }, forceEnv: () => { const c = aircraft.cur; aircraft.cur = aircraft.cur || {}; envAt = -1e9; aircraftEnv(1e9); aircraft.cur = c; }, balloons, aircraft, predators, river3d, get village() { return village; }, trees, groundAt, clouds, boats, buildings, live, flock, game, input, camera, startFlight: () => startFlight(true), renderer, sky, living, uniforms, rig, scene, progress, ROUTE_LENGTH, AT, DRAFTS, draftAt };
+window.__game = { get deep() { return deep; }, cover, lens, hedges, programme, school, CALLS, callUp, aircraft, balloons, currents, ending, autocam, rig, frame, AT, ROUTE_LENGTH, lapland, visitors, BLOOM, terrain, sceneRT: () => sceneRT, ROUTE, underAt, WATERS, waterMask, isWater, get audio() { return audio; }, jumpNearEnd, THREE, solidAt, layoutEd, show3D, apply3D, present, finish, get landShade() { return landShade; }, get castShade() { return castShade; }, forceEnv: () => { const c = aircraft.cur; aircraft.cur = aircraft.cur || {}; envAt = -1e9; aircraftEnv(1e9); aircraft.cur = c; }, balloons, aircraft, predators, river3d, get village() { return village; }, trees, groundAt, clouds, boats, buildings, live, flock, game, input, camera, startFlight: () => startFlight(true), renderer, sky, living, uniforms, rig, scene, progress, ROUTE_LENGTH, AT, DRAFTS, draftAt };
 // download the other birds' models in the background, so switching to one shows it fully textured at once
 { const pf = () => (loadDone ? setTimeout(() => prefetchBirdModels(flock.speciesName), 5000) : setTimeout(pf, 1000)); setTimeout(pf, 3000); }   // all bird models, once the map is in
