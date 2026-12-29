@@ -413,8 +413,20 @@ export function makeRiggedModelMaterial(spec, res, S, shared) {
 
 // what the weather does to feathers (x: wet, y: snow on the back), set by the sky and shared by every bird
 export const BIRD_WX = { value: new THREE.Vector2() };
+// how large one dot of the picture is a metre away (main.js): a wing seen edge-on, a flamingo's neck or legs, are never drawn thinner than that
+export const BIRD_PX = { value: 0 };
 function weathered(sh) {
-  sh.uniforms.uBirdWx = BIRD_WX;
+  sh.uniforms.uBirdWx = BIRD_WX; sh.uniforms.uBirdPx = BIRD_PX;
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uBirdPx;').replace('#include <project_vertex>', `
+    #ifdef USE_INSTANCING
+    { float bs = length(instanceMatrix[0].xyz), bz = -(modelViewMatrix * instanceMatrix * vec4(transformed, 1.0)).z, grow = max(0.0, uBirdPx * bz * 0.5 - 0.012 * bs) * (abs(aSeg.y) > 0.5 ? 1.0 : 0.12); transformed += normalize(objectNormal) * min(grow, 0.35) / max(bs, 1e-3); }
+    #endif
+    #include <project_vertex>`);
+  // far off, where a dot of the screen covers many of the picture's, the gaps between feathers close up, or a small bird would look like lace
+  sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', `
+    #if defined(USE_ALPHATEST) && defined(USE_MAP)
+    { vec2 ts = vec2(textureSize(map, 0)), ax = dFdx(vMapUv) * ts, ay = dFdy(vMapUv) * ts; float far = max(0.0, 0.5 * log2(max(dot(ax, ax), dot(ay, ay)) + 1e-6)); if (diffuseColor.a * (1.0 + 0.45 * far) < alphaTest) discard; diffuseColor.a = 1.0; }
+    #endif`);
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 uBirdWx;').replace('#include <opaque_fragment>', `
     if (uBirdWx.x + uBirdWx.y > 0.01) {
       vec3 wN = normalize(normal), wV = normalize(vViewPosition), wU = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), wS = hemisphereLights[0].skyColor; float wy = dot(wN, wU), wn = abs(dot(wN, wV));

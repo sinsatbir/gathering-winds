@@ -141,6 +141,7 @@ The game is built with **three.js** (WebGL 2) and **Vite**; most of what you see
 | **Tone mapping** | Six looks: ACES Filmic, AgX, AgX vivid, Neutral, Classic film, Soft | `src/tone.js` |
 | **Colour grading** | Each map has its own film colours, which follow the hour | `src/lightfx.js` |
 | **Temporal upscaling and anti-aliasing (TAA)** | Phones and laptops draw fewer pixels, then combine several frames into a finer picture. It is the idea behind DLSS 2, but without AI | `src/main.js` |
+| **Per-object motion vectors** | Every bird, plane and boat reports how it moved since the last frame, so blending frames and motion blur follow it instead of mixing it with the ground behind | `src/movers.js` |
 | **MSAA** | Edge smoothing on computers with a stronger graphics chip | `src/main.js` |
 | **Contrast-adaptive sharpening** | Brings back crispness after upscaling, gently where contrast is already high | `src/main.js` |
 | **Motion blur** | Land streaks by as much as it really moved, while your flock stays sharp | `src/lens.js` |

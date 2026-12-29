@@ -70,14 +70,14 @@ export class Flock {
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
     mesh.renderOrder = spec.spirit ? 5 : 3;
-    mesh.count = 0;
+    mesh.count = 0; mesh.userData.still = true;      // (movers.js hears about birds from the flock itself)
     this.scene.add(mesh);
     // its shadow: same geometry and per-bird matrices, drawn flattened on the ground
     const shadow = new THREE.InstancedMesh(geo, spec.spirit ? new THREE.MeshBasicMaterial({ visible: false }) : makeBirdShadowMaterial(this.uniforms, spec), MAX_BIRDS);   // a light casts none
     shadow.instanceMatrix = mesh.instanceMatrix;
     shadow.frustumCulled = false;
     shadow.renderOrder = 2;
-    shadow.count = 0;
+    shadow.count = 0; shadow.userData.still = true;
     this.scene.add(shadow);
     const M = { mesh, shadow, aWing, aWing2, aWing3, aWing4, aTint, aGround, aShadowA, spec, style: wingStyleOf(spec) };
     // a real 3D model for this species, if there is one: it takes over from the procedural
@@ -99,7 +99,7 @@ export class Flock {
         const mat = res.rig ? makeRiggedModelMaterial(spec, res, halfSpanOf(spec), this.uniforms) : makeBirdModelMaterial(halfSpanOf(spec));
         const inst = new THREE.InstancedMesh(res.geometry, mat, MAX_BIRDS);
         inst.instanceMatrix = mesh.instanceMatrix;
-        inst.frustumCulled = false; inst.renderOrder = 3; inst.count = mesh.count;
+        inst.frustumCulled = false; inst.renderOrder = 3; inst.count = mesh.count; inst.userData.still = true;
         inst.visible = !M.retired;          // replaced again before it loaded: kept hidden, about to go
         this.scene.add(inst);
         mesh.visible = false;

@@ -1,6 +1,10 @@
 // What is new, for Settings > Release notes: the newest day first. Each time an update goes to the public page, its lines are added here.
 // [day, headline, [[where, what changed], ...]]
 export const RELEASES = [
+  ['2026-12-30', 'Solid birds and planes, steady rings', [
+    ['Fixed', 'Birds, jets and airliners no longer turn see-through. Every one is now followed on its own, and slim wings like the flamingo’s stay whole far away.'],
+    ['Fixed', 'The golden rings no longer flicker near ridges and trees.'],
+  ]],
   ['2026-12-29', 'Deep clouds, bounced light, living feathers and a music player', [
     ['Clouds', 'Clouds with real depth: sunlit heaps, grey bellies, and a real cloud around you when you climb into one. On by itself on strong computers; Graphics › Light has the switch for the others.'],
     ['Light', 'The land lights what stands on it: walls, trees, slopes and birds pick up the colour of the ground around them.'],

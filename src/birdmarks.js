@@ -8,16 +8,16 @@ export const LOOKS = [['gold', 'Golden, spinning'], ['thin', 'Thin and quiet'], 
 export const BRIGHT = { min: 0.35, max: 2 }, SIZE = { min: 0.5, max: 2 };
 
 export class BirdMarks {
-  constructor(renderer, uniforms) {
-    this.r = renderer; this.u = uniforms; this.look = 'gold'; this.bright = 1; this.size = 1; this.live = new Map(); this.v = new THREE.Vector3(); this.t = 0;
+  constructor(renderer, uniforms, solid) {
+    this.solid = solid; this.n = 0; this.r = renderer; this.u = uniforms; this.look = 'gold'; this.bright = 1; this.size = 1; this.live = new Map(); this.v = new THREE.Vector3(); this.t = 0;
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     this.A = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4).setUsage(THREE.DynamicDrawUsage); this.B = new THREE.InstancedBufferAttribute(new Float32Array(N * 2), 2).setUsage(THREE.DynamicDrawUsage); g.setAttribute('aM', this.A); g.setAttribute('aZ', this.B); g.instanceCount = 0;
-    this.U = { uRes: { value: new THREE.Vector2() }, uPx: { value: 1 }, uGold: { value: 1 }, uT: { value: 0 }, tDepth: { value: null }, uZ: { value: new THREE.Vector2() }, uNight: uniforms.uNight };
+    this.U = { uRes: { value: new THREE.Vector2() }, uPx: { value: 1 }, uGold: { value: 1 }, uT: { value: 0 }, uNight: uniforms.uNight };
     // (the colour is added like light, and covers a little as well, or gold would vanish over snow)
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, depthTest: false, depthWrite: false, toneMapped: false, uniforms: this.U,
-      vertexShader: /* glsl */`attribute vec4 aM; attribute vec2 aZ; uniform vec2 uRes, uZ; uniform float uPx, uGold; uniform sampler2D tDepth; varying vec2 vP; varying vec3 vR;
+      vertexShader: /* glsl */`attribute vec4 aM; attribute vec2 aZ; uniform vec2 uRes; uniform float uPx, uGold; varying vec2 vP; varying vec3 vR;
         void main() {      // aM: middle (pixels), radius of the ring, strength; aZ: how far away the bird is, and where its lights start
-          float a = aM.w; if (uZ.x > 0.0) a *= step(aZ.x - 25.0 - aZ.x * 0.03, uZ.x / (uZ.y - textureLod(tDepth, aM.xy / uRes + 0.5, 0.0).r));      // not through a mountain
+          float a = aM.w;
           float R = uGold > 0.5 ? aM.z / 0.75 + 2.0 * uPx : aM.z + 4.0 * uPx; vP = position.xy * R; vR = vec3(aM.z, a, aZ.y); gl_Position = a < 0.004 ? vec4(2.0, 2.0, 2.0, 1.0) : vec4((aM.xy + vP) / (uRes * 0.5), 0.0, 1.0);
         }`,
       fragmentShader: /* glsl */`uniform float uPx, uNight, uGold, uT; varying vec2 vP; varying vec3 vR;
@@ -45,13 +45,15 @@ export class BirdMarks {
     for (const [b, m] of L) {
       if (b.kind !== 'lone' && !m.j) m.j = b.kind === 'flock' && on ? 0.001 : 1; if (m.j) m.j += dt / 0.7; m.a += (m.want - m.a) * Math.min(1, dt * 2.5);
       if (m.j >= 1 || (m.want === 0 && m.a < 0.01 && !m.j)) { L.delete(b); continue; }
-      const q = this.v.copy(b.pos); q.y += b.heave || 0; const z = q.distanceTo(cam.position); q.applyMatrix4(cam.matrixWorldInverse); if (q.z > -5) continue;
+      const q = this.v.copy(b.pos); q.y += b.heave || 0; const z = q.distanceTo(cam.position);
+      // not through a mountain: the line of sight is walked every few frames, and the ring fades out and in, so it never blinks
+      if (m.see === undefined || (++m.c || 0) % 6 === 0) { m.c = m.c || Math.floor(Math.random() * 6); const e = cam.position; let hid = false; for (let i = 1; i < 26 && !hid; i++) { const t = (i / 26) ** 0.8; if (z * (1 - t) < 20) break; hid = this.solid(e.x + (q.x - e.x) * t, e.y + (q.y - e.y) * t + 3, e.z + (q.z - e.z) * t); } m.see = hid ? 0 : 1; if (m.s === undefined) m.s = m.see; } m.s += (m.see - m.s) * Math.min(1, dt * 5); q.applyMatrix4(cam.matrixWorldInverse); if (q.z > -5) continue;
       const R = (gold ? Math.max(7 * px, Math.min(0.13 * Math.min(w, h), 26 * f1 / -q.z)) : Math.max(9 * px, Math.min(30 * px, flock.halfSpan(b) * 1.35 * f1 / -q.z))) * this.size, k = m.j ? clamp(m.j) : 0;
-      const a = (gold ? 0.62 + 0.24 * Math.sin(this.t * 2.6 + m.p) : 0.46) * this.bright * (m.j ? (1 - k) * (1 - k) : m.a); if (a < 0.004) continue;
+      const a = (gold ? 0.62 + 0.24 * Math.sin(this.t * 2.6 + m.p) : 0.46) * this.bright * (m.j ? (1 - k) * (1 - k) : m.a) * m.s; if (a < 0.004) continue;
       this.A.setXYZW(n, q.x / -q.z * f1, q.y / -q.z * f1, R * (1 + 1.1 * (1 - (1 - k) * (1 - k))), a); this.B.setXY(n, z, m.p); n++;
     }
     this.mesh.geometry.instanceCount = n; if (!n) return; this.A.needsUpdate = this.B.needsUpdate = true;
-    const D = src && src.depthTexture; this.U.uRes.value.set(w, h); this.U.uPx.value = px; this.U.uGold.value = gold ? 1 : 0; this.U.uT.value = this.t % 628.3; this.U.tDepth.value = D || null; this.U.uZ.value.set(D ? cam.near * cam.far / (cam.far - cam.near) : 0, cam.far / (cam.far - cam.near));
+    this.U.uRes.value.set(w, h); this.U.uPx.value = px; this.U.uGold.value = gold ? 1 : 0; this.U.uT.value = this.t % 628.3;
     const auto = r.autoClear; r.autoClear = false; r.setRenderTarget(null); r.render(this.scene, cam); r.autoClear = auto;
   }
 }

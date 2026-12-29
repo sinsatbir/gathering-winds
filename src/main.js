@@ -2,7 +2,7 @@ import { Precip } from './precip.js';
 import { BirdMarks, LOOKS, BRIGHT, SIZE } from './birdmarks.js';
 import { countVisits, visitsOn } from './visits.js';
 import { FEEDBACK_URL } from './feedback.js';
-import { BIRD_WX } from './bird-models.js';
+import { BIRD_WX, BIRD_PX } from './bird-models.js';
 import './blobcache.js';                 // big files kept on this computer between visits (first, before anything loads)
 import { scoreFiles } from './score-files.js';   // the opening music, asked for before the map
 import * as THREE from 'three';
@@ -52,6 +52,7 @@ import { Air44 } from './air44.js';
 import { Fx44 } from './fx44.js';
 import { Bounce } from './bounce.js';
 import { Cover } from './cover.js';
+import { Movers } from './movers.js';
 import { DeepClouds } from './deepclouds.js';
 import { LandShade, CastShade, Finish, POST_PARS, postUniforms } from './lightfx.js';
 import { Lens } from './lens.js';
@@ -209,8 +210,8 @@ const TAA = SPLIT && !!(renderer.capabilities.isWebGL2) && params.get('taa') !==
 const histRT = [null, null], taa = { i: 0, n: 0, ok: false, vp: new THREE.Matrix4(), inv: new THREE.Matrix4(), cam: new THREE.Vector3(), A: new THREE.Vector3(), P: new THREE.Matrix4(), PI: new THREE.Matrix4() };
 const HAL = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
 const H8 = params.get('h16') === null;
-const taaMat = new THREE.ShaderMaterial({ defines: { STEP: H8 ? '(1.0 / 255.0)' : '0.0' }, uniforms: { tCur: { value: null }, tDepth: { value: null }, tHist: { value: null }, uSz: { value: new THREE.Vector4() }, uHs: { value: new THREE.Vector4() }, uJ: { value: new THREE.Vector2() }, uPrev: { value: new THREE.Matrix4() }, uInv: { value: new THREE.Matrix4() }, uCam: { value: new THREE.Vector3() }, uB: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uD: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) }, uNear: { value: 0 }, uOk: { value: 0 }, uT: { value: 0 } }, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: VUV,
-  fragmentShader: `uniform sampler2D tCur, tDepth, tHist; uniform vec4 uSz, uHs; uniform vec2 uJ; uniform mat4 uPrev, uInv; uniform vec3 uCam; uniform vec4 uB[8]; uniform vec3 uD[8]; uniform float uNear; uniform float uOk, uT; varying vec2 vUv;
+const taaMat = new THREE.ShaderMaterial({ defines: { STEP: H8 ? '(1.0 / 255.0)' : '0.0' }, uniforms: { tCur: { value: null }, tDepth: { value: null }, tHist: { value: null }, uSz: { value: new THREE.Vector4() }, uHs: { value: new THREE.Vector4() }, uJ: { value: new THREE.Vector2() }, uPrev: { value: new THREE.Matrix4() }, uInv: { value: new THREE.Matrix4() }, uCam: { value: new THREE.Vector3() }, tMove: { value: null }, tWas: { value: null }, uOk: { value: 0 }, uT: { value: 0 } }, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: VUV,
+  fragmentShader: `uniform sampler2D tCur, tDepth, tHist; uniform vec4 uSz, uHs; uniform vec2 uJ; uniform mat4 uPrev, uInv; uniform vec3 uCam; uniform sampler2D tMove, tWas; uniform float uOk, uT; varying vec2 vUv;
     vec3 hist(vec2 uv) {      // a sharp reading of the last picture (five reads of a Catmull-Rom curve)
       vec2 p = uv * uHs.xy, c = floor(p - 0.5) + 0.5, f = p - c, w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f), w12 = w1 + w2, a = (c - 1.0) * uHs.zw, b = (c + w2 / w12) * uHs.zw, d = (c + 2.0) * uHs.zw;
       vec4 o = vec4(texture2D(tHist, vec2(b.x, a.y)).rgb, 1.0) * (w12.x * w0.y) + vec4(texture2D(tHist, vec2(a.x, b.y)).rgb, 1.0) * (w0.x * w12.y) + vec4(texture2D(tHist, b).rgb, 1.0) * (w12.x * w12.y) + vec4(texture2D(tHist, vec2(d.x, b.y)).rgb, 1.0) * (w3.x * w12.y) + vec4(texture2D(tHist, vec2(b.x, d.y)).rgb, 1.0) * (w12.x * w3.y);
@@ -223,12 +224,17 @@ const taaMat = new THREE.ShaderMaterial({ defines: { STEP: H8 ? '(1.0 / 255.0)' 
       }
       vec3 cur = acc / ws; mu /= 5.0; vec3 sd = sqrt(max(m2 / 5.0 - mu * mu, 0.0));
       vec2 buv = best * uSz.zw; vec4 h = uInv * vec4(buv * 2.0 - 1.0, min(zm, 0.99999) * 2.0 - 1.0, 1.0); vec3 w = h.xyz / h.w; float near = 0.0;
-      if (distance(w, uCam) < uNear) { float bd = 1.0; vec3 mvB = vec3(0.0); for (int i = 0; i < 8; i++) { float d = distance(w, uB[i].xyz) / max(uB[i].w, 0.01); if (d < bd) { bd = d; mvB = uD[i]; near = 1.0; } } w -= mvB; }      // each bird is followed on its own      // the flock flies along with you
+      vec4 mo = textureLod(tMove, buv, 0.0); if (mo.a > 0.3) { w -= mo.xyz; near = 1.0; }      // each bird, each plane is followed on its own (movers.js)
       vec4 o = uPrev * vec4(w, 1.0); vec2 mv = o.xy / o.w * 0.5 + 0.5 - (buv - uJ), huv = vUv + mv;
       if (uOk < 0.5 || huv.x < 0.0 || huv.y < 0.0 || huv.x > 1.0 || huv.y > 1.0) { gl_FragColor = vec4(texture2D(tCur, vUv + uJ).rgb, 1.0); return; }
+      // a wing that has just beaten its way here, or just left: what was in this place before is no guide to it
+      vec2 wp = huv, d1 = uSz.zw; float was = max(textureLod(tWas, wp, 0.0).a, max(max(textureLod(tWas, wp + vec2(d1.x, 0.0), 0.0).a, textureLod(tWas, wp - vec2(d1.x, 0.0), 0.0).a), max(textureLod(tWas, wp + vec2(0.0, d1.y), 0.0).a, textureLod(tWas, wp - vec2(0.0, d1.y), 0.0).a))), fresh = near > 0.5 ? step(was, 0.3) * 0.92 : step(0.3, was) * 0.5;
+      if (near > 0.5) {      // a wing only a dot or two across: its colour is taken from the dots beside it that are bird too, and small gaps between them close
+        vec3 b = vec3(0.0), g = vec3(0.0); float wb = 0.0, wg = 0.0; for (int i = 0; i < 5; i++) { vec2 q = c + (i == 0 ? vec2(0.0) : i == 1 ? vec2(1.0, 0.0) : i == 2 ? vec2(-1.0, 0.0) : i == 3 ? vec2(0.0, 1.0) : vec2(0.0, -1.0)), e = px - q, uv = q * uSz.zw; float k = exp(-1.7 * dot(e, e)); vec3 s = texture2D(tCur, uv).rgb; if (textureLod(tMove, uv, 0.0).a > 0.3) { b += s * k; wb += k; } else { g += s * k; wg += k; } }
+        cur = mix(g / max(wg, 1e-4), b / max(wb, 1e-4), wg < 1e-3 ? 1.0 : smoothstep(0.10, 0.52, wb / (wb + wg))); }
       vec3 H = hist(huv), lo = min(cur, max(mn, mu - 1.6 * sd)), hi = max(cur, min(mx, mu + 1.6 * sd)), mid = 0.5 * (lo + hi), ext = 0.5 * (hi - lo) + 0.004, d = H - mid, u = abs(d) / ext; float k = max(u.x, max(u.y, u.z)); float jump = smoothstep(1.2, 4.0, k) * smoothstep(0.03, 0.16, length(d)); if (k > 1.0) H = mid + d / k;
       float sp = length(mv * uSz.xy), al = mix(0.035, 0.13, wm) * (1.0 + 0.7 * smoothstep(2.0, 24.0, sp));
-      al = mix(max(al, 0.34 * jump), max(al, 0.16), near);      // beating wings: more of the newest frame
+      al = mix(max(al, 0.34 * jump), max(al, 0.26), near); al = max(al, fresh);       // beating wings: more of the newest frame
       // (kept in 8 bits: rounded up or down at random, so slow changes still get through)
       gl_FragColor = vec4(mix(H, cur, al) + (fract(52.9829189 * fract(dot(gl_FragCoord.xy + uT, vec2(0.06711056, 0.00583715)))) - 0.5) * STEP, 1.0);
     }` });
@@ -253,11 +259,11 @@ const bloomMat = new THREE.ShaderMaterial({
       } else c = texture2D(tSrc, vUv).rgb * 0.227 + (texture2D(tSrc, vUv + uD * 1.385).rgb + texture2D(tSrc, vUv - uD * 1.385).rgb) * 0.316 + (texture2D(tSrc, vUv + uD * 3.231).rgb + texture2D(tSrc, vUv - uD * 3.231).rgb) * 0.0703;
       gl_FragColor = vec4(c, 1.0); }`,
 });
-let marks = null; let preRender = null, landShade = null, castShade = null, bounce = null, deep = null; const finish = new Finish(POST, HALF_OK), lens = HALF_OK ? new Lens(isMobile, !SPLIT) : null; finish.lens = lens;
+let marks = null, movers = null; let preRender = null, landShade = null, castShade = null, bounce = null, deep = null; const finish = new Finish(POST, HALF_OK), lens = HALF_OK ? new Lens(isMobile, !SPLIT) : null; finish.lens = lens;
 // the shutter and the lens (lens.js) over the picture `tex` of w × h: gives back what to go on with
 function throughLens(tex, w, h) {
   if (!lens || !(show3D.blur || show3D.soft) || !finish._ready(renderer, 'lens', [lens.mat])) return tex;
-  const t = lens.run(renderer, tex, w, h, sceneRT.depthTexture, camera, show3D, flock, halfSpanOf(flock.spec), sky.night || 0, game.paused); if (t === tex) return tex;
+  const t = lens.run(renderer, tex, w, h, sceneRT.depthTexture, camera, show3D, flock, halfSpanOf(flock.spec), sky.night || 0, game.paused, movers && movers.out.value); if (t === tex) return tex;
   const m = blitQuad.material; blitQuad.material = lens.mat; renderer.setRenderTarget(t); renderer.render(blitScene, blitCam); renderer.setRenderTarget(null); blitQuad.material = m; return t.texture;
 }
 function present() {
@@ -274,7 +280,7 @@ function present() {
   if (deep) { deep.update(renderer, camera, w, h, show3D.deep, fx.caps, flock.anchor.pos); fx.deep = deep.on; } if (castShade) castShade.update(renderer, camera, show3D.shade, sky.sunK);
   if (preRender && show3D.shade) preRender(); else if (preRender) { uniforms.uShadowOn.value = 0; const q = wonders || lapland; if (q && q.shAt) q.shAt.x = 1e9; }    // city: sun shadows, glass reflections
   if (waves && lakes.length) waves.update(renderer, uniforms.uTime.value, true);
-  renderer.setRenderTarget(sceneRT);
+  BIRD_PX.value = 2 / (camera.projectionMatrix.elements[5] * h); renderer.setRenderTarget(sceneRT);
   let jx = 0, jy = 0;
   if (TAA) {      // a different sixteenth of a pixel each frame
     camera.updateMatrixWorld(); taa.n = (taa.n + 1) % 16; jx = HAL(taa.n + 1, 2) - 0.5; jy = HAL(taa.n + 1, 3) - 0.5; taa.P.copy(camera.projectionMatrix); taa.PI.copy(camera.projectionMatrixInverse);
@@ -282,6 +288,7 @@ function present() {
   }
   renderer.render(scene, camera);
   if (TAA) { camera.projectionMatrix.copy(taa.P); camera.projectionMatrixInverse.copy(taa.PI); }
+  if (movers && (TAA || show3D.blur)) movers.run(renderer, sceneRT.depthTexture, TAA ? taa.inv : movers.m.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse), w, h, camera, flock);
   renderer.setRenderTarget(null);
   const keep = { ...renderer.info.render };
   const glow = HALF_OK && !FAST && !isMobile && BLOOM.k > 0;
@@ -311,8 +318,7 @@ function present() {
       if (!histRT[0] || histRT[0].width !== HW || histRT[0].height !== HH) { for (const i of [0, 1]) { if (histRT[i]) histRT[i].dispose(); histRT[i] = new THREE.WebGLRenderTarget(HW, HH, { type: H8 ? THREE.UnsignedByteType : THREE.HalfFloatType, depthBuffer: false }); histRT[i].texture.generateMipmaps = false; } taa.ok = false; }
       const U = taaMat.uniforms, src = histRT[taa.i], dst = histRT[taa.i ^= 1]; if (camera.position.distanceTo(taa.cam) > 40) taa.ok = false;
       U.tCur.value = toneRT.texture; U.tDepth.value = sceneRT.depthTexture; U.tHist.value = src.texture; U.uSz.value.set(w, h, 1 / w, 1 / h); U.uHs.value.set(HW, HH, 1 / HW, 1 / HH); U.uJ.value.set(jx / w, jy / h); U.uPrev.value.copy(taa.vp); U.uInv.value.copy(taa.inv); U.uCam.value.copy(camera.position); 
-      { const L = []; for (const b of flock.birds) { const y = b.pos.y + (b.heave || 0), t = b._tp || (b._tp = [b.pos.x, y, b.pos.z]); b._td = [b.pos.x - t[0], y - t[1], b.pos.z - t[2]]; t[0] = b.pos.x; t[1] = y; t[2] = b.pos.z; if (Math.abs(b._td[0]) + Math.abs(b._td[1]) + Math.abs(b._td[2]) < 6) L.push([Math.hypot(t[0] - camera.position.x, t[1] - camera.position.y, t[2] - camera.position.z), b]); }
-        L.sort((a, b) => a[0] - b[0]); let far = 0; for (let i = 0; i < 8; i++) { const q = L[i]; if (q && q[0] < 420) { const t = q[1]._tp, r = 5.5 * Math.max(1, q[1].scale || 1); U.uB.value[i].set(t[0], t[1], t[2], r); U.uD.value[i].fromArray(q[1]._td); far = q[0] + r; } else U.uB.value[i].set(0, -1e5, 0, 0.01); } U.uNear.value = far; }
+      U.tMove.value = movers.out.value; U.tWas.value = movers.was.value;
       U.uOk.value = taa.ok ? 1 : 0; U.uT.value = B.uT.value;
       blitQuad.material = taaMat; renderer.setRenderTarget(dst); renderer.render(blitScene, blitCam); renderer.setRenderTarget(null);
       taa.vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); taa.cam.copy(camera.position); taa.ok = true;
@@ -1387,7 +1393,9 @@ loadSoundManifest().then((m) => {
 document.getElementById('again').addEventListener('click', () => startFlight(true));
 // how a stage ends (ending.js), and the rivers of air along the way (currents.js)
 const currents = new Currents((m) => toast(m));
-marks = new BirdMarks(renderer, uniforms); { const m = readStore('gw-marks', 'gold'), n = (k, r) => Math.min(r.max, Math.max(r.min, +readStore(k, '1') || 1)); marks.look = LOOKS.some(([k]) => k === m) ? m : 'gold'; marks.bright = n('gw-marks-bright', BRIGHT); marks.size = n('gw-marks-size', SIZE); }      // rings round the birds that can join (Settings > Bird)
+if (HALF_OK) movers = new Movers(scene);
+// what stands between the eye and a mark: the land, and the Canyon's floating mountains
+marks = new BirdMarks(renderer, uniforms, (x, y, z) => { if (y < groundAt(x, z)) return true; if (wonders && wonders.near) for (const f of wonders.near(x, z)) { if (f.kind === 'tree') continue; const v = wonders.span(f, x, z, y); if (v && y < v[0] && y > v[1]) return true; } return false; }); { const m = readStore('gw-marks', 'gold'), n = (k, r) => Math.min(r.max, Math.max(r.min, +readStore(k, '1') || 1)); marks.look = LOOKS.some(([k]) => k === m) ? m : 'gold'; marks.bright = n('gw-marks-bright', BRIGHT); marks.size = n('gw-marks-size', SIZE); }      // rings round the birds that can join (Settings > Bird)
 const VERSION = (import.meta.url.match(/index-([\w-]+)\.js/) || [])[1] || 'dev';
 const visits = countVisits(FEEDBACK_URL, () => ({ map: CHAPTER, flying: game.mode === 'fly' && !game.paused, birds: flock.gathered + 1, reached: game.arrived || game.free, device: isMobile ? 'Phone or tablet' : 'Computer', quality: gfxChoice, version: VERSION }));
 const ending = new Ending({ game, camera, flock, sky, uniforms, wonders, lapland, maps: MAPS, get audio() { audio.vol = vol; return audio; }, goTo,
@@ -2010,6 +2018,6 @@ function jumpNearEnd(back = 1500) {
 }
 
 // exposed for automated tests
-window.__game = { get deep() { return deep; }, cover, lens, hedges, programme, school, CALLS, callUp, aircraft, balloons, currents, ending, autocam, rig, frame, AT, ROUTE_LENGTH, lapland, visitors, BLOOM, terrain, sceneRT: () => sceneRT, ROUTE, underAt, WATERS, waterMask, isWater, get audio() { return audio; }, jumpNearEnd, THREE, solidAt, layoutEd, show3D, apply3D, present, finish, get landShade() { return landShade; }, get castShade() { return castShade; }, forceEnv: () => { const c = aircraft.cur; aircraft.cur = aircraft.cur || {}; envAt = -1e9; aircraftEnv(1e9); aircraft.cur = c; }, balloons, aircraft, predators, river3d, get village() { return village; }, trees, groundAt, clouds, boats, buildings, live, flock, game, input, camera, startFlight: () => startFlight(true), renderer, sky, living, uniforms, rig, scene, progress, ROUTE_LENGTH, AT, DRAFTS, draftAt };
+window.__game = { get movers() { return movers; }, get marks() { return marks; }, get deep() { return deep; }, cover, lens, hedges, programme, school, CALLS, callUp, aircraft, balloons, currents, ending, autocam, rig, frame, AT, ROUTE_LENGTH, lapland, visitors, BLOOM, terrain, sceneRT: () => sceneRT, ROUTE, underAt, WATERS, waterMask, isWater, get audio() { return audio; }, jumpNearEnd, THREE, solidAt, layoutEd, show3D, apply3D, present, finish, get landShade() { return landShade; }, get castShade() { return castShade; }, forceEnv: () => { const c = aircraft.cur; aircraft.cur = aircraft.cur || {}; envAt = -1e9; aircraftEnv(1e9); aircraft.cur = c; }, balloons, aircraft, predators, river3d, get village() { return village; }, trees, groundAt, clouds, boats, buildings, live, flock, game, input, camera, startFlight: () => startFlight(true), renderer, sky, living, uniforms, rig, scene, progress, ROUTE_LENGTH, AT, DRAFTS, draftAt };
 // download the other birds' models in the background, so switching to one shows it fully textured at once
 { const pf = () => (loadDone ? setTimeout(() => prefetchBirdModels(flock.speciesName), 5000) : setTimeout(pf, 1000)); setTimeout(pf, 3000); }   // all bird models, once the map is in
