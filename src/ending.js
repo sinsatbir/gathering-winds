@@ -25,6 +25,9 @@ const STAGE = {
 // the end titles' camera: [shot, seconds]
 const TITLES = [['crane', 17], ['sky', 15], ['orbit', 15], ['village', 17], ['flyby', 9], ['reveal', 16], ['top', 14], ['low', 15], ['sun', 13], ['crane', 18], ['orbit', 14], ['village', 16], ['sky', 16]];
 
+// and when they are only being played again from Settings > Credits, over whatever land the birds are flying
+const AGAIN = [['orbit', 16], ['reveal', 16], ['sky', 14], ['crane', 17], ['flyby', 9], ['top', 13], ['sun', 14], ['glide', 14]];
+
 export class Ending {
   // g: what it needs of the game (main.js)
   constructor(g) {
@@ -35,15 +38,17 @@ export class Ending {
     // a small button that stays when you choose to fly on here
     this.go = el('button', 'go-next'); this.go.id = 'go-next'; this.go.textContent = this.next ? 'Next stage ›' : 'End credits ›'; document.body.appendChild(this.go); this.go.addEventListener('click', () => { if (this.next) this.leave(this.next); else { this.g.game.free = false; this.start(true); } });
     addEventListener('wheel', (e) => { if (this.credits) this.shift = (this.shift || 0) + e.deltaY * 0.6; }, { passive: true });
-    addEventListener('keydown', (e) => { if (this.credits && e.code === 'Escape') { e.stopImmediatePropagation(); this._rolled(); } }, true);
+    addEventListener('keydown', (e) => { if (this.credits && e.code === 'Escape') { e.stopImmediatePropagation(); this._rolled(); } else if (this.again && e.code !== 'KeyV') e.stopImmediatePropagation(); }, true);
   }
 
+  // only the credits, once more (Settings > Credits); then `after`, which puts everything back as it was
+  replay(after) { const go = this.go.classList.contains('show'); this.again = () => { if (go) this.go.classList.add('show'); after(); }; this.start(true); this.skip.textContent = 'Close the credits'; this._titles(); }
   start(titles) {
-    const g = this.g, sky = g.sky; this.on = true; this.t = 0; this.card = false; this.credits = false; this.shot = null; this.n = 0; this.blend = titles ? 1 : 0; this.from = null; this.straight = !!titles;
+    const g = this.g, sky = g.sky; this.on = true; this.t = 0; this.card = false; this.credits = false; this.shot = null; this.n = 0; this.done = false; this.blend = titles ? 1 : 0; this.from = null; this.straight = !!titles;
     this.result = g.stats(); document.body.classList.add('ending'); this.go.classList.remove('show'); this.root.classList.add('on'); this.root.classList.remove('titles');
     if (!this.saved) this.saved = { time: sky.timeMode, weather: sky.weatherMode }; const S = this.S;
     if (S.tod !== undefined) { let a = sky.tod; const b = S.tod; if (b > 1 && a < 0.4) a += 1; this.tod = [a, b]; sky.timeMode = 'held'; if (S.weather && sky.to !== S.weather) { sky.weatherMode = S.weather; sky.setWeather(S.weather); } }
-    this._warm();
+    if (!this.again) this._warm();
   }
   // back to flying (a new flight, or free over this place)
   stop() {
@@ -54,8 +59,8 @@ export class Ending {
   free() { const s = this.saved, sky = this.g.sky; this.saved = null; this.stop(); if (this.S.back && s) { sky.setWeatherMode(s.weather || 'auto'); this.back = { t: 0, a: sky.tod > 0.5 ? sky.tod - 1 : sky.tod, b: (TIMES[s.time] ?? 0.72) - 1, mode: s.time }; } else this.saved = s; this.go.classList.add('show'); }
 
   // ---------------------------------------------------------------- the shots: each sets this.cam and this.look for u = 0..1
-  _shot(name, secs) { const A = this.g.flock.anchor; this.shot = { name, secs, t: 0, a: Math.random() * 6.283, s: Math.random() < 0.5 ? 1 : -1 }; const h = A.heading; this.shot.p = new V3(A.pos.x, A.pos.y, A.pos.z); this.shot.h = h; const f = this._focus(); this.shot.b = Math.atan2(A.pos.z - f.z, A.pos.x - f.x); }
-  _focus() { const L = this.g.lapland, S = this.S; if (L) return this._f || (this._f = new V3(L.village.x, L.village.y + 26, L.village.z)); if (!this._f) { const q = S.focus ? S.focus() : GOAL; this._f = new V3(q.x, groundAt(q.x, q.z) + (S.up || 40), q.z); } return this._f; }
+  _shot(name, secs) { const A = this.g.flock.anchor; if (this.again) { const x = A.pos.x + Math.sin(A.heading) * 320, z = A.pos.z - Math.cos(A.heading) * 320; this._g = new V3(x, Math.max(groundAt(x, z) + 40, A.pos.y - 60), z); } this.shot = { name, secs, t: 0, a: Math.random() * 6.283, s: Math.random() < 0.5 ? 1 : -1 }; const h = A.heading; this.shot.p = new V3(A.pos.x, A.pos.y, A.pos.z); this.shot.h = h; const f = this._focus(); this.shot.b = Math.atan2(A.pos.z - f.z, A.pos.x - f.x); }
+  _focus() { if (this.again) return this._g; const L = this.g.lapland, S = this.S; if (L) return this._f || (this._f = new V3(L.village.x, L.village.y + 26, L.village.z)); if (!this._f) { const q = S.focus ? S.focus() : GOAL; this._f = new V3(q.x, groundAt(q.x, q.z) + (S.up || 40), q.z); } return this._f; }
   _pose() {
     const s = this.shot, A = this.g.flock.anchor, P = A.pos, z = clamp(halfSpanOf(this.g.flock.spec) / 8.8, 0.45, 1), u = s.t / s.secs, e = ease(u), c = this.cam, l = this.look, F = this._focus(), hx = Math.sin(A.heading), hz = -Math.cos(A.heading), sun = this.g.uniforms.uSunDir.value, tall = this.g.camera.aspect < 1 ? 1.35 : 1, k = z * tall;
     switch (s.name) {
@@ -76,10 +81,10 @@ export class Ending {
   update(dt) {
     if (this.back) { const b = this.back, sky = this.g.sky; b.t += dt; if (this.on) { sky.timeMode = b.mode; this.back = null; } else { sky.tod = (lerp(b.a, b.b, ease(b.t / 16)) + 1) % 1; if (b.t > 16) { sky.setTime(b.mode); this.back = null; } } }
     if (!this.on) return; const g = this.g, S = this.S, camera = g.camera, sky = g.sky; this.t += dt; const t = this.t;
-    if (!this.straight) this.cap.classList.toggle('show', t > 1.6 && t < (S.card ? Math.min(11, S.card - 1.5) : 9)); 
+    if (!this.straight) this.cap.classList.toggle('show', !this.credits && t > 1.6 && t < (S.card ? Math.min(11, S.card - 1.5) : 9)); 
     // the light: the hours run on, as in a film, to the best one
     if (this.tod) { const [a, b] = this.tod; let v = lerp(a, b, ease(t / S.secs)); if (S.then && t > S.secs) v = lerp(b, S.then, ease((t - S.secs) / S.thenSecs)); sky.tod = v % 1; sky.fade = Math.min(1, sky.fade + dt / 9); if (S.stars && t > S.secs + 6 && !this.met) { this.met = true; sky.meteorShower(camera, 60); } }
-    const list = this.credits ? TITLES : S.shots && S.shots.map((n) => [n, n === 'flyby' ? 8 : 10.5]);
+    const list = this.credits ? (this.again ? AGAIN : TITLES) : S.shots && S.shots.map((n) => [n, n === 'flyby' ? 8 : 10.5]);
     if (list && !window.__camOverride) {
       if (!this.shot || this.shot.t >= this.shot.secs) { const q = list[this.n++ % list.length], first = !this.shot; this._shot(q[0], q[1]); if (!first) { this.cut.classList.add('dark'); clearTimeout(this._c); this._c = setTimeout(() => this.cut.classList.remove('dark'), 60); } }
       const s = this.shot; s.t += dt; if (s.secs - s.t < 0.45) this.cut.classList.add('dark'); this._pose(); this.blend = Math.min(1, this.blend + dt / 2.8); const k = ease(this.blend);
@@ -111,7 +116,7 @@ export class Ending {
 
   // ---------------------------------------------------------------- the end titles
   _titles() {
-    const g = this.g; this.credits = true; this.straight = false; this.shot = null; this.n = 0; this.y = null; this.shift = 0; this.ct = 0; this.roll.innerHTML = g.titles(this.result); document.body.classList.add('titles'); this.root.classList.add('titles'); document.getElementById('summary').classList.add('hidden'); g.game.mode = 'summary';
+    const g = this.g; this.credits = true; this.straight = false; this.shot = null; this.n = 0; this.y = null; this.shift = 0; this.ct = 0; this.roll.innerHTML = g.titles({ ...this.result, flown: g.game.t > 4 }); document.body.classList.add('titles'); this.root.classList.add('titles'); document.getElementById('summary').classList.add('hidden'); g.game.mode = this.again ? 'title' : 'summary';
     if (!this.music) this.music = new TitleMusic(g.audio); this.music.start(); { const m = g.audio.music; if (m) { m.setLevel(0.0001, 2.5); setTimeout(() => { if (this.credits) m.stop(); }, 3000); } }      // never two pieces at once
   }
   _scroll(dt) {
@@ -120,7 +125,9 @@ export class Ending {
     const y = Math.min(stop, lerp(-H * 0.92, stop, clamp(this.ct / run, 0, 1)) + (this.shift || 0)); this.roll.style.transform = `translate3d(-50%, ${(-y).toFixed(2)}px, 0)`; if (this.ct > long + 2) this._rolled();
     this.party = (this.music.party = this.ct > long * 0.6 && this.ct < long * 0.84);
   }
-  _rolled() { if (!this.credits) return; this.credits = false; this.done = true; this.party = false; this.shot = null; if (this.music) this.music.stop(); document.body.classList.remove('titles'); this.root.classList.remove('titles'); this._card(true); this.g.unhush(); }
+  _rolled() { if (!this.credits) return; this.credits = false; this.done = true; this.party = false; this.shot = null; if (this.music) this.music.stop(); document.body.classList.remove('titles'); this.root.classList.remove('titles');
+    if (this.again) { const f = this.again; this.again = null; this.done = false; this.skip.textContent = 'Skip the credits'; this.stop(); f(); return; }
+    this._card(!this.next); this.g.unhush(); }
 }
 const UP = new V3(0, 1, 0);
 

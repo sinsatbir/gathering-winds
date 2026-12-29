@@ -37,6 +37,7 @@ import { School } from './school.js';
 import { progressStore } from './progress.js';
 import { learn } from './chapter.js';
 import { Ending } from './ending.js';
+import { musicPlayer } from './player.js';
 import { titlesHTML } from './titles.js';
 import { Falls } from './falls.js';
 import { Hedges } from './hedges.js';
@@ -578,7 +579,7 @@ predators.setup(flock.speciesName);
 let village = null; const sndFwd = new THREE.Vector3();
 
 // ---------------------------------------------------------------- audio (wind bed + small cues)
-let settings = null;
+let settings = null, player = null;
 const audio = { ctx: null, muted: false };
 // volumes (Settings > Audio), remembered between visits
 // the recommended mix: the music leads, everything else sits under it (Settings > Audio can always go back to this)
@@ -1334,8 +1335,8 @@ function chooseSeason(k) { const was = sky.weatherMode; sky.changeSeason(k, true
 function pickTime(k, quiet) { sky.setTime(k); store(TIME_KEY, k); syncOptions(); refreshSky(); if (!quiet) toast(TIME_LABELS[k]); }
 function chooseWeather(k) { sky.setWeatherMode(k, true); store(WX_KEY, k); syncOptions(); refreshSky(); }
 // the browser can suspend the sound (another tab, an audio device change): any key or click brings it back
-for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { if (audio.ctx && audio.ctx.state !== 'running' && !game.paused) audio.ctx.resume().catch(() => {}); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && audio.ctx && audio.ctx.state !== 'running' && !game.paused) audio.ctx.resume().catch(() => {}); });
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { if (audio.ctx && audio.ctx.state !== 'running' && !game.paused && !player?.isOpen()) audio.ctx.resume().catch(() => {}); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && audio.ctx && audio.ctx.state !== 'running' && !game.paused && !player?.isOpen()) audio.ctx.resume().catch(() => {}); });
 function initAudioQuiet() { try { if (!audio.ctx) initAudio(); else if (!game.paused) audio.ctx.resume(); } catch (e) { /* audio unavailable */ } }
 // keyboard shortcuts still work in flight
 const BIRD_ORDER = GROUPS.flatMap((g) => Object.keys(SPECIES).filter((k) => SPECIES[k].group === g));
@@ -1386,6 +1387,21 @@ const visits = countVisits(FEEDBACK_URL, () => ({ map: CHAPTER, flying: game.mod
 const ending = new Ending({ game, camera, flock, sky, uniforms, wonders, lapland, maps: MAPS, get audio() { audio.vol = vol; return audio; }, goTo,
   stats: () => ({ birds: `${flock.gathered + 1} of ${flock.total + 1}`, thermals: String(flock.thermalsRidden), lost: predators.who ? `${predators.lost}${predators.scattered ? ` (${predators.scattered} scattered)` : ''}` : 'none here', time: fmt(game.t) }),
   titles: titlesHTML, quiet: () => { if (audio.music) audio.music.setLevel(0.0001, 0.8); if (ending.music) ending.music.stop(); }, unhush: () => { if (audio.music) { audio.music.start(0.0001); audio.music.setLevel(vol.music, 6); } } });
+// the film score on its own (Settings > Audio > Music): the flight sleeps meanwhile, sound and picture
+let slept = false;
+player = musicPlayer({ map: CHAPTER, playing: () => { const m = audio.music; return m && m.score && m.cur ? m.score.parts[m.m].id : ''; },
+  onOpen: () => { settings.close(); slept = !!audio.ctx && audio.ctx.state === 'running'; if (slept) audio.ctx.suspend(); },
+  onClose: () => { if (slept && !game.paused) audio.ctx.resume(); document.getElementById(game.paused ? 'resume' : 'start').focus({ preventScroll: true }); } });
+// the end credits once more (Settings > Credits), over the land you are on; a flight that was going on is there again afterwards
+function playCredits() {
+  if (ending.again) return; settings.close(); if (document.activeElement) document.activeElement.blur(); initAudio(); if (ending.on) { setPaused(false); ending._titles(); return; }
+  const was = game.paused, snap = was ? snapshot() : null, tod = sky.tod, arrived = game.arrived; pauseEl.classList.add('hidden'); titleEl.classList.add('hidden'); game.paused = false; if (audio.music) audio.music.setLevel(0.0001, 0.1);
+  ending.replay(() => {
+    rig.init = false; sky.tod = tod; applyVolumes(); if (!was) { titleEl.classList.remove('hidden'); document.getElementById('start').focus({ preventScroll: true }); return; }
+    resumeTold = true; flock.reset(); takeUp(snap); game.mode = 'fly'; game.arrived = arrived;
+    let n = 0; const still = () => { if (++n < 4) requestAnimationFrame(still); else if (game.mode === 'fly') { setPaused(true); document.getElementById('resume').focus({ preventScroll: true }); } }; requestAnimationFrame(still);      // a few frames, so the birds are back in their places
+  });
+}
 // ---- what crosses your way: every one of a map's aircraft, ships and visitors at least once in a flight (programme.js)
 const planned = (on) => { if (visitors) visitors.wait = on ? Infinity : 60; else if (!air44) aircraft.wait = on ? Infinity : 60; if (air44) air44.planned = on; if (lapland) lapland.life.next = on ? Infinity : 420; };
 const send = (id) => () => aircraft.send(id, flock.anchor, camera), wars = (id) => () => air44.send(id), guest = (id) => () => visitors.summon(id);
@@ -1501,6 +1517,7 @@ settings = buildSettings({
     air: { na: PERIOD ? 'Not available for this map' : null, get: () => (aircraft.enabled ? 'on' : 'off'), set: (v) => { aircraft.enabled = !PERIOD && !lapland && v === 'on'; store('gw-air', v); } },
     balloons: { na: NO_BALLOONS ? 'Not available for this map' : null, get: () => (balloons.enabled ? 'on' : 'off'), set: (v) => { if (NO_BALLOONS) return; balloons.enabled = v === 'on'; store('gw-balloons', v); } },
   },
+  player: () => player.open(), credits: () => playCredits(),
   audio: {
     vol, muted: () => audio.muted, setMuted: (m) => setMuted(m),
     space: { get: () => spaceMode, set: setSpace, walk: (say) => walkRound(spaceMode, 0.875 * vol.master, say) },
@@ -1706,6 +1723,7 @@ let cpuMs = 0;
 const pace = isMobile ? pacer() : null;
 function frame(ts) {
   if (pace && !pace(ts)) return;
+  if (player && player.isOpen()) { timer.update(ts); return; }      // music only: the land and the birds wait, and the graphics chip rests
   const t0 = performance.now();
   frameInner(ts);
   cpuMs += (performance.now() - t0 - cpuMs) * 0.1;

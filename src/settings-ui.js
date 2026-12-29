@@ -321,7 +321,8 @@ export function buildSettings(o) {
     add(choiceRow('Surround', [['stereo', 'Off (plain stereo)'], ['cinema', 'Cinema, for speakers'], ['phones', '3D, for headphones'], ['five', '5.1 surround system']], () => o.audio.space.get(), (v) => { const no = o.audio.space.set(v); spaceTip.textContent = no || SPACE[o.audio.space.get()]; })), spaceTip, walkBtn,
     el('p', { class: 'sw-hint' }, 'The recommended mix lets the music lead, with birds, wind, effects and carols under it.'),
     el('button', { type: 'button', class: 'chip', onclick: () => { o.audio.reset(); syncs.forEach((f) => f()); } }, 'Reset to the recommended mix'),
-    ...o.audio.buses.map((b) => add(sliderRow(b.label, () => o.audio.vol[b.key], (v) => o.audio.setVol(b.key, v), b.disabled))));
+    ...o.audio.buses.flatMap((b) => [add(sliderRow(b.label, () => o.audio.vol[b.key], (v) => o.audio.setVol(b.key, v), b.disabled)),
+      ...(b.key === 'music' ? [el('div', { class: 'player-row' }, el('button', { type: 'button', class: 'chip player-open', id: 'open-player', onclick: () => o.player() }, 'Open the music player'), el('p', { class: 'sw-hint' }, 'Listen to the whole score, piece by piece, without the game.'))] : [])]));
 
   // ---- Controls: keys for each action (click a key, then press the new one) and the touch buttons
   const C = o.controls, K = C.api;
@@ -389,7 +390,7 @@ export function buildSettings(o) {
   if (hs) {
     const cr = hs.querySelector('.help-credits'), crH = [...hs.querySelectorAll('.help-h')].find((h) => /credits/i.test(h.textContent));
     if (crH) crH.remove();
-    if (cr) credits.appendChild(cr);
+    if (cr) { credits.appendChild(cr); const p = cr.querySelector('#play-credits'); if (p) p.addEventListener('click', () => o.credits()); }
     while (hs.firstChild) help.appendChild(hs.firstChild);
     hs.remove();
   }

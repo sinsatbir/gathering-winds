@@ -53,6 +53,7 @@ sound is packaged in `public/data/`.
 - **Rivers of air:** let go of the controls and long drafts carry the flock along the route in parts, up over the ridges and down into the valleys. Lose your way for a while and a wind comes to carry you back. Steer at any time to leave one.
 - **The end of a stage** is a scene of its own, with a button to the next stage; "Keep flying here" stays on. Lapland ends with the end titles.
 - **P** pause (Help and Settings are in the pause menu) · **M** map · **V** sound · **T** picture tone (six looks, also in Settings › Graphics) · **F** stats · **B** next bird · **R** weather · **N** time of day.
+- **Music player:** Settings › Audio › Music opens the whole score as a playlist (Space play or pause, N next, P previous, ← → ten seconds, Esc back to the game). **End credits:** Settings › Credits plays them at any time.
 - Normandy only: **Shift+1 to 5** call in a glider, paratroopers, fighters, bombers or a German jet.
 - Lapland only: **Shift+1** the sleigh · **2** a reindeer herd · **3** fireworks · **4** the northern lights at their strongest · **5** snowfall · **G** shooting stars.
 - The Settings panel (O) has map, bird, world, graphics, audio, controls, tutorial, help and credits.
