@@ -18,13 +18,11 @@ const css = (c, k = 1) => `rgb(${lin2s(c[0] * k)},${lin2s(c[1] * k)},${lin2s(c[2
 
 // real photos (Wikimedia Commons, see data/birds/photos.json), one sprite sheet for all birds.
 // Until it has loaded, or for a bird without a photo, the drawn silhouette is shown instead.
-const PH = { img: null, meta: null, waiting: new Set(), done: false };
-fetch(new URL('data/birds/photos.json', document.baseURI)).then((r) => r.json()).then((m) => {
-  const img = new Image();
-  img.onload = () => { PH.img = img; PH.meta = m; PH.done = true; for (const f of PH.waiting) f(); PH.waiting.clear(); };
-  img.onerror = () => { PH.done = true; for (const f of PH.waiting) f(); PH.waiting.clear(); };
-  img.src = new URL('data/birds/' + m.sprite, document.baseURI).href;
-}).catch(() => { PH.done = true; });
+// The file is one of hundreds that come in at the start, so it is asked for until it is here, and every card is then drawn again.
+import { steadyPicture } from './picture.js';
+import PHOTOS from '../public/data/birds/photos.json';
+const PH = { img: null, meta: PHOTOS, waiting: new Map(), done: false };
+const photo = steadyPicture(new URL('data/birds/' + PHOTOS.sprite, document.baseURI).href, (img) => { PH.img = img; PH.done = true; const w = [...PH.waiting.values()]; PH.waiting.clear(); for (const f of w) f(); }, () => { PH.done = true; }, 'high');
 // the loading screen waits for the photos, so the title never shows a stand-in first
 export const birdPhotosReady = () => PH.done;
 export function photoCredit(id) {
@@ -33,14 +31,14 @@ export function photoCredit(id) {
 }
 // photo cropped to fill the canvas, with the flight silhouette as a small badge in the corner
 export function drawBirdCard(cv, id, spec, badge = false) {
-  if (spec.spirit) { drawSpirit(cv); return; }
-  const i = PH.meta ? PH.meta.order.indexOf(id) : -1;
+  if (spec.spirit) { PH.waiting.delete(cv); drawSpirit(cv); return; }
+  const i = PH.meta.order.indexOf(id);
   if (!PH.img) {
     // photos still on their way: a plain soft panel (not the drawn silhouette), replaced when they arrive
     const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height);
     const gr = g.createLinearGradient(0, 0, 0, cv.height); gr.addColorStop(0, 'rgba(160,180,196,0.35)'); gr.addColorStop(1, 'rgba(90,108,122,0.35)');
     g.fillStyle = gr; g.fillRect(0, 0, cv.width, cv.height);
-    if (!PH.done) PH.waiting.add(() => drawBirdCard(cv, id, spec, badge));
+    PH.waiting.set(cv, () => drawBirdCard(cv, id, spec, badge));
     return;
   }
   if (i < 0) { drawBird(cv, spec); return; }   // a bird without a photo
@@ -437,7 +435,7 @@ export function buildSettings(o) {
   let lastFocus = null;
   function open(tab) {
     lastFocus = document.activeElement;
-    if (tab) show(tab);
+    if (tab) show(tab); if (!PH.img) photo.hurry();
     syncAll();
     panel.classList.remove('hidden'); if (tab === 'help') help.scrollIntoView({ block: 'start' });      // straight to how to play
     setTimeout(() => { (document.getElementById('tabbtn-' + cur) || done).focus({ preventScroll: tab === 'help' }); birdCar.sync(true); mapCar.sync(true); }, 30);

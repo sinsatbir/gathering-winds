@@ -4,12 +4,12 @@
 import { MAP, ROUTE, GOAL, THERMALS, PHOTO } from './world.js';
 import { FALLS, LANDMARKS } from './places.js';
 import { fallIcon, placeIcon } from './hud.js';
+import { steadyPicture } from './picture.js';
 
 export class BigMap {
   constructor(el, canvas, infoEl) {
     Object.assign(this, { el, cv: canvas, info: infoEl, g: canvas.getContext('2d'), open: false, zoom: 1, cx: null, cz: null, state: null });
-    this.img = new Image();
-    if (PHOTO && PHOTO.overview) { this.img.src = PHOTO.overview; this.img.onload = () => this.open && this.draw(); }
+    this.img = null; if (PHOTO && PHOTO.overview) this.pic = steadyPicture(new URL(PHOTO.overview, document.baseURI).href, (img) => { this.img = img; if (this.open) this.draw(); });
     this.ptrs = new Map();
     const cv = canvas;
     cv.addEventListener('wheel', (e) => { e.preventDefault(); this._zoomAt(e.offsetX, e.offsetY, e.deltaY < 0 ? 1.2 : 1 / 1.2); }, { passive: false });
@@ -108,7 +108,7 @@ export class BigMap {
     const X = (x) => (w / 2 + (x - this.cx) * s) * dpr, Y = (z) => (h / 2 + (z - this.cz) * s) * dpr;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.fillStyle = '#0f171e'; g.fillRect(0, 0, this.cv.width, this.cv.height);
-    if (this.img.complete && this.img.naturalWidth) g.drawImage(this.img, X(PHOTO.x0), Y(PHOTO.z0), PHOTO.w * s * dpr, PHOTO.h * s * dpr);
+    if (this.img) g.drawImage(this.img, X(PHOTO.x0), Y(PHOTO.z0), PHOTO.w * s * dpr, PHOTO.h * s * dpr);
     g.fillStyle = 'rgba(10, 18, 26, 0.18)'; g.fillRect(0, 0, this.cv.width, this.cv.height);
     // route
     if (ROUTE) {

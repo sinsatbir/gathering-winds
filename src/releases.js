@@ -7,6 +7,7 @@ export const RELEASES = [
     ['Music', 'A music player for the whole score, in Audio. It is made to play on with the phone locked, with lock-screen controls.'],
     ['Credits', 'The end credits can be played at any time, and now thank Google Flow Music and Google Gemini too.'],
     ['Settings', 'Tutorial and Help share one tab, and these release notes are new.'],
+    ['Fixed', 'Bird pictures no longer stay blank after a dropped connection.'],
   ]],
   ['2026-12-28', 'Rain, snow, richer ground and better birds', [
     ['Weather', 'Snow and rain redone: gentle rain, heavy storms, splashes, puddles, wet feathers and mist in the valleys.'],
