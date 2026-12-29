@@ -1,0 +1,40 @@
+// What is new, for Settings > Release notes: the newest day first. Each time an update goes to the public page, its lines are added here.
+// [day, headline, [[where, what changed], ...]]
+export const RELEASES = [
+  ['2026-12-29', 'Living feathers, picture tones and a music player', [
+    ['Birds', 'Every flight and tail feather is now a separate feather. They bend with the air, twist open on the upstroke and flutter in dives and gusts.'],
+    ['Picture', 'Graphics › Tone has six looks, from ACES Filmic to Soft. T steps through them in flight.'],
+    ['Music', 'A music player for the whole score, in Audio. It is made to play on with the phone locked, with lock-screen controls.'],
+    ['Credits', 'The end credits can be played at any time, and now thank Google Flow Music and Google Gemini too.'],
+    ['Settings', 'Tutorial and Help share one tab, and these release notes are new.'],
+  ]],
+  ['2026-12-28', 'Rain, snow, richer ground and better birds', [
+    ['Weather', 'Snow and rain redone: gentle rain, heavy storms, splashes, puddles, wet feathers and mist in the valleys.'],
+    ['Water', 'Waterfalls throw drops and splashes. Dive over a lake to skim it, with your wing tips leaving rings.'],
+    ['Land', 'Sharper rock and turf in the Canyon of Wonders, wind-cut snow and animal tracks in Lapland, worked fields in Normandy.'],
+    ['Forests', 'Trees round Crater Lake stand where a laser survey measured them. Normandy’s hedges have leaves.'],
+    ['Birds', 'Better shapes for the swift and the tern, fuller wings on phones, and cleaner bird calls.'],
+    ['Camera', 'Graphics › Cinematic: flight motion blur, a soft background and a closer camera, each with its own switch.'],
+    ['Controls', 'Six ready-made touch layouts.'],
+    ['World', 'A golden ring marks the birds that can join you. Its look, brightness and size are up to you.'],
+    ['Feedback', 'A form to write to the maker, and play statistics without names that you can switch off.'],
+  ]],
+  ['2026-12-27', 'Real forests, real houses, real water', [
+    ['Forests', 'Lake Thun’s trees stand where the Swiss laser survey measured them, out to the horizon, and sway as gusts pass.'],
+    ['Houses', 'The real houses round Lake Thun, every roof and wall, with weathered tiles, boards and plaster.'],
+    ['Water', 'Lakes carry real waves, and shorelines and rivers follow the aerial photos.'],
+    ['Ground', 'Meadow, forest floor and gravel from real scans hold up when you fly low.'],
+    ['Phones', 'Strong phones get a sharper picture and a steadier frame rate.'],
+    ['Loading', 'Maps load faster, and flights no longer pause while things are prepared.'],
+  ]],
+  ['2026-12-26', 'Light, surround sound and saved flights', [
+    ['Light', 'Mountains mirrored in the lakes, shadows of mountains, trees and houses, and rays of a low sun, each with a switch.'],
+    ['Progress', 'Your flight on each map is saved, so a refresh loses nothing.'],
+    ['Sound', 'Surround for speakers, headphones and 5.1 systems. Normandy’s sound no longer breaks up.'],
+    ['Controls', 'Move and resize the on-screen controls and the radar.'],
+    ['Phones', 'Full screen on phones and tablets, and the game can be added to the home screen.'],
+  ]],
+  ['2026-12-25', 'First release', [
+    ['Maps', 'Gathering Winds goes public with the Swiss Alps, Crater Lake, Normandy 1944, the Canyon of Wonders and Lapland on Christmas Eve.'],
+  ]],
+];

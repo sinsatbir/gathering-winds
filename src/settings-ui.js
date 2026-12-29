@@ -5,11 +5,12 @@
 //   World     sky (season, time of day, weather), life around you (predators, traffic, boats, aircraft, balloons)
 //   Graphics  picture (quality, photo compression), camera (view, zoom), land (trees, buildings, river), light
 //   Audio     master, bird calls, nature & ambience, effects (and music, once there is music)
-//   Controls  keys and touch buttons · Tutorial  First Flight · Help  how to play · Credits
+//   Controls  keys and touch buttons · Tutorial & Help  First Flight, and below it how to play · Feedback · Release notes · Credits
 // Built for touch, mouse and keyboard alike: big targets, swipeable carousels, arrow keys move
 // within a control (tabs, carousels, choice rows), Tab moves between controls, 1-9 jump to a
 // tab, Esc or Done closes. Everything applies at once and is remembered.
 import { PRESETS, layoutPicture } from './layout.js';
+import { RELEASES } from './releases.js';
 import { FEEDBACK_URL, feedbackForm } from './feedback.js';
 
 const lin2s = (c) => Math.round(255 * Math.pow(Math.max(0, Math.min(1, c)), 1 / 2.2));
@@ -383,8 +384,8 @@ export function buildSettings(o) {
       el('p', { class: 'sw-hint' }, T0.here ? 'You are in it now.' : o.progress.keeps ? 'Your flight on this map is saved, and waits for you.' : 'It takes a few minutes.'))),
     el('h3', { class: 'help-h' }, 'What it shows'), el('ol', { class: 'tut-steps' }, ...T0.steps.map((t) => el('li', {}, t))));
 
-  // ---- help (how to play) and credits: kept in the page as #help-src, moved in here
-  const help = el('section', { class: 'tab-panel help-panel', id: 'tab-help', role: 'tabpanel', hidden: true });
+  // ---- how to play (under the tutorial) and credits: kept in the page as #help-src, moved in here
+  const help = el('div', { class: 'help-part', id: 'help-part' }); tut.append(help);
   const credits = el('section', { class: 'tab-panel help-panel', id: 'tab-credits', role: 'tabpanel', hidden: true });
   const hs = document.getElementById('help-src');
   if (hs) {
@@ -395,12 +396,19 @@ export function buildSettings(o) {
     hs.remove();
   }
 
+  // ---- release notes: the newest open, the older ones folded
+  const NEWEST = RELEASES[0][0], day = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  const news = el('section', { class: 'tab-panel help-panel', id: 'tab-news', role: 'tabpanel', hidden: true }, ...RELEASES.map(([d, head, items], i) => {
+    const e = el('details', { class: 'rel' }, el('summary', {}, el('span', { class: 'rel-h' }, head), el('time', { datetime: d }, day(d))), el('dl', {}, ...items.flatMap(([where, what]) => [el('dt', {}, where), el('dd', {}, what)]))); e.open = !i; return e; }));
+  // a small mark on the tab after an update, until it has been looked at (not for somebody who is here for the first time)
+  let unread = false; try { const seen = localStorage.getItem('gw-news'), old = localStorage.getItem('gw-settings-tab') !== null; unread = seen ? seen < NEWEST : old; if (!seen && !old) localStorage.setItem('gw-news', NEWEST); } catch (e) { /* storage unavailable */ }
+
   // ---- a word to the maker (once there is a sheet for it to go to)
   const fbUrl = FEEDBACK_URL, fb = fbUrl ? el('section', { class: 'tab-panel', id: 'tab-feedback', role: 'tabpanel', hidden: true }, sect('Tell us what you think', feedbackForm(fbUrl, o.feedback)),
     sect('Play statistics', add(switchRow('Count my visits', 'Helps the maker see which maps are flown and for how long', () => o.stats.get(), (v) => o.stats.set(v))), el('p', { class: 'sw-intro' }, 'Counted without names: the day, minutes on each map, birds gathered, country (from your clock\'s time zone), kind of device and browser, language, picture quality and the site you came from. Your address is not written down.'))) : null;
 
   // ---- tabs
-  const tabs = [['map', 'Map', mapP], ['bird', 'Bird', birdP], ['world', 'World', world], ['graphics', 'Graphics', gfx], ['audio', 'Audio', aud], ['controls', 'Controls', ctl], ['tutorial', 'Tutorial', tut], ['help', 'Help', help], ...(fb ? [['feedback', 'Feedback', fb]] : []), ['credits', 'Credits', credits]];
+  const tabs = [['map', 'Map', mapP], ['bird', 'Bird', birdP], ['world', 'World', world], ['graphics', 'Graphics', gfx], ['audio', 'Audio', aud], ['controls', 'Controls', ctl], ['tutorial', 'Tutorial & Help', tut], ...(fb ? [['feedback', 'Feedback', fb]] : []), ['news', 'Release notes', news], ['credits', 'Credits', credits]];
   const tabBtns = tabs.map(([id, label], i) => el('button', { type: 'button', role: 'tab', id: 'tabbtn-' + id, 'aria-controls': 'tab-' + id, class: 'tab', onclick: () => show(id) }, label, el('kbd', {}, String((i + 1) % 10))));
   const tabList = el('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Settings sections' }, ...tabBtns);
   tabList.addEventListener('keydown', (e) => {
@@ -410,7 +418,9 @@ export function buildSettings(o) {
   });
   let cur = 'map';
   function show(id) {
-    cur = id;
+    if (id === 'help') id = 'tutorial';      // (one tab now)
+    cur = id; if (id === 'news' && unread) { unread = false; mark(); try { localStorage.setItem('gw-news', NEWEST); } catch (e) { /* storage unavailable */ } }
+    card.querySelector('.tab-body').scrollTop = 0;
     for (const [tid, , p] of tabs) { p.hidden = tid !== id; const b = document.getElementById('tabbtn-' + tid); b.setAttribute('aria-selected', tid === id); b.tabIndex = tid === id ? 0 : -1; }
     try { localStorage.setItem('gw-settings-tab', id); } catch (e) { /* storage unavailable */ }
     // a carousel can only scroll to its chosen card once its tab is showing
@@ -419,16 +429,18 @@ export function buildSettings(o) {
     const b = document.getElementById('tabbtn-' + id); if (b && b.scrollIntoView) b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   const done = el('button', { type: 'button', id: 'settings-close', onclick: () => close() }, 'Done');
-  card.replaceChildren(el('div', { class: 'set-head' }, el('h2', {}, 'Settings'), done), tabList, el('div', { class: 'tab-body' }, mapP, birdP, world, gfx, aud, ctl, tut, help, ...(fb ? [fb] : []), credits));
-  try { const t = localStorage.getItem('gw-settings-tab'); show(tabs.some(([id]) => id === t) ? t : 'map'); } catch (e) { show('map'); }
+  card.replaceChildren(el('div', { class: 'set-head' }, el('h2', {}, 'Settings'), done), tabList, el('div', { class: 'tab-body' }, mapP, birdP, world, gfx, aud, ctl, tut, ...(fb ? [fb] : []), news, credits));
+  const mark = () => { const b = document.getElementById('tabbtn-news'); b.classList.toggle('unread', unread); if (unread) b.setAttribute('aria-description', 'New since your last visit'); else b.removeAttribute('aria-description'); };
+  try { const t = localStorage.getItem('gw-settings-tab'); show(t === 'help' || tabs.some(([id]) => id === t) ? t : 'map'); } catch (e) { show('map'); }
+  mark();
 
   let lastFocus = null;
   function open(tab) {
     lastFocus = document.activeElement;
     if (tab) show(tab);
     syncAll();
-    panel.classList.remove('hidden');
-    setTimeout(() => { (document.getElementById('tabbtn-' + cur) || done).focus(); birdCar.sync(true); mapCar.sync(true); }, 30);
+    panel.classList.remove('hidden'); if (tab === 'help') help.scrollIntoView({ block: 'start' });      // straight to how to play
+    setTimeout(() => { (document.getElementById('tabbtn-' + cur) || done).focus({ preventScroll: tab === 'help' }); birdCar.sync(true); mapCar.sync(true); }, 30);
   }
   function close() {
     if (listening) finishListen(null);

@@ -31,7 +31,7 @@ sound is packaged in `public/data/`.
 - Phone on the same Wi-Fi: `npx vite --host`, then open the "Network" address.
 
 ## Controls
-- The first time, the game opens with **First Flight**, a short tutorial over Lake Thun that shows the controls one at a time. It is always there in Settings > Tutorial (`?chapter=school`).
+- The first time, the game opens with **First Flight**, a short tutorial over Lake Thun that shows the controls one at a time. It is always there in Settings > Tutorial & Help (`?chapter=school`).
 - **Rings:** a golden ring marks the birds that can join you. Settings > World > Goal marker has a quieter look, brightness and size, and switches it off; the radar always shows them.
 - **Feedback and play statistics:** Settings > Feedback sends a message to the maker. The public page also counts visits without names: minutes on each map, birds gathered, country (from the clock's time zone), kind of device and browser, language, picture quality, game version and the site you came from; no address is written down. Settings > Feedback > Count my visits turns it off, and browsers that ask not to be tracked are not counted. The script that writes both into a Google Sheet is `tools/feedback/Code.gs`.
 - **Keys and mouse, touch, or a game controller:** what is on the screen follows what you use. By touch: a thumb stick, a boost button and ✦ to call something (six ready-made layouts are in Settings > Controls: two thumbs, action game, one hand, retro handheld, floating stick, drag to steer). **Move and resize on the screen**, in the same place, lets you drag every control and the radar where you want it and pull its corners to resize it; upright and sideways screens keep their own places. With keys, mouse or a controller those stay out of the picture.
@@ -58,7 +58,7 @@ sound is packaged in `public/data/`.
 - **Music player:** Settings › Audio › Music opens the whole score as a playlist (Space play or pause, N next, P previous, ← → ten seconds, Esc back to the game). **End credits:** Settings › Credits plays them at any time.
 - Normandy only: **Shift+1 to 5** call in a glider, paratroopers, fighters, bombers or a German jet.
 - Lapland only: **Shift+1** the sleigh · **2** a reindeer herd · **3** fireworks · **4** the northern lights at their strongest · **5** snowfall · **G** shooting stars.
-- The Settings panel (O) has map, bird, world, graphics, audio, controls, tutorial, help and credits.
+- The Settings panel (O) has map, bird, world, graphics, audio, controls, tutorial and help, feedback, release notes and credits. The notes are in `src/releases.js`.
 
 ## Develop
 `npm install` · `npm run dev` · `npm run build` (output in `dist/`).
