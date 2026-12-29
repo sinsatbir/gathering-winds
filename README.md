@@ -10,6 +10,8 @@ ride thermals and winds, and reach the goal. Inspired by *Gathering Sky* (A Stra
 
 How it was made, from the first page to the last map: **[The making of Gathering Winds](JOURNEY.md)**
 
+Every technique in it, by name and in plain words: **[Techniques used in Gathering Winds](TECHNIQUES.md)**
+
 ## Maps
 | Map | Route | Notes |
 | --- | --- | --- |
