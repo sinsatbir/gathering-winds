@@ -38,6 +38,13 @@ export class Solids {
     for (const c of FAN) { const h = want + c[0], cp = Math.cos(c[1]), d = this.clear(p, Math.sin(h) * cp, Math.sin(c[1]), -Math.cos(h) * cp, L, m); if (d >= L) return { h, pt: c[1], d }; if (d > far + 12) { far = d; best = { h, pt: c[1], d }; } }
     return best;
   }
+  // boxed in (a pocket under a tree bridge, a corner between two mountains): the longest open way out, whichever side it lies on, behind too.
+  // want: where the player is steering, if at all; of two good ways that one is taken
+  // tries: how often it has come back to this corner; then rather up and over
+  out(p, want, tries = 0) {
+    let best = null; for (const m of [9, 5]) { for (const c of [0, 0.35, -0.35, 0.8, -0.8, 1.25]) for (let k = 0; k < 20; k++) { const h = k * 0.31416, cp = Math.cos(c), d = this.clear(p, Math.sin(h) * cp, Math.sin(c), -Math.cos(h) * cp, 300, m, 10), t = want === null ? 0 : Math.abs(Math.atan2(Math.sin(h - want), Math.cos(h - want))), q = d - t * (tries ? 0 : 22) - Math.abs(c) * 30 + c * 45 * Math.min(3, tries); if (!best || q > best.q) best = { h, pt: c, d, m, q }; } if (best.d > 60) break; }
+    return best;
+  }
   // move by v * dt without going through anything. Returns 0 free, 1 slid along, 2 held
   move(p, v, dt, m) {
     const nx = p.x + v.x * dt, ny = p.y + v.y * dt, nz = p.z + v.z * dt; if (!this.hit(nx, ny, nz, m)) { p.set(nx, ny, nz); return 0; }
@@ -50,6 +57,7 @@ export class Solids {
     v.multiplyScalar(0.2); v.y = Math.max(v.y, 6); return 2;
   }
 }
-const FAN = []; for (const p of [0, 0.3, -0.3, 0.62]) for (const h of [0, 0.22, -0.22, 0.45, -0.45, 0.72, -0.72, 1.05, -1.05, 1.45, -1.45]) FAN.push([h, p, Math.abs(h) + Math.abs(p) * (p > 0 ? 1.15 : 1.5)]); FAN.sort((a, b) => a[2] - b[2]);
-const SLIDE = []; for (const b of [0, 0.35, -0.35, 0.8, 1.2]) for (const a of [0, 0.25, -0.25, 0.55, -0.55, 0.95, -0.95, 1.4, -1.4]) if (a || b) SLIDE.push([a, b, Math.abs(a) + Math.abs(b) * 1.1]); SLIDE.sort((a, b) => a[2] - b[2]);
+const FAN = []; for (const p of [0, 0.3, -0.3, 0.62]) for (const h of [0, 0.22, -0.22, 0.45, -0.45, 0.72, -0.72, 1.05, -1.05, 1.45, -1.45]) FAN.push([h, p, Math.abs(h) + Math.abs(p) * (p > 0 ? 1.15 : 1.5)]); for (const p of [0, 0.35]) for (const h of [1.9, -1.9, 2.5, -2.5, 3.14]) FAN.push([h, p, 4 + Math.abs(h) + p]);      // (turning back, if there is nothing else)
+ FAN.sort((a, b) => a[2] - b[2]);
+const SLIDE = []; for (const b of [0, 0.35, -0.35, 0.8, 1.2]) for (const a of [0, 0.25, -0.25, 0.55, -0.55, 0.95, -0.95, 1.4, -1.4]) if (a || b) SLIDE.push([a, b, Math.abs(a) + Math.abs(b) * 1.1]); for (const b of [0, -0.8]) for (const a of [1.9, -1.9, 2.5, -2.5, 3.14]) SLIDE.push([a, b, 5 + a * a + Math.abs(b)]); SLIDE.sort((a, b) => a[2] - b[2]);
 const DIRS = [[0, 1, 0], [0, -1, 0]]; for (let k = 0; k < 8; k++) { const a = k * 0.7854; DIRS.push([Math.cos(a), 0, Math.sin(a)], [Math.cos(a) * 0.7, 0.7, Math.sin(a) * 0.7]); }

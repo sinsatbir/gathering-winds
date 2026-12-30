@@ -513,7 +513,14 @@ export class Flock {
     }
     // mountains, trunks, crowns, ships, beasts: seen ahead in good time and flown round, the way nearest to where you are steering
     const S = this.solids; A.avoid = Math.max(0, (A.avoid || 0) - dt * 1.6); let aroundVy = null;
+    // not getting anywhere? Two seconds within forty metres of one spot, with rock about: turn round and fly out by the longest open way
     if (S) {
+      const e = A.esP || (A.esP = A.pos.clone()), far = 40 * Math.min(1, Flock.cruise / 42); A.touch = Math.max(0, (A.touch || 0) - dt); A.esT = e.distanceToSquared(A.pos) > far * far ? (e.copy(A.pos), 0) : (A.esT || 0) + dt; if (A.touch > 0 || A.avoid > 0.5) A.esN = 1; else A.esN = Math.max(0, (A.esN || 0) - dt);
+      A.esK = Math.max(0, (A.esK || 0) - dt / 14); if (A.esc) { A.esc.t -= dt; if (A.esc.t <= 0) { A.esc = null; A.esT = 0; e.copy(A.pos); A.lookT = 0; } }
+      else if (A.esT > 2 && A.esN > 0) { const w = S.out(A.pos, input.turn ? A.heading + Math.sign(input.turn) * 1.6 : input.calling || autopilot ? desired : null, Math.floor(A.esK)); if (w && w.d > 20) { const s = Math.max(32, 40 * Flock.cruise / 42); A.esc = { ...w, s, t: Math.min(3.2 + 2 * A.esK, w.d / s) }; A.esK += 1.05; } else A.esT = 1.4; }
+      if (A.esc) { desired = A.esc.h; maxTurn = 4; A.avoid = 1; A.around = null; }
+    }
+    if (S && !A.esc) {
       A.lookT = (A.lookT || 0) - dt; const L = Math.max(130, Math.min(300, A.speed * 3.4)), M = 15, steer = A.heading + Math.max(-0.5, Math.min(0.5, angDiff(desired, A.heading)));
       if (A.lookT <= 0) { A.lookT = 0.07; const sl = Math.max(-0.5, Math.min(0.5, A.vy / Math.max(20, A.speed))), k = Math.cos(sl), d0 = Math.min(S.clear(A.pos, Math.sin(A.heading) * k, Math.sin(sl), -Math.cos(A.heading) * k, L, M), S.clear(A.pos, Math.sin(steer) * k, Math.sin(sl), -Math.cos(steer) * k, L * 0.8, M) + L * 0.2); A.around = d0 < L ? S.way(A, steer, L, M) : null; if (A.around) A.around.near = d0 / L; }
       if (A.around) { const u = 1 - A.around.near; desired = A.around.h; maxTurn = Math.max(maxTurn, 0.8 + 1.7 * u); A.avoid = Math.max(A.avoid, 0.35 + 0.65 * u); if (Math.abs(A.around.pt) > 0.05) aroundVy = Math.max(-26, Math.min(28, Math.tan(A.around.pt) * A.speed)); }
@@ -567,15 +574,19 @@ export class Flock {
     const kS = Flock.cruise / 42;                          // the player's flight-speed setting
     A.speed = hover ? damp(A.speed, 7, 3, dt) : damp(A.speed, (A.stall > 0 ? 0.6 : 1) * kS * Math.max(30, 42 + boostV + lane * 8 + (input.pitch < 0 ? Math.max(0, -A.vy) * 0.6 : 0) - Math.max(0, A.vy) * 0.3), A.stall > 0 ? 0.6 : A.boosting ? 2.2 : 1.2, dt);
     A.lane = lane;
-    A.vel.set(fx * A.speed + (hover ? 0 : wx), A.vy, fz * A.speed + (hover ? 0 : wz));
-    if (CITY) this._moveAgainstWalls(A, dt);
+    // a headwind slows the flock, it never holds it: at least two thirds of the flying speed is left
+    const head = -(wx * fx + wz * fz), wk = head > A.speed * 0.34 ? A.speed * 0.34 / head : 1;
+    A.vel.set(fx * A.speed + (hover ? 0 : wx * wk), A.vy, fz * A.speed + (hover ? 0 : wz * wk));
+    if (A.esc) { const s = A.speed = damp(A.speed, A.esc.s, 3.5, dt), c = Math.cos(A.esc.pt); A.vel.set(Math.sin(A.esc.h) * c * s, Math.sin(A.esc.pt) * s, -Math.cos(A.esc.h) * c * s); A.vy = A.vel.y; A.stall = 0; if (S.move(A.pos, A.vel, dt, A.esc.m) === 2) A.esc.t = 0; }
+    else if (CITY) this._moveAgainstWalls(A, dt);
     else if (S) {
       const r = S.move(A.pos, A.vel, dt, 9); if (r) { A.touch = 0.5; A.avoid = 1; const hd = Math.atan2(A.vel.x, -A.vel.z); if (r === 1 && Math.hypot(A.vel.x, A.vel.z) > 4) A.heading += Math.max(-3.2 * dt, Math.min(3.2 * dt, angDiff(hd, A.heading))); A.vy += (A.vel.y - A.vy) * Math.min(1, dt * 6); if (r === 2) { A.stall = 0.5; A.speed *= 1 - Math.min(0.9, dt * 5); A.turnRate += (A.turnRate < 0 ? -1 : 1) * dt * 4; } }
     } else A.pos.addScaledVector(A.vel, dt);
     const low2 = CITY && (isWater(A.pos.x, A.pos.z) || underAt(A.pos.x, A.pos.z) > -Infinity);
     const g2 = low2 ? groundAt(A.pos.x, A.pos.z) : flightFloor(A.pos.x, A.pos.z);
     const hard = CITY ? (low2 ? 3 : 14) : 30 + (3 - 30) * low;
-    if (A.pos.y < g2 + hard) { A.pos.y = g2 + hard; A.vy = Math.max(A.vy, 0); }
+    // (never lifted into rock overhead: under a tree bridge it stays where it is)
+    if (A.pos.y < g2 + hard && !(S && (A.esc || S.hit(A.pos.x, g2 + hard, A.pos.z, 8)))) { A.pos.y = g2 + hard; A.vy = Math.max(A.vy, 0); }
     if (CITY) this._keepOutOfBuildings(A, dt);
     if (ROCKS && !S) rockCollide(A.pos);                          // sculpted rock: slide off pillars, under or over the arch and mesas
     // safety net: whatever happened (a bad frame, a glitch after a map change), the flock never
