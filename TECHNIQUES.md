@@ -15,7 +15,7 @@ The game is built with **three.js** (WebGL 2) and **Vite**; most of what you see
 | Water | Sum-of-sines waves with real dispersion, Fresnel reflection, microfacet sun glitter, ray-marched reflections |
 | Forests | Real laser-surveyed trees, GPU instancing, multi-view impostors |
 | Birds | Alpha cut-out feathers, jointed wings in the vertex shader, boids flocking |
-| Picture | HDR rendering, six tone-mapping curves, temporal upscaling, motion blur, depth of field |
+| Picture | HDR rendering, HDR output on screens that have it, six tone-mapping curves, temporal upscaling, motion blur, depth of field |
 | Sound | Adaptive film score, HRTF 3D sound, 5.1 surround, convolution reverb |
 
 ## 1. Land and ground
@@ -138,6 +138,7 @@ The game is built with **three.js** (WebGL 2) and **Vite**; most of what you see
 | Technique | What it does here | Where |
 | --- | --- | --- |
 | **High dynamic range (HDR) rendering** | The scene is drawn in real light levels, then fitted to the screen | `src/main.js` |
+| **HDR output** | On HDR screens the sun, glints, lamps and fire go past white. The last WebGL pass keeps how far above white each point was in the spare alpha channel; a small WebGPU canvas lifts those points | `src/hdr.js` |
 | **Tone mapping** | Six looks: ACES Filmic, AgX, AgX vivid, Neutral, Classic film, Soft | `src/tone.js` |
 | **Colour grading** | Each map has its own film colours, which follow the hour | `src/lightfx.js` |
 | **Temporal upscaling and anti-aliasing (TAA)** | Phones and laptops draw fewer pixels, then combine several frames into a finer picture. It is the idea behind DLSS 2, but without AI | `src/main.js` |
@@ -194,6 +195,6 @@ Listed so that nobody is misled:
 - **PBR on everything.** Land, water, trees and birds have their own lighting, made for speed and for photo-based colours.
 - **FFT ocean simulation.** The waves are a direct sum of sines.
 - **Skeletal animation files or motion capture.** Movement is worked out by code.
-- **WebGPU.** The game runs on WebGL 2, which works on more devices.
+- **WebGPU for drawing.** The game draws with WebGL 2, which works on more devices; WebGPU only puts the finished picture on an HDR screen.
 
 Sources, licences and thanks are in the [README](README.md) and in the game under Settings > Credits. How it was made is told in [The making of Gathering Winds](JOURNEY.md).

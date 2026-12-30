@@ -69,6 +69,7 @@ import { Visitors, VISITORS, SUMMON } from './visitors.js';
 import { Predators, FeatherPuff } from './predators.js';
 import { controls, applyTouchLayout, ACTIONS, keyName, FIXED_KEYS } from './controls.js';
 import { TONES, toneOf, TONE_GLSL } from './tone.js';
+import { Hdr, HDR_GAIN, HDR_K, HDR_T, hdrRange, HDR_LEVELS } from './hdr.js';
 import { applyPlaces, placeCalls, nearPause, layoutEditor } from './layout.js';
 import { Radar } from './hud.js';
 import { makeRng } from './noise.js';
@@ -132,14 +133,14 @@ const PHOTO_FMT = photoFormat(renderer, params.get('photofmt')); let COMP = PHOT
 try { const v = localStorage.getItem('gw-comp'); if (v) COMP = v === 'on'; } catch (e) { /* storage unavailable */ }
 let COMP_SET = COMP; if (params.get('nocomp')) COMP = false;
 const SHARPEN = params.get('sharpen') !== null ? +params.get('sharpen') : 1;
-const POST = postUniforms();       // the finish both ways of ending the picture share (lightfx.js)
-const blitMat = new THREE.ShaderMaterial({
-  uniforms: { ...POST, tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uSharp: { value: 0.3 }, tBloom: { value: null }, uBloom: { value: 0 }, uT: { value: 0 }, uAA: { value: SAMPLES ? 0 : 1 } },
+HDR_T.value = new THREE.Vector2(0.75, 8); const POST = postUniforms(), NOTE = { uHdrK: HDR_K, uHdrT: HDR_T };       // the finish both ways of ending the picture share (lightfx.js)
+const blitMat = new THREE.ShaderMaterial({ defines: {},
+  uniforms: { ...POST, ...NOTE, tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uSharp: { value: 0.3 }, tBloom: { value: null }, uBloom: { value: 0 }, uT: { value: 0 }, uAA: { value: SAMPLES ? 0 : 1 } },
   depthTest: false, depthWrite: false,
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
   fragmentShader: `
     uniform sampler2D tSrc; uniform sampler2D tBloom; uniform vec2 uTexel; uniform float uSharp, uBloom, uT, uAA; varying vec2 vUv;
-    ${POST_PARS}
+    ${POST_PARS}${HDR_GAIN}
     float lq(vec3 c) { float l = dot(c, vec3(0.3, 0.59, 0.11)); return sqrt(l / (0.6 + l)); }
     vec3 tm(vec3 c) { return clamp(toneMapping(c), 0.0, 1.0); }
     void main() {
@@ -169,25 +170,31 @@ const blitMat = new THREE.ShaderMaterial({
       gl_FragColor = vec4(o, 1.0);
       #include <colorspace_fragment>
       gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy + uT, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
+      #ifdef HDR
+      gl_FragColor.a = gwNote(texture2D(tSrc, vUv).rgb * toneMappingExposure);
+      #endif
     }`,
 });
 // built-in graphics: the same finish in two cheaper steps. Light to screen colours once per drawn pixel (toneMat, into
 // ordinary 8-bit colour, with a grain that hides the steps), then a pass over the screen that only smooths edges, sharpens and scales up (5 plain reads a pixel)
 const SPLIT = !SAMPLES && HALF_OK; let toneRT = null;
 const VUV = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
-const toneMat = new THREE.ShaderMaterial({ uniforms: { ...POST, tSrc: { value: null }, tBloom: { value: null }, uBloom: { value: 0 } }, defines: { TONE: tone.three + '.0' }, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: VUV,
+const toneMat = new THREE.ShaderMaterial({ uniforms: { ...POST, ...NOTE, tSrc: { value: null }, tBloom: { value: null }, uBloom: { value: 0 } }, defines: { TONE: tone.three + '.0' }, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: VUV,
   fragmentShader: `#include <tonemapping_pars_fragment>
     uniform sampler2D tSrc, tBloom; uniform float uBloom; varying vec2 vUv;${TONE_GLSL}
-    ${POST_PARS}
+    ${POST_PARS}${HDR_GAIN}
     vec3 tm(vec3 c) { return gwTone(c, TONE); }
     void main() {
-      vec3 o = tm(texture2D(tSrc, vUv).rgb);
+      vec3 raw = texture2D(tSrc, vUv).rgb, o = tm(raw);
       if (uBloom > 0.0) o = 1.0 - (1.0 - o) * (1.0 - tm(texture2D(tBloom, vUv).rgb) * uBloom);
       o = post(o, vUv);
       vec2 q = vUv - 0.5; o *= 1.0 - 0.32 * dot(q, q);
       gl_FragColor = vec4(mix(pow(o, vec3(0.41666)) * 1.055 - 0.055, o * 12.92, vec3(lessThanEqual(o, vec3(0.0031308)))) + (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0, 1.0);
+      #ifdef HDR
+      gl_FragColor.a = gwNote(raw * toneMappingExposure);
+      #endif
     }` });
-const lastMat = new THREE.ShaderMaterial({ uniforms: { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uSharp: { value: 0 }, uT: { value: 0 } }, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: VUV,
+const lastMat = new THREE.ShaderMaterial({ defines: {}, uniforms: { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uSharp: { value: 0 }, uT: { value: 0 } }, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: VUV,
   fragmentShader: `uniform sampler2D tSrc; uniform vec2 uTexel; uniform float uSharp, uT; varying vec2 vUv;
     float lq(vec3 c) { return dot(c, vec3(0.3, 0.59, 0.11)); }
     void main() {
@@ -202,6 +209,9 @@ const lastMat = new THREE.ShaderMaterial({ uniforms: { tSrc: { value: null }, uT
         o = clamp((c + (A + B + G + H) * k) / (1.0 + 4.0 * k), 0.0, 1.0);
       }
       gl_FragColor = vec4(o + (fract(52.9829189 * fract(dot(gl_FragCoord.xy + uT, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0, 1.0);
+      #ifdef HDR
+      gl_FragColor.a = texture2D(tSrc, vUv).a;
+      #endif
     }` });
 // ---- the picture built up over time (built-in graphics): every frame is drawn a fraction of a pixel to one side, and joined
 // with the ones before it, each point followed to where it was a moment ago. A few frames together hold more detail than one
@@ -216,6 +226,11 @@ const taaMat = new THREE.ShaderMaterial({ defines: { STEP: H8 ? '(1.0 / 255.0)' 
       vec2 p = uv * uHs.xy, c = floor(p - 0.5) + 0.5, f = p - c, w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f), w12 = w1 + w2, a = (c - 1.0) * uHs.zw, b = (c + w2 / w12) * uHs.zw, d = (c + 2.0) * uHs.zw;
       vec4 o = vec4(texture2D(tHist, vec2(b.x, a.y)).rgb, 1.0) * (w12.x * w0.y) + vec4(texture2D(tHist, vec2(a.x, b.y)).rgb, 1.0) * (w0.x * w12.y) + vec4(texture2D(tHist, b).rgb, 1.0) * (w12.x * w12.y) + vec4(texture2D(tHist, vec2(d.x, b.y)).rgb, 1.0) * (w3.x * w12.y) + vec4(texture2D(tHist, vec2(b.x, d.y)).rgb, 1.0) * (w12.x * w3.y);
       return max(o.rgb / o.a, 0.0); }
+    #ifdef HDR
+    float note(vec2 uv, vec2 px, float al) {      // how far above white, followed the same way
+      vec2 b = floor(px) + 0.5; float n = 1.0, x = 0.0, s = 0.0, ws = 0.0; for (int i = 0; i < 5; i++) { vec2 q = b + (i == 0 ? vec2(0.0) : i == 1 ? vec2(1.0, 0.0) : i == 2 ? vec2(-1.0, 0.0) : i == 3 ? vec2(0.0, 1.0) : vec2(0.0, -1.0)), e = px - q; float a = texture2D(tCur, q * uSz.zw).a, w = exp(-2.4 * dot(e, e)); if (!(a >= 0.0)) a = 1.0; n = min(n, a); x = max(x, a); s += a * w; ws += w; }
+      s /= ws; return al > 0.99 ? s : mix(clamp(texture2D(tHist, uv).a, n, x), s, al); }
+    #endif
     void main() {
       vec2 px = (vUv + uJ) * uSz.xy, c = floor(px) + 0.5, best = c; vec3 acc = vec3(0.0), mu = vec3(0.0), m2 = vec3(0.0), mn = vec3(9.0), mx = vec3(-9.0); float ws = 0.0, wm = 0.0, zm = 1.0;
       for (int i = 0; i < 5; i++) {
@@ -226,7 +241,7 @@ const taaMat = new THREE.ShaderMaterial({ defines: { STEP: H8 ? '(1.0 / 255.0)' 
       vec2 buv = best * uSz.zw; vec4 h = uInv * vec4(buv * 2.0 - 1.0, min(zm, 0.99999) * 2.0 - 1.0, 1.0); vec3 w = h.xyz / h.w; float near = 0.0;
       vec4 mo = textureLod(tMove, buv, 0.0); if (mo.a > 0.3) { w -= mo.xyz; near = 1.0; }      // each bird, each plane is followed on its own (movers.js)
       vec4 o = uPrev * vec4(w, 1.0); vec2 mv = o.xy / o.w * 0.5 + 0.5 - (buv - uJ), huv = vUv + mv;
-      if (uOk < 0.5 || huv.x < 0.0 || huv.y < 0.0 || huv.x > 1.0 || huv.y > 1.0) { gl_FragColor = vec4(texture2D(tCur, vUv + uJ).rgb, 1.0); return; }
+      if (uOk < 0.5 || huv.x < 0.0 || huv.y < 0.0 || huv.x > 1.0 || huv.y > 1.0) { gl_FragColor = texture2D(tCur, vUv + uJ); return; }
       // a wing that has just beaten its way here, or just left: what was in this place before is no guide to it
       vec2 wp = huv, d1 = uSz.zw; float was = max(textureLod(tWas, wp, 0.0).a, max(max(textureLod(tWas, wp + vec2(d1.x, 0.0), 0.0).a, textureLod(tWas, wp - vec2(d1.x, 0.0), 0.0).a), max(textureLod(tWas, wp + vec2(0.0, d1.y), 0.0).a, textureLod(tWas, wp - vec2(0.0, d1.y), 0.0).a))), fresh = near > 0.5 ? step(was, 0.3) * 0.92 : step(0.3, was) * 0.5;
       if (near > 0.5) {      // a wing only a dot or two across: its colour is taken from the dots beside it that are bird too, and small gaps between them close
@@ -237,14 +252,25 @@ const taaMat = new THREE.ShaderMaterial({ defines: { STEP: H8 ? '(1.0 / 255.0)' 
       al = mix(max(al, 0.34 * jump), max(al, 0.26), near); al = max(al, fresh);       // beating wings: more of the newest frame
       // (kept in 8 bits: rounded up or down at random, so slow changes still get through)
       gl_FragColor = vec4(mix(H, cur, al) + (fract(52.9829189 * fract(dot(gl_FragCoord.xy + uT, vec2(0.06711056, 0.00583715)))) - 0.5) * STEP, 1.0);
+      #ifdef HDR
+      gl_FragColor.a = note(huv, px, al) + (fract(52.9829189 * fract(dot(gl_FragCoord.yx + uT, vec2(0.06711056, 0.00583715)))) - 0.5) * STEP;
+      #endif
     }` });
-const endMat = new THREE.ShaderMaterial({ uniforms: { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uSharp: { value: 0 }, uT: { value: 0 } }, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: VUV,
+const endMat = new THREE.ShaderMaterial({ defines: {}, uniforms: { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uSharp: { value: 0 }, uT: { value: 0 } }, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: VUV,
   fragmentShader: `uniform sampler2D tSrc; uniform vec2 uTexel; uniform float uSharp, uT; varying vec2 vUv;
     void main() {
-      vec3 c = texture2D(tSrc, vUv).rgb, A = texture2D(tSrc, vUv + vec2(uTexel.x, 0.0)).rgb, B = texture2D(tSrc, vUv - vec2(uTexel.x, 0.0)).rgb, G = texture2D(tSrc, vUv + vec2(0.0, uTexel.y)).rgb, H = texture2D(tSrc, vUv - vec2(0.0, uTexel.y)).rgb;
+      vec4 c4 = texture2D(tSrc, vUv); vec3 c = c4.rgb, A = texture2D(tSrc, vUv + vec2(uTexel.x, 0.0)).rgb, B = texture2D(tSrc, vUv - vec2(uTexel.x, 0.0)).rgb, G = texture2D(tSrc, vUv + vec2(0.0, uTexel.y)).rgb, H = texture2D(tSrc, vUv - vec2(0.0, uTexel.y)).rgb;
       vec3 mn = min(c, min(min(A, B), min(G, H))), mx = max(c, max(max(A, B), max(G, H))), k = -sqrt(clamp(min(mn, 1.0 - mx) / max(mx, 1e-3), 0.0, 1.0)) * uSharp;
       gl_FragColor = vec4(clamp((c + (A + B + G + H) * k) / (1.0 + 4.0 * k), 0.0, 1.0) + (fract(52.9829189 * fract(dot(gl_FragCoord.xy + uT, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0, 1.0);
+      #ifdef HDR
+      gl_FragColor.a = c4.a;
+      #endif
     }` });
+// ---- HDR on the screen (hdr.js): off until you turn it on
+const HDR_MATS = [blitMat, toneMat, lastMat, taaMat, endMat], hdrTone = () => { HDR_K.value = 0.85 / tone.exposure; }; hdrTone();
+const hdr = !HALF_OK ? null : new Hdr(canvas, (on) => { for (const m of HDR_MATS) { if (on) m.defines.HDR = 1; else delete m.defines.HDR; m.needsUpdate = true; } taa.ok = false; if (hdrReady && game.paused) present(); }); let hdrReady = false;
+let hdrLevel = HDR_LEVELS[1][0]; const hdrStops = () => { if (hdr) hdr.stops = HDR_LEVELS.find((l) => l[0] === hdrLevel)[2]; };
+try { const v = localStorage.getItem('gw-hdr-level'); if (HDR_LEVELS.some((l) => l[0] === v)) hdrLevel = v; hdrStops(); if (hdr && localStorage.getItem('gw-hdr') === 'on') hdr.set(true); } catch (e) { /* storage unavailable */ }
 const blitScene = new THREE.Scene(), blitCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const blitQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), blitMat); blitQuad.frustumCulled = false; blitScene.add(blitQuad);
 // ---- a soft glow round bright things: the picture at quarter size, only what is brighter than uTh, blurred twice
@@ -301,7 +327,7 @@ function present() {
     for (const r of [1.0, 2.4]) { pass(bloomRT[0].texture, bloomRT[1], r / bw, 0, 1); pass(bloomRT[1].texture, bloomRT[0], 0, r / bh, 1); }
     blitQuad.material = blitMat; renderer.setRenderTarget(null); blitMat.uniforms.tBloom.value = bloomRT[0].texture;
   }
-  if (HALF_OK) finish.run(renderer, sceneRT, camera, show3D, sky.mood, uniforms.uSunColor.value, uniforms.uSunDir.value); blitQuad.material = blitMat;
+  if (hdr && hdr.on) hdrRange(HDR_T.value, sky.night || 0); if (HALF_OK) finish.run(renderer, sceneRT, camera, show3D, sky.mood, uniforms.uSunColor.value, uniforms.uSunDir.value); blitQuad.material = blitMat;
   blitMat.uniforms.uBloom.value = glow ? BLOOM.k : 0; blitMat.uniforms.uT.value = (blitMat.uniforms.uT.value + 5.588) % 64;
   blitMat.uniforms.tSrc.value = SPLIT ? sceneRT.texture : throughLens(sceneRT.texture, w, h);
   blitMat.uniforms.uTexel.value.set(1 / w, 1 / h);
@@ -328,6 +354,7 @@ function present() {
   renderer.render(blitScene, blitCam); blitQuad.material = blitMat;
   if (marks) marks.draw(camera, sceneRT, flock, game.mode === 'fly' && !ending.on);
   if (sky.fall) sky.fall.draw(camera, sceneRT, flock);          // snow and rain on top, sharp, whatever size the picture under it has
+  if (hdr) hdr.show();                                      // onto an HDR screen, past white (hdr.js)
   Object.assign(renderer.info.render, keep);                // stats show the scene, not the upscale pass
 }
 applyPixelRatio();
@@ -1154,7 +1181,7 @@ function toast(msg) { toastEl.textContent = msg; toastEl.classList.add('show'); 
 // the scene itself is drawn in light, not in screen colours, so only the last passes change with the tone
 function setTone(id) {
   const was = tone.exposure; tone = toneOf(id); renderer.toneMapping = tone.three; sky.exposure = tone.exposure; renderer.toneMappingExposure *= tone.exposure / was;
-  toneMat.defines.TONE = tone.three + '.0'; toneMat.needsUpdate = true; store('gw-tone', tone.id); if (game.paused) present();
+  hdrTone(); toneMat.defines.TONE = tone.three + '.0'; toneMat.needsUpdate = true; store('gw-tone', tone.id); if (game.paused) present();
 }
 function toggleToneMapping() { setTone(TONES[(TONES.indexOf(tone) + 1) % TONES.length].id); if (settings) settings.sync(); toast(`Tone: ${tone.label}`); }
 
@@ -1522,6 +1549,7 @@ settings = buildSettings({
   marks: { looks: LOOKS, bright: BRIGHT, size: SIZE, get: () => ({ look: marks.look, bright: marks.bright, size: marks.size }), set: (k, v) => { marks[k] = v; store(k === 'look' ? 'gw-marks' : 'gw-marks-' + k, String(v)); if (game.paused) present(); } },
   stats: visits || { get: visitsOn, set: (v) => store('gw-count', v ? 'on' : 'off') },
   tone: { list: TONES, get: () => tone.id, set: setTone },
+  hdr: hdr && { levels: HDR_LEVELS, na: () => hdr.na() || hdr.err || null, on: () => hdr.want && !hdr.na() && !hdr.err, set: (v) => { store('gw-hdr', v ? 'on' : 'off'); hdr.set(v); }, level: () => hdrLevel, setLevel: (v) => { hdrLevel = v; store('gw-hdr-level', v); hdrStops(); if (game.paused) present(); }, sure: () => hdr.screen, told: (f) => { hdr.told = f; } },
   perf: { get: () => !statsEl.classList.contains('hidden'), set: showPerf },
   feedback: () => ({ map: MAPS.find((m) => m.id === CHAPTER)?.name || CHAPTER, device: isMobile ? 'Phone or tablet' : 'Computer', screen: `${innerWidth} x ${innerHeight}`, quality: gfxChoice, version: VERSION }),
   show3D, set3D: (k, v) => { show3D[k] = v; if (k in ownLight) ownLight[k] = true; store('gw-' + k, v ? 'on' : 'off'); apply3D(); if (game.paused) present(); },
@@ -1969,7 +1997,7 @@ function frameInner(ts) {
     const inf = renderer.info.render;
     statsEl.textContent =
       `${fpsShown} fps   p95 ${p95Shown.toFixed(1)} ms\n` +
-      `scale ${renderScale.toFixed(2)}  dpr ${renderer.getPixelRatio().toFixed(2)}  ${renderer.domElement.width}×${renderer.domElement.height}\n` +
+      `${hdr && hdr.on ? 'HDR  ' : ''}scale ${renderScale.toFixed(2)}  dpr ${renderer.getPixelRatio().toFixed(2)}  ${renderer.domElement.width}×${renderer.domElement.height}\n` +
       `draws ${inf.calls}  tris ${(inf.triangles / 1000).toFixed(0)}k  cpu ${cpuMs.toFixed(1)} ms\n` +
       `${gfxMode}${PHONE_PLUS ? ' (strong phone)' : ''}${live.on ? ' +live photos' : ''}  gpu ${GPU_SHORT}${GPU_SOFTWARE ? '  (SOFTWARE: no graphics card!)' : ''}\n` +
       `birds ${flock.gathered + 1}/${flock.total + 1}  alt ${(A.pos.y - groundAt(A.pos.x, A.pos.z)).toFixed(0)} m  ${(Math.hypot(A.vel.x, A.vel.z)).toFixed(0)} m/s\n` +
@@ -2018,6 +2046,6 @@ function jumpNearEnd(back = 1500) {
 }
 
 // exposed for automated tests
-window.__game = { get movers() { return movers; }, get marks() { return marks; }, get deep() { return deep; }, cover, lens, hedges, programme, school, CALLS, callUp, aircraft, balloons, currents, ending, autocam, rig, frame, AT, ROUTE_LENGTH, lapland, visitors, BLOOM, terrain, sceneRT: () => sceneRT, ROUTE, underAt, WATERS, waterMask, isWater, get audio() { return audio; }, jumpNearEnd, THREE, solidAt, layoutEd, show3D, apply3D, present, finish, get landShade() { return landShade; }, get castShade() { return castShade; }, forceEnv: () => { const c = aircraft.cur; aircraft.cur = aircraft.cur || {}; envAt = -1e9; aircraftEnv(1e9); aircraft.cur = c; }, balloons, aircraft, predators, river3d, get village() { return village; }, trees, groundAt, clouds, boats, buildings, live, flock, game, input, camera, startFlight: () => startFlight(true), renderer, sky, living, uniforms, rig, scene, progress, ROUTE_LENGTH, AT, DRAFTS, draftAt };
+hdrReady = true; window.__game = { hdr, get movers() { return movers; }, get marks() { return marks; }, get deep() { return deep; }, cover, lens, hedges, programme, school, CALLS, callUp, aircraft, balloons, currents, ending, autocam, rig, frame, AT, ROUTE_LENGTH, lapland, visitors, BLOOM, terrain, sceneRT: () => sceneRT, ROUTE, underAt, WATERS, waterMask, isWater, get audio() { return audio; }, jumpNearEnd, THREE, solidAt, layoutEd, show3D, apply3D, present, finish, get landShade() { return landShade; }, get castShade() { return castShade; }, forceEnv: () => { const c = aircraft.cur; aircraft.cur = aircraft.cur || {}; envAt = -1e9; aircraftEnv(1e9); aircraft.cur = c; }, balloons, aircraft, predators, river3d, get village() { return village; }, trees, groundAt, clouds, boats, buildings, live, flock, game, input, camera, startFlight: () => startFlight(true), renderer, sky, living, uniforms, rig, scene, progress, ROUTE_LENGTH, AT, DRAFTS, draftAt };
 // download the other birds' models in the background, so switching to one shows it fully textured at once
 { const pf = () => (loadDone ? setTimeout(() => prefetchBirdModels(flock.speciesName), 5000) : setTimeout(pf, 1000)); setTimeout(pf, 3000); }   // all bird models, once the map is in

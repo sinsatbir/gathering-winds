@@ -18,20 +18,20 @@ export class Lens {
         // how far out of focus (a share of the picture's height)
         float soft(float d){ return d > 0.99995 ? uSoft.w : uSoft.x * smoothstep(uSoft.y, uSoft.z, zOf(d)); }
         void main(){
-          vec3 c = textureLod(tSrc, vUv, 0.0).rgb; float d = textureLod(tDepth, vUv, 0.0).r, z = zOf(d), co = soft(d); vec2 mv = vec2(0.0);
+          vec4 c = textureLod(tSrc, vUv, 0.0); float d = textureLod(tDepth, vUv, 0.0).r, z = zOf(d), co = soft(d); vec2 mv = vec2(0.0);
           if (uMo > 0.0) {
             vec4 h = uInv * vec4(vUv * 2.0 - 1.0, min(d, 0.99999) * 2.0 - 1.0, 1.0); vec3 w = h.xyz / h.w; vec4 mo = textureLod(tMove, vUv, 0.0); bool bird = mo.a > 0.8; w -= mo.xyz * uMk;      // (your flock stays sharp; a plane streaks by its own way through the view)
             if (!bird) { vec4 o = uPrev * vec4(w, 1.0); if (o.w > 0.5) { mv = vUv - (o.xy / o.w * 0.5 + 0.5); vec2 s = mv * vec2(uH.x, 1.0); mv *= min(1.0, 0.042 / max(length(s), 1e-5)); } }
           }
-          float reach = max(co, length(mv * vec2(uH.x, 1.0)) * 0.5) * uH.y; if (reach < 0.7) { gl_FragColor = vec4(c, 1.0); return; }
+          float reach = max(co, length(mv * vec2(uH.x, 1.0)) * 0.5) * uH.y; if (reach < 0.7) { gl_FragColor = c; return; }
           // along the edge of something near (a wing, a roof) the picture stays as it is: that edge has been smoothed already, the distances have not
-          float near = 0.0; for (int i = 0; i < 8; i++) { float a = float(i) * 0.7854; near += step(zOf(textureLod(tDepth, vUv + vec2(cos(a), sin(a)) * uPx * (i % 2 == 0 ? 1.0 : 2.1), 0.0).r), z * 0.8); } near = min(1.0, near / 2.5); if (near > 0.99) { gl_FragColor = vec4(c, 1.0); return; }
-          float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy + uT, vec2(0.06711056, 0.00583715)))), ws = 1.0; vec3 s = min(c, 6.0);
+          float near = 0.0; for (int i = 0; i < 8; i++) { float a = float(i) * 0.7854; near += step(zOf(textureLod(tDepth, vUv + vec2(cos(a), sin(a)) * uPx * (i % 2 == 0 ? 1.0 : 2.1), 0.0).r), z * 0.8); } near = min(1.0, near / 2.5); if (near > 0.99) { gl_FragColor = c; return; }
+          float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy + uT, vec2(0.06711056, 0.00583715)))), ws = 1.0; vec4 s = min(c, 6.0);
           for (int i = 0; i < TAPS; i++) {
             float f = (float(i) + j) / float(TAPS), a = float(i) * 2.39996 + j * 6.2832; vec2 p = vUv + co * sqrt(f) * vec2(cos(a) / uH.x, sin(a)) + mv * (fract(float(i) * 0.618034 + j) - 0.5); if (p.x < 0.0 || p.y < 0.0 || p.x > 1.0 || p.y > 1.0) continue;
             // what stands nearer (a bird, a tree in front) keeps its own sharp edge and does not run into the land behind it
-            float zs = zOf(textureLod(tDepth, p, 0.0).r); if (zs < z * 0.8) continue; vec3 q = textureLod(tSrc, p, 0.0).rgb; if (!(q.r + q.g + q.b >= 0.0)) continue; s += min(q, 6.0); ws += 1.0; }
-          gl_FragColor = vec4(mix(s / ws, c, near), 1.0);
+            float zs = zOf(textureLod(tDepth, p, 0.0).r); if (zs < z * 0.8) continue; vec4 q = textureLod(tSrc, p, 0.0); if (!(q.r + q.g + q.b >= 0.0)) continue; s += min(q, 6.0); ws += 1.0; }
+          gl_FragColor = mix(s / ws, c, near);      // (the fourth channel: how far above white, hdr.js)
         }` });
   }
   // once a frame, also while the blur is off: src the picture, depth its distances. Returns the texture to go on with

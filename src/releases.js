@@ -1,7 +1,8 @@
 // What is new, for Settings > Release notes: the newest day first. Each time an update goes to the public page, its lines are added here.
 // [day, headline, [[where, what changed], ...]]
 export const RELEASES = [
-  ['2026-12-30', 'Solid birds and planes, steady rings', [
+  ['2026-12-30', 'HDR, solid birds and planes, steady rings', [
+    ['Picture', 'HDR, for screens that have it: the sun, glints on water, lamps and fire shine brighter than white. Off until you turn it on in Graphics.'],
     ['Fixed', 'Birds, jets and airliners no longer turn see-through. Every one is now followed on its own, and slim wings like the flamingo’s stay whole far away.'],
     ['Fixed', 'The golden rings no longer flicker near ridges and trees.'],
     ['Fixed', 'No more getting stuck in the Canyon: caught between a cliff and a tree bridge, the flock now turns round and finds its own way out. A headwind slows you down but no longer holds you in place.'],

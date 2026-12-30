@@ -294,10 +294,20 @@ export function buildSettings(o) {
   const compRow = o.comp && unavailable(choiceRow('Photo compression', o.comp.phone ? [['off', 'Off (finest photos)'], ['on', 'On (less memory, cooler phone)']] : [['on', 'On (much faster)'], ['off', 'Off (finest photos)']], () => o.comp.get(), o.comp.set), o.comp.na);
   const reach = (key, label, d, lo, hi, step) => (d ? [add(sliderRow(label, () => (d.get() - lo) / (hi - lo), (v) => d.set(Math.round((lo + v * (hi - lo)) / step) * step), null, (v) => kmLabel(Math.round((lo + v * (hi - lo)) / step) * step)))] : []);
   const toneHint = () => o.tone.list.find((t) => t.id === o.tone.get()).hint, toneTip = el('p', { class: 'sw-hint', 'aria-live': 'polite' }, toneHint()); syncs.push(() => { toneTip.textContent = toneHint(); });
+  // HDR: a note under the switch says why it cannot be had, or what to look for
+  const hdrRows = () => {
+    const h = o.hdr; if (!h) return [];
+    const say = () => h.na() || (h.on() ? (h.sure() ? 'Look towards the sun, over water or at lamps. Turn the screen brightness down a little if it dazzles.' : 'This browser does not say whether the screen can show HDR. If the sun looks no brighter than before, it cannot.') : 'The sun, glints on water and lamps shine brighter than white. Uses more battery and some frame rate.');
+    const tip = el('span', { class: 'sw-hint', 'aria-live': 'polite' }, say());
+    const lev = choiceRow('HDR strength', h.levels, h.level, h.setLevel, false, () => !h.on()), row = choiceRow('HDR', [['on', 'On'], ['off', 'Off']], () => (h.on() ? 'on' : 'off'), (v) => { h.set(v === 'on'); tell(); }, false, (v) => v === 'on' && !!h.na());
+    row.node.firstChild.append(tip); const tell = () => { row.sync(); lev.sync(); lev.node.hidden = !h.on(); tip.textContent = say(); }; h.told(tell); syncs.push(tell); tell();
+    return [row.node, lev.node];
+  };
   const gfx = el('section', { class: 'tab-panel', id: 'tab-graphics', role: 'tabpanel', hidden: true },
     sect('Picture',
       add(choiceRow('Quality', [['auto', o.gfxAutoLabel ? o.gfxAutoLabel() : 'Auto'], ['fast', 'Fast (laptop graphics)'], ['smooth', 'Smooth (highest fps)'], ['sharp', 'Sharp (best detail)'], ['ultra', 'Ultra (strong graphics card)']], () => o.gfx.get(), o.gfx.set)),
       add(choiceRow('Tone', o.tone.list.map((t) => [t.id, t.label]), () => o.tone.get(), (v) => { o.tone.set(v); toneTip.textContent = toneHint(); })), toneTip,
+      ...hdrRows(),
       ...(compRow ? [add(compRow)] : [])),
     sect('Camera',
       add(choiceRow('Camera view', [['auto', 'Auto (best view for each place)'], ['overhead', 'Overhead (classic)'], ['top', 'Top (straight down)'], ['horizon', 'Horizon (sky and sun)'], ['fpv', "Bird's-eye (first person)"]], () => o.cam.get(), o.cam.set)),
