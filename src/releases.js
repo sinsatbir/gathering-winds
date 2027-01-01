@@ -8,6 +8,7 @@ export const RELEASES = [
     ['Streets', 'Cars, buses and trams give way, wait and queue, and no longer drive through each other. Walls, windows and wet roads mirror the lights more softly, and Graphics › Light has a switch for reflections on wet roads.'],
     ['Maps', 'The map (M) has a compass and buttons to go to the end or change the map. Hong Kong and Lapland have their place names, and Lapland its winter picture. After Lapland the journey goes on to Hong Kong. Christmas and New Year greetings show only around those days.'],
     ['Music', 'A film score of its own for Hong Kong.'],
+    ['Flight', 'The bird no longer trembles over Hong Kong: the camera follows it smoothly, the wind takes it up in a gentle curve, and bridges and passing jets no longer jolt the view.'],
     ['Picture', 'A photo mode, and Back to the route in the pause menu for when you get stuck.'],
   ]],
   ['2026-12-30', 'HDR, solid birds and planes, steady rings', [

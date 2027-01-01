@@ -2054,7 +2054,7 @@ function frameInner(ts) {
   const apT = game.free ? 0 : game.arrived ? 1 : approach;
   game.appr = (game.appr || 0) + (apT - (game.appr || 0)) * Math.min(1, dt * 0.9);
   rig.lastApproach = game.appr;
-  updateCamera(dt, rig.lastApproach);
+  if (!CITY) updateCamera(dt, rig.lastApproach);
   if (visitors) cinematic(dt);
   if (marvels || lapland || HARBOUR_SHOW) finaleCamera(dt);
   ending.update(dt);
@@ -2076,6 +2076,7 @@ function frameInner(ts) {
     if (autocam && rig.view === 'auto') rig.now = autocam.update(dt, A, !hands && !(predators.alarm > 0.2) && !(flock.alarm > 0.3) && game.mode === 'fly', uniforms.uSunDir.value); if (show3D.close && rig.view === 'auto' && rig.now === 'fpv') rig.now = 'horizon';      // (who asks for a camera close to the bird wants to see the bird)
   }
   flock.update(dt, game.mode === 'title' ? { calling: false, turn: 0, pitch: 0 } : input, autopilot);
+  if (CITY) updateCamera(dt, rig.lastApproach);      // (close behind the bird, the camera goes after it has moved: the other way round, a picture that took longer than the last showed the bird a little further off, and it trembled)
   if (visitors && game.mode === 'fly' && !game.callHint) { game.callHint = true; setTimeout(callHint, 7000); }
   if (wonders && game.mode === 'fly') wonders.assist(flock.anchor, dt);   // a gentle hand toward Tianmen's window
   if (waves && lakes.length) {      // birds low over a lake leave rings on it, each time a wing comes down (water.js: rings)

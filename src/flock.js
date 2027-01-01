@@ -231,10 +231,12 @@ export const Flock = class e {
       for (let n of this.birds) n.kind === `flock` && n !== e && (n.burst = Math.max(n.burst, 0.9 + 0.6 * t));
     }
   }
-  jolt(e) {
+  jolt(e0) {
+    let e;      // (so close to the camera as in the city, a big knock looks like a fault)
     for (let t of this.birds)
       t.kind === `flock` &&
-        ((t.vel.x += (this.rng() - 0.5) * 30 * e),
+        ((e = e0 * (CITY ? (t.slot === 0 ? 0.12 : 0.45) : 1)),
+        (t.vel.x += (this.rng() - 0.5) * 30 * e),
         (t.vel.y += (this.rng() - 0.5) * 22 * e),
         (t.vel.z += (this.rng() - 0.5) * 30 * e),
         (t.bank += (this.rng() - 0.5) * 1.2 * e));
@@ -524,7 +526,7 @@ export const Flock = class e {
           d = t.pos.y - u.y;
         if (e.side && (l > e.len - 90 || Math.abs(angDiff(s(u), t.heading)) > 0.95)) continue;
         if (e.line && (e.low[o] ? a > 200 || d < -14 || d > 90 : a > 3600 || Math.abs(d) > 70)) continue;      // (between houses only right on the way, or from straight above it)
-        if (!(Math.abs(d) > (e.back ? 420 : 240) || Math.abs(angDiff(s(u), t.heading)) > 1.5))
+        if (!(Math.abs(d) > (e.back ? 420 : 240) || Math.abs(angDiff(s(u), t.heading)) > (e.line ? 0.8 : 1.5)))
           return (
             (t.draft = { D: e, s: l, t: 0, off: Math.max(-e.half, Math.min(e.half, (t.pos.x - u.x) * -u.tz + (t.pos.z - u.z) * u.tx)), dy: d, brk: 0 }),
             this.onDraft && this.onDraft(e.name, !0),
@@ -534,7 +536,7 @@ export const Flock = class e {
       return !1;
     }
     let c = a.D,
-      l = (e) => ((t.draft = null), (t.vyT = t.vy), (t.need = undefined), (t.way = null), c.side && (t.sideOK = !1), (t.draftCool = e), this.onDraft && this.onDraft(c.name, !1), !1);
+      l = (e) => ((t.draft = null), c.line && Math.hypot(t.vel.x, t.vel.z) > 3 && (t.heading = Math.atan2(t.vel.x, -t.vel.z)), (t.vyT = t.vy), (t.need = undefined), (t.way = null), c.side && (t.sideOK = !1), (t.draftCool = e), this.onDraft && this.onDraft(c.name, !1), !1);
     if (r) return l(3);
     ((t.skim = !1), (t.low = Math.max(0, (t.low || 0) - 0.36 * n)), (a.t += n));
     let u = i.turn || 0;
@@ -564,6 +566,10 @@ export const Flock = class e {
       Math.max(-26, Math.min(26, (_ - t.pos.y) * 1.4 + d.ty * t.speed)),
       d.tz * t.speed + Math.max(-20, Math.min(20, (g - t.pos.z) * m)),
     );
+    if (c.line && a.t < 3 && Math.hypot(t.vel.x, t.vel.z) > 3) {      // just taken up: it swings into the wind in a curve
+      const w = Math.hypot(p.x, p.z), h0 = Math.atan2(t.vel.x, -t.vel.z), dh = angDiff(Math.atan2(p.x, -p.z), h0), lim = (0.7 + 2.2 * a.t) * n, h1 = h0 + Math.max(-lim, Math.min(lim, dh)), X = Math.sin(h1) * w, Z = -Math.cos(h1) * w, y = t.pos.y;
+      if (freeAt(t.pos.x + X * 0.3, t.pos.z + Z * 0.3, y, 1.6) && freeAt(t.pos.x + X * 0.6, t.pos.z + Z * 0.6, y, 1.2)) { p.x = X; p.z = Z; }
+    }
     if (c.line) p.y = damp(t.vel.y, p.y, 3.6, n);      // (climbs and sinks begin and end softly)
     let v = t.heading;
     ((t.heading += angDiff(s(f) + u * 0.25, t.heading) * Math.min(1, n * 1.6)),
