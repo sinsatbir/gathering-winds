@@ -14,6 +14,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { wingSegments, wingSpineGLSL } from './birds.js';
+import { CITY as CLOSE } from './world.js';
+const NEARB = CLOSE ? '1.6' : '7.2';      // nearer than this a wing before the eye dissolves; where one flies close behind small birds they stay whole
 
 // species key -> model file, plus recolouring where the model's paint is off
 export const BIRD_MODELS = {
@@ -425,7 +427,7 @@ function weathered(sh) {
   // far off, where a dot of the screen covers many of the picture's, the gaps between feathers close up, or a small bird would look like lace
   // (and a wing right before the eye, which would fill the picture as a dark fan, dissolves instead)
   sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', `
-    if (vViewPosition.z < 7.2 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > smoothstep(5.3, 7.2, vViewPosition.z)) discard;
+    if (vViewPosition.z < ${NEARB} && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > smoothstep(${NEARB} * 0.74, ${NEARB}, vViewPosition.z)) discard;
     #if defined(USE_ALPHATEST) && defined(USE_MAP)
     { vec2 ts = vec2(textureSize(map, 0)), ax = dFdx(vMapUv) * ts, ay = dFdy(vMapUv) * ts; float far = max(0.0, 0.5 * log2(max(dot(ax, ax), dot(ay, ay)) + 1e-6)); if (diffuseColor.a * (1.0 + 0.45 * far) < alphaTest) discard; diffuseColor.a = 1.0; }
     #endif`);

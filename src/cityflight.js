@@ -4,12 +4,12 @@
 //   2  the height follows what stands ahead, not what is right below: a rise is begun early and gently, and let go slowly
 //   3  the last step is made in small pieces that slide along a wall. Speed is never lost altogether
 //   4  whoever still does not get on for two seconds is carried out along the nearest free way
-import { CEIL, buildingH, groundAt, isWater, solidFor, thermalLift, underAt, shipPush } from './world.js';
+import { CEIL, postAt, postTop, buildingH, groundAt, isWater, solidFor, thermalLift, underAt, shipPush } from './world.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), damp = (a, b, k, t) => a + (b - a) * (1 - Math.exp(-k * t)), diff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 const TURNS = [0, 0.2, -0.2, 0.42, -0.42, 0.7, -0.7, 1.05, -1.05, 1.5, -1.5, 2.1, -2.1, 2.7, -2.7];
 // how much air there is between the bird and what is solid at this place and height
-const room = (x, z, y) => { const u = underAt(x, z), s = solidFor(x, z, y); if (s <= groundAt(x, z) + 0.01) return u > y ? Math.min(y - s, u - y) : y - s; return y - s - 0.6; };
+const room = (x, z, y, m = 0.9) => { if (postAt(x, z, y, m)) return -1; const u = underAt(x, z), s = solidFor(x, z, y); if (s <= groundAt(x, z) + 0.01) return u > y ? Math.min(y - s, u - y) : y - s; return y - s - 0.6; };
 export const freeAt = (x, z, y, m = 1.2) => room(x, z, y) > m;
 
 // how far one can fly from here that way. how: 0 level (dy a metre), 1 down under a bridge, 2 up over a roof
@@ -18,7 +18,7 @@ function feel(p, h, how, dy, max, wide) {
   for (let d = 2; d <= max; d += 2.5) {
     const x = p.x + sx * d, z = p.z + sz * d, g = groundAt(x, z);
     if (how === 1) y = Math.max(g + 2.1, y - 0.42 * 2.5); else if (how === 2) y += 0.5 * 2.5; else y = Math.max(g + 2.1, y + dy * 2.5);
-    if (room(x, z, y) < 1.2) return d - 2;
+    if (room(x, z, y, 1.5) < 1.2) return d - 2;
     if (d > 3 && (room(x - sz * wide, z + sx * wide, y) < 0.7 || room(x + sz * wide, z - sx * wide, y) < 0.7)) return d - 2;
   }
   return max;
@@ -35,10 +35,13 @@ export function cityFly(flock, A, dt, inp, goal, wish, rate, cruise) {
 A.low = 0;
   A.low = clamp((A.low || 0) + (A.skim ? 0.55 : -0.36) * dt, 0, 1);
 
+  // whoever climbs or sinks by hand stays at the height he let go at
+  if (goal) A.keep = undefined; else if (Math.abs(pitch) > 0.05) { A.keep = p.y; A.hand = true; }
+
   // ---- 1 the way
   const v = Math.max(10, A.speed), far = clamp(v * 2.6, 30, 70);
   // level, or a little up or down as wished, seen over the next seconds
-  const dy = clamp(pitch > 0 ? 0.35 * pitch : pitch < 0 ? 0.3 * pitch : A.wind && !goal ? (A.wind.y - p.y) / 60 : 0, -0.3, 0.35);
+  const dy = clamp(pitch > 0 ? 0.35 * pitch : pitch < 0 ? 0.3 * pitch : A.keep !== undefined && !goal ? (A.keep - p.y) / 60 : A.wind && !goal ? (A.wind.y + (A.up || 0) - p.y) / 60 : 0, -0.3, 0.35);
   A.seeT = (A.seeT || 0) - dt;
   if (A.seeT <= 0 || !A.way) {
     A.seeT = 0.09; const last = A.way, w0 = A.heading + clamp(diff(wish, A.heading), -1.1, 1.1); let best = null, bc = 1e9;
@@ -62,13 +65,13 @@ A.low = 0;
   A.turnRate = damp(A.turnRate, clamp(diff(way.h, A.heading) * (2 + 1.5 * tight), -r, r), 5, dt); A.heading += A.turnRate * dt;
 
   // ---- 2 the height
-  let S = pitch > 0 ? 13 * pitch + lift * 4 : pitch < 0 ? 17 * pitch : goal ? clamp((over + 45 - p.y) * 0.3, -9, 9) : A.wind ? clamp((A.wind.y - p.y) * 0.3, -8, 8) : lift * 9 - (p.y - over > 60 ? 0.5 : 0);
+  let S = pitch > 0 ? 13 * pitch + lift * 4 : pitch < 0 ? 17 * pitch : goal ? clamp((over + 45 - p.y) * 0.3, -9, 9) : A.keep !== undefined ? clamp((A.keep - p.y) * 0.5, -3, 6) : A.wind ? clamp((A.wind.y + (A.up || 0) - p.y) * 0.3, -8, 8) : lift * 9 - (p.y - over > 60 ? 0.5 : 0);
   if (way.how === 2) S = Math.max(S, 0.5 * v); const sx = Math.sin(A.heading), sz = -Math.cos(A.heading), low = way.how === 1 || (wet && pitch < 0) || underAt(p.x, p.z) > p.y;
   let up = -1e3, down = 1e3, fy = p.y;      // the least rise that clears what comes, the most that stays under a deck
   for (let d = 0; d <= 64; d += d < 16 ? 2 : 4) {
     const x = p.x + sx * d, z = p.z + sz * d, g = groundAt(x, z); if (way.how === 1) fy = Math.max(g + 2.1, fy - 0.8); const u = underAt(x, z), y = way.how === 1 ? fy : p.y, s = solidFor(x, z, y), on = s > g + 0.01, t = (d + 7) / v;
     if (u > y && !on) { down = Math.min(down, (u - 1.9 - p.y) / Math.max(0.35, d / v)); up = Math.max(up, (g + 2 - p.y) / t); continue; }
-    const c = (on ? s + 3.2 : g + (low ? 2 : wet ? 4 : 3.4)), need = (c - p.y) / t; if (on && need > 0.75 * v && d > 6) break;      // a wall: gone round, not over
+    const tr = postTop(x, z, y), c = tr > y - 3 ? tr + 2.6 : (on ? s + 3.2 : g + (low ? 2 : wet ? 4 : 3.4)), need = (c - p.y) / t; if ((on && need > 0.75 * v || tr > y - 3 && need > 0.6 * v) && d > 6) break;      // a wall: gone round, not over
     up = Math.max(up, need);
   }
   // eased: quick enough to clear a roof, slow to let go, so a row of houses is one long arc

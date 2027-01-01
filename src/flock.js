@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
   LINE, windAt, thermalLift, flightFloor, groundAt, height, headingOf,
-  LONE_SPOTS, THERMALS, isWater, START, boundsPush, CEIL, CITY, solidAt, buildingH, DRAFTS, draftAt, solidFor, shipPush, underAt, ROCKS, rockCollide, CHAPTER } from './world.js';
+  LONE_SPOTS, THERMALS, isWater, START, boundsPush, CEIL, CITY, CITY as HK, solidAt, postAt, buildingH, DRAFTS, draftAt, solidFor, shipPush, underAt, ROCKS, rockCollide, CHAPTER } from './world.js';
 import { smooth, makeRng } from './noise.js';
 import { SPECIES, KITE as RED_KITE, BLACK_KITE, DEFAULT_SPECIES, buildBirdGeometry, makeBirdMaterial, makeBirdShadowMaterial, halfSpanOf, wingPoseJS, wingStyleOf } from './birds.js';
 import { outOfSight } from './horizon.js';
@@ -366,15 +366,20 @@ export const Flock = class e {
   }
   // A bird is as wide as its wings: whatever stands within their reach pushes it off sideways, and it goes on along the wall; one that has come to be inside is out at once
   _clear(b, dt, R, v) {
-    const p = b.pos, y = p.y, solid = (x, z) => solidFor(x, z, y) + 0.5 > y;
+    const p = b.pos, y = p.y, solid = (x, z) => solidFor(x, z, y) + 0.5 > y || postAt(x, z, y, 0.35);
     if (solid(p.x, p.z)) {
-      if (buildingH(p.x, p.z) < 0.5) return 0;
+      if (buildingH(p.x, p.z) < 0.5 && !postAt(p.x, p.z, y, 0.35)) return 0;
       for (let r = 2; r <= 44; r += 2) for (let i = 0; i < 16; i++) { const a = i * 0.3927 + r, c = Math.cos(a), s = Math.sin(a); if (solid(p.x + c * r, p.z + s * r) || solid(p.x + c * (r + 2), p.z + s * (r + 2))) continue; const m = Math.min(r + 1, 60 * dt); p.x += c * m; p.z += s * m; return 2; }
       return 0;
     }
     let X = 0, Z = 0; for (let i = 0; i < 8; i++) { const c = Math.cos(i * 0.7854), s = Math.sin(i * 0.7854); if (solid(p.x + c * R * 0.5, p.z + s * R * 0.5)) { X -= c; Z -= s; } else if (solid(p.x + c * R, p.z + s * R)) { X -= c * 0.4; Z -= s * 0.4; } }
     const l = Math.hypot(X, Z); if (l < 0.25) return 0; X /= l; Z /= l; const m = Math.min(R * 0.5, v * dt * Math.min(1.4, l)), x = p.x + X * m, z = p.z + Z * m; if (!solid(x, z)) { p.x = x; p.z = z; }
     const vn = b.vel.x * X + b.vel.z * Z; if (vn < 0) { const k = Math.min(1, dt * 9); b.vel.x -= X * vn * k; b.vel.z -= Z * vn * k; } this._wn = [X, Z]; return 1;
+  }
+  // a bird that passes close by the eye would fill the picture with one wing, spread like a fan: it is drawn a little farther off, along the same line of sight
+  _offLens(o, p) {
+    const q = this.camera; if (!q) return; const c = q.position, x = o.x - c.x, y = o.y - c.y, z = o.z - c.z, d = Math.hypot(x, y, z), h = halfSpanOf(this._specOf(p)) * p.scale, R = 9 + 3.2 * h, m = 5.5 + 2.4 * h; if (d >= R || d < 1e-3) return;
+    const k = (m + d * (1 - m / R)) / d; o.set(c.x + x * k, Math.max(c.y + y * k, groundAt(o.x, o.z) + 0.5), c.z + z * k);
   }
   // no bird of the flock flies right before the eye: one that comes too near is carried on ahead, towards the others
   _beforeEye(b, dt, A) {
@@ -525,7 +530,7 @@ export const Flock = class e {
           u = draftAt(e, l),
           d = t.pos.y - u.y;
         if (e.side && (l > e.len - 90 || Math.abs(angDiff(s(u), t.heading)) > 0.95)) continue;
-        if (e.line && (e.low[o] ? a > 200 || d < -14 || d > 90 : a > 3600 || Math.abs(d) > 70)) continue;      // (between houses only right on the way, or from straight above it)
+        if (e.line && (e.low[o] ? a > (d > 45 ? 1600 : 200) || d < -14 || d > 430 : a > 3600 || d < -70 || d > 430)) continue;      // (between houses only right on the way, or from straight above it)
         if (!(Math.abs(d) > (e.back ? 420 : 240) || Math.abs(angDiff(s(u), t.heading)) > (e.line ? 0.8 : 1.5)))
           return (
             (t.draft = { D: e, s: l, t: 0, off: Math.max(-e.half, Math.min(e.half, (t.pos.x - u.x) * -u.tz + (t.pos.z - u.z) * u.tx)), dy: d, brk: 0 }),
@@ -536,7 +541,7 @@ export const Flock = class e {
       return !1;
     }
     let c = a.D,
-      l = (e) => ((t.draft = null), c.line && Math.hypot(t.vel.x, t.vel.z) > 3 && (t.heading = Math.atan2(t.vel.x, -t.vel.z)), (t.vyT = t.vy), (t.need = undefined), (t.way = null), c.side && (t.sideOK = !1), (t.draftCool = e), this.onDraft && this.onDraft(c.name, !1), !1);
+      l = (e) => ((t.draft = null), c.line && Math.hypot(t.vel.x, t.vel.z) > 3 && (t.heading = Math.atan2(t.vel.x, -t.vel.z)), (t.vyT = t.vy), c.line && t.hand && (t.keep = t.pos.y), (t.need = undefined), (t.way = null), c.side && (t.sideOK = !1), (t.draftCool = e), this.onDraft && this.onDraft(c.name, !1), !1);
     if (r) return l(3);
     ((t.skim = !1), (t.low = Math.max(0, (t.low || 0) - 0.36 * n)), (a.t += n));
     let u = i.turn || 0;
@@ -545,14 +550,15 @@ export const Flock = class e {
         n = i.tz - t.pos.z;
       e * e + n * n > 400 && (u = Math.max(-1, Math.min(1, angDiff(Math.atan2(e, -n), t.heading) * 1.4)));
     }
-    if (CITY && (Math.abs(u) > 0.12 || Math.abs(i.pitch || 0) > 0.12)) return ((t.turnRate = u * 0.6), l(c.line ? 2.5 : 12));
-    if (((a.brk = Math.abs(u) > 0.45 || Math.abs(i.pitch || 0) > 0.3 ? a.brk + n : Math.max(0, a.brk - n * 2)), a.brk > (i.pitch ? 0.25 : 0.55)))
+    if (CITY && (Math.abs(u) > 0.12 || (!c.line && Math.abs(i.pitch || 0) > 0.12))) return ((t.turnRate = u * 0.6), l(c.line ? 2.5 : 12));
+    const pt = c.line ? i.pitch || 0 : 0; if (c.line) { if (a.up === undefined) { a.up = t.hand ? Math.max(-8, a.dy) : 0; if (t.hand) a.dy = 0; } if (pt) { a.up = Math.max(-14, Math.min(420, a.up + pt * (pt > 0 ? 15 : 18) * n)); t.hand = true; } if (Math.abs(a.up) < 1.5 && !pt) { a.up *= Math.exp(-n); t.hand = !1; } t.up = a.up; t.keep = undefined; }      // up and down by hand: it goes on along the way, and stays as high as you have taken it
+    if (((a.brk = Math.abs(u) > 0.45 || Math.abs(c.line ? 0 : i.pitch || 0) > 0.3 ? a.brk + n : Math.max(0, a.brk - n * 2)), a.brk > (i.pitch ? 0.25 : 0.55)))
       return ((t.turnRate = u * 0.6), l(7));
     const li = c.line ? Math.min(c.low.length - 1, Math.max(0, Math.floor((a.s / c.len) * c.low.length))) : 0, low = c.line && (c.low[li] || c.low[Math.min(c.low.length - 1, li + 6)]) ? 1 : 0;
     ((t.speed = damp(t.speed, (c.line ? (low ? 42 : 66) : 52) * o + (i.boost ? 26 * o : 0), 0.9, n)), (a.s += t.speed * n));      // (slower in the streets, where there is most to see)
     let d = draftAt(c, a.s),
       f = draftAt(c, a.s + (c.line ? 16 : 40)),
-      hf = low ? 2.5 : c.half;
+      hf = low && !(a.up > 30) ? 2.5 : c.half;
     ((a.off = Math.max(-c.half, Math.min(c.half, a.off + u * 22 * n))), u || (a.off *= Math.exp(-n * (c.line ? 0.5 : 0.12))), (a.dy *= Math.exp(-n * (c.line ? 0.9 : 0.35))));
     if (Math.abs(a.off) > hf) a.off += (Math.sign(a.off) * hf - a.off) * Math.min(1, n * 2);
     let p = (this._rv ||= new THREE.Vector3()),
@@ -560,19 +566,20 @@ export const Flock = class e {
       h = d.x - d.tz * a.off,
       g = d.z + d.tx * a.off,
       _ = d.y + a.dy;
-    if (c.line) { const vL = t.speed * 0.28, q0 = draftAt(c, a.s - 9), q1 = draftAt(c, a.s + 9), r0 = draftAt(c, a.s + vL - 8), r1 = draftAt(c, a.s + vL + 8), ql = Math.hypot(q1.x - q0.x, q1.z - q0.z) || 1; d.tx = (q1.x - q0.x) / ql; d.tz = (q1.z - q0.z) / ql; d.ty = (r1.y - r0.y) / 16; _ = (q0.y + 2 * d.y + q1.y) / 4 + a.dy; }      // (rounded, so that it rides in long curves)
+    if (c.line) { const vL = t.speed * 0.28, q0 = draftAt(c, a.s - 9), q1 = draftAt(c, a.s + 9), r0 = draftAt(c, a.s + vL - 8), r1 = draftAt(c, a.s + vL + 8), ql = Math.hypot(q1.x - q0.x, q1.z - q0.z) || 1; d.tx = (q1.x - q0.x) / ql; d.tz = (q1.z - q0.z) / ql; d.ty = (r1.y - r0.y) / 16; _ = Math.max((q0.y + 2 * d.y + q1.y) / 4 + a.dy + (a.up || 0), HK && isWater(d.x, d.z) ? groundAt(d.x, d.z) + 13 + Math.min(0, a.up || 0) : -1e9); }      // (rounded, so that it rides in long curves)
     p.set(
       d.tx * t.speed + Math.max(-20, Math.min(20, (h - t.pos.x) * m)),
       Math.max(-26, Math.min(26, (_ - t.pos.y) * 1.4 + d.ty * t.speed)),
       d.tz * t.speed + Math.max(-20, Math.min(20, (g - t.pos.z) * m)),
     );
+    if (c.line) this._dodge(t, a, c, d, n, p);
     if (c.line && a.t < 3 && Math.hypot(t.vel.x, t.vel.z) > 3) {      // just taken up: it swings into the wind in a curve
       const w = Math.hypot(p.x, p.z), h0 = Math.atan2(t.vel.x, -t.vel.z), dh = angDiff(Math.atan2(p.x, -p.z), h0), lim = (0.7 + 2.2 * a.t) * n, h1 = h0 + Math.max(-lim, Math.min(lim, dh)), X = Math.sin(h1) * w, Z = -Math.cos(h1) * w, y = t.pos.y;
       if (freeAt(t.pos.x + X * 0.3, t.pos.z + Z * 0.3, y, 1.6) && freeAt(t.pos.x + X * 0.6, t.pos.z + Z * 0.6, y, 1.2)) { p.x = X; p.z = Z; }
     }
     if (c.line) p.y = damp(t.vel.y, p.y, 3.6, n);      // (climbs and sinks begin and end softly)
     let v = t.heading;
-    ((t.heading += angDiff(s(f) + u * 0.25, t.heading) * Math.min(1, n * 1.6)),
+    ((t.heading += angDiff(s(f) + u * 0.25 + (c.line ? Math.atan((a.avv || 0) / Math.max(10, t.speed)) : 0), t.heading) * Math.min(1, n * 1.6)),
       (t.turnRate = damp(t.turnRate, angDiff(t.heading, v) / Math.max(n, 0.001), 4, n)),
       t.vel.copy(p),
       this.solids ? this.solids.move(t.pos, t.vel, n, 9) : t.pos.addScaledVector(p, n));
@@ -590,6 +597,18 @@ export const Flock = class e {
       (a.s >= c.len - 2 || Math.hypot(h - t.pos.x, g - t.pos.z) > 120) && l(1),
       !0
     );
+  }
+  // on the wind along the way: lamp posts in the middle of the road, trees, and, above the way, whatever stands higher. It leans out round them in good time and swings back
+  _dodge(t, a, c, d, n, p) {
+    a.av = a.av || 0; a.ex = a.ex || 0; a.see = (a.see || 0) - n; const high = Math.abs(a.up || 0) > 1.5;
+    if (a.see <= 0) {
+      a.see = 0.08; const base = a.off, far = Math.max(26, t.speed * 1.5), P = []; for (let s = 1; s <= far; s += 1.6) { const q = draftAt(c, a.s + s); P.push([q.x, q.z, q.tx, q.tz, q.y + a.dy + (a.up || 0), s]); }
+      const bad = (o, e) => { for (const q of P) { const k = Math.min(1, q[5] / 16), w = base + a.av + (o - a.av) * k, x = q[0] - q[3] * w, z = q[1] + q[2] * w, yy = Math.max(q[4], HK && isWater(x, z) ? groundAt(x, z) + 13 : -1e9) + a.ex + (e - a.ex) * k; if (postAt(x, z, yy, 2.1)) return q[5]; if ((high || Math.abs(o) > 0.5) && !freeAt(x, z, yy, 1.6)) return q[5]; } return 0; };
+      let best = null, bc = 1e9; for (const o of [0, 2.4, -2.4, 3.6, -3.6, 5.2, -5.2, 7.5, -7.5]) { const b = bad(o, a.ex > 0.3 && o === 0 ? 0 : a.ex), k = (b ? 60 - b : 0) + Math.abs(o) * 0.8 + Math.abs(o - (a.to || 0)) * 0.5; if (k < bc) { bc = k; best = [o, b]; } if (!b && o === 0) break; }
+      a.to = best[0]; if (best[1]) { let e = a.ex; for (; e < 60; e += 3) if (!bad(a.to, e)) break; a.te = e; } else a.te = a.ex > 0.3 && bad(a.to, Math.max(0, a.ex - 4)) ? a.ex : 0;
+    }
+    a.avv = damp(a.avv || 0, Math.max(-9, Math.min(9, (a.to - a.av) * 2.4)), 6, n); a.av += a.avv * n; a.ex = damp(a.ex, a.te || 0, (a.te || 0) > a.ex ? 2.2 : 0.7, n);
+    const m = 2.2 * Math.min(1, a.t / 2.5); p.x += -d.tz * (a.av * m + a.avv); p.z += d.tx * (a.av * m + a.avv); p.y += a.ex * 1.4;
   }
   _draft(t, n, r, i) {
     if (!DRAFTS.length) return !1;
@@ -1460,6 +1479,7 @@ export const Flock = class e {
         i.setScalar(p.lead && this.hideLead ? 1e-4 : p.scale),
         o.copy(p.pos),
         (o.y += p.heave || 0),
+        CITY && !p.lead && this._offLens(o, p),
         t.compose(o, n, i));
       let m = this._meshOf(p),
         h = p.kind === `raptor` ? d++ : p.kind === `hunter` ? f++ : u++;

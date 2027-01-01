@@ -1,15 +1,20 @@
 // Fireworks over the harbour, off the carnival: shells rise from barges, burst, hang in the air and are mirrored in the water. Nothing is moved on the
 // computer's side: every shell is a handful of numbers, and where its sparks are at any moment is worked out on the graphics chip.
 import * as THREE from 'three';
+import { isWater } from './world.js';
+import { festival } from './festival.js';
 const WATER = 11.35, TAIL = 8;
 // where the barges lie, and how much higher they send theirs (the one in the middle: over the heads of the drones) (before the carnival; and for the end of the way, further east), and what they send up
 const PLACES = [[[-430, -1040, 0], [-290, -1130, 0], [40, -1210, 105], [390, -1150, 0], [530, -1080, 0]], [[400, -1330, 0], [500, -1430, 0], [700, -1500, 105], [910, -1420, 0], [1020, -1340, 0]]];
+// On New Year and Lunar New Year every basin of the harbour along the way has its own barges: where the flight begins off West Kowloon, before the ferry pier of Sheung Wan, in the
+// middle of the water, before Wan Chai and by the typhoon shelter. [x, z, how much higher]; a barge that would lie on land is left out
+const FEAST = [[-2060, -1900, 0], [-1830, -2420, 0], [-1560, -1850, 30], [-1310, -2040, 0], [-1060, -1900, 30], [-1900, -1420, 30], [-1680, -1330, 0], [-1420, -1560, 30], [-1180, -1230, 0], [-960, -1160, 0], [-760, -1720, 30], [-430, -1900, 0], [-430, -1040, 0], [-290, -1130, 0], [40, -1210, 105], [390, -1150, 0], [530, -1080, 0], [700, -1500, 60], [1020, -1340, 0], [1330, -950, 0], [1620, -1080, 30], [1900, -880, 0], [1750, -1700, 0], [-1500, -2760, 0]];
 const GOLD = [1, 0.62, 0.22], COL = [[1, 0.16, 0.10], [0.30, 0.55, 1], [0.78, 0.30, 1], [1, 0.42, 0.72], [0.35, 1, 0.55], [1, 0.95, 0.85], [1, 0.45, 0.08], [0.25, 0.92, 1]];
 //            kind, radius, seconds it hangs, how fast it slows, pull of the earth
 const KINDS = { peony: [0, 62, 2.6, 2.1, 7], willow: [1, 70, 5.2, 1.5, 11], ring: [2, 58, 2.4, 2.4, 6], palm: [3, 66, 3.6, 1.7, 10], heart: [4, 52, 2.8, 2.6, 5], glitter: [5, 60, 3.8, 1.9, 8] };
 export class Fireworks {
   constructor(scene, u, { fast = false, phone = false } = {}) {
-    this.N = phone ? 6 : fast ? 11 : 16; const S = this.S = phone ? 80 : fast ? 170 : 240, N = this.N, n = N * S * TAIL, id = new Float32Array(n * 4); let k = 0;
+    this.feast = !!festival(); this.sites = this.feast ? FEAST.filter((b) => isWater(b[0], b[1]) && isWater(b[0] + 25, b[1]) && isWater(b[0] - 25, b[1])) : null; this.N = (phone ? 6 : fast ? 11 : 16) + (this.feast ? (phone ? 5 : fast ? 14 : 16) : 0); const S = this.S = phone ? 80 : fast ? 170 : 240, N = this.N, n = N * S * TAIL, id = new Float32Array(n * 4); let k = 0;
     for (let i = 0; i < N; i++) for (let j = 0; j < S; j++) for (let t = 0; t < TAIL; t++) id.set([i, j, t, Math.random()], k++ * 4);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('aI', new THREE.BufferAttribute(id, 4)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
     const v4 = () => Array.from({ length: N }, () => new THREE.Vector4(0, 0, 0, -99)); this.u = { uP: { value: v4() }, uK: { value: v4() }, uM: { value: v4() }, uA: { value: Array.from({ length: N }, () => new THREE.Vector3()) }, uB: { value: Array.from({ length: N }, () => new THREE.Vector3()) }, uT: { value: 0 }, uH: { value: 800 }, uFogDensity: u.uFogDensity };
@@ -32,20 +37,22 @@ export class Fireworks {
         vec4 v = viewMatrix * vec4(w, 1.0); gl_Position = projectionMatrix * v; float d = ${mir ? 'dm' : 'max(1.0, -v.z)'}, px = projectionMatrix[1][1] * uH * 0.5 / d * abs(sz) * 1.15; vS = sz < 0.0 ? 1.0 : 0.0; gl_PointSize = sz < 0.0 ? min(px, 700.0) : clamp(px, 1.7, 26.0); vC = c * a * min(1.0, 0.6 + px / 4.0) * exp(-pow(d * uFogDensity, 1.35) * 0.5); }`;
     const fs = `varying vec3 vC; varying float vS; void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; if (vS > 0.5) { gl_FragColor = vec4(vC * pow(1.0 - r, 2.2), 1.0); } else { float k = smoothstep(0.55, 0.0, r); gl_FragColor = vec4(vC * vC * (1.8 * (1.0 - r) + 2.0 * k) + vC * k * 0.35, 1.0); }\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}`;
     this.group = new THREE.Group(); this.group.name = 'fireworks'; this.group.userData.still = true; this.pts = [false, true].map((m) => { const q = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: vs(m), fragmentShader: fs, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); q.frustumCulled = false; q.renderOrder = m ? 4 : 8; this.group.add(q); return q; }); scene.add(this.group);
-    this.i = 0; this.next = 2; this.t = 0; this.light = 0; this.wait = []; this.onBoom = null; this.big = false;
+    this.phone_ = phone; this.i = 0; this.next = 2; this.t = 0; this.light = 0; this.wait = []; this.onBoom = null; this.big = false;
   }
-  _shell(place, now, kind) {
-    const B = PLACES[place], b = B[Math.floor(Math.random() * B.length)], K = KINDS[kind], i = this.i = (this.i + 1) % this.N, U = this.u, rise = 1.7 + Math.random() * 0.7, h = 112 + b[2] + Math.random() * 80, x = b[0] + (Math.random() - 0.5) * 70, z = b[1] + (Math.random() - 0.5) * 40, s = 0.8 + Math.random() * 0.45;
+  // the barges that are to be seen from here: the nearest ones, those ahead before those behind, now and then one far off
+  _near(P) { const S = this.sites, hx = this.hx || 0, hz = this.hz || 0; let T = 0; const w = S.map((b) => { const dx = b[0] - P.x, dz = b[1] - P.z, d = Math.hypot(dx, dz), cf = (dx * hx + dz * hz) / (d + 1) / (Math.hypot(hx, hz) + 1e-6), v = d > 2600 ? 0 : 1 / (1 + (d / 700) ** 2) * Math.min(1, 0.08 + (d / 300) ** 2) * (0.10 + 1.5 * Math.pow(Math.max(0, cf), 3)); T += v; return v; }); let q = Math.random() * T; for (let i = 0; i < S.length; i++) if ((q -= w[i]) <= 0) return S[i]; return S[0]; }
+  _shell(place, now, kind, P, at) {
+    const B = PLACES[place], b = at || (this.sites ? this._near(P) : B[Math.floor(Math.random() * B.length)]), K = KINDS[kind], i = this.i = (this.i + 1) % this.N, U = this.u, rise = 1.7 + Math.random() * 0.7, h = 112 + b[2] + Math.random() * 80, x = b[0] + (Math.random() - 0.5) * 70, z = b[1] + (Math.random() - 0.5) * 40, s = 0.8 + Math.random() * 0.45;
     U.uP.value[i].set(x, WATER + h, z, now); U.uK.value[i].set(K[0], K[1] * s, K[2], K[4]); U.uM.value[i].set(rise, x - b[0], z - b[1], kind === 'heart' ? (place ? 1.3 : 0) : Math.random() * 6.28);
     const c = kind === 'willow' || kind === 'palm' ? GOLD : kind === 'heart' ? [1, 0.12, 0.25] : COL[Math.floor(Math.random() * COL.length)], d = kind === 'willow' ? GOLD : kind === 'palm' ? COL[Math.floor(Math.random() * 4)] : COL[Math.floor(Math.random() * COL.length)]; U.uA.value[i].set(...c); U.uB.value[i].set(...d);
     this.wait.push([now + rise, x, WATER + h, z, s, kind]);
   }
   // P: the camera; night 0..1; H: height of the picture in dots
   update(P, dt, night, H) {
-    const place = P.x > 860 ? 1 : 0, d = Math.min(...PLACES[place].map((b) => Math.hypot(P.x - b[0], P.z - b[1]))), on = night > 0.45 && d < 2800; this.group.visible = on; this.light = Math.max(0, this.light - dt * 2.6); if (!on) { this.wait.length = 0; return; }
+    const place = P.x > 860 ? 1 : 0, d = Math.min(...(this.sites || PLACES[place]).map((b) => Math.hypot(P.x - b[0], P.z - b[1]))), on = night > 0.45 && d < 2800; if (this.px !== undefined) { const ex = P.x - this.px, ez = P.z - this.pz, l = Math.hypot(ex, ez); if (l > 0.05) { this.hx = (this.hx || 0) * 0.98 + ex / l * 0.02; this.hz = (this.hz || 0) * 0.98 + ez / l * 0.02; } } this.px = P.x; this.pz = P.z; this.group.visible = on; this.light = Math.max(0, this.light - dt * 2.6); if (!on) { this.wait.length = 0; return; }
     const now = this.u.uT.value += Math.min(dt, 0.1); this.u.uH.value = H; this.pts[1].visible = d < 2000 && P.y < 260; this.t += dt;
     // a minute of fireworks, ending with a great many at once, then a rest
-    const c = this.t % 74; this.c = c; this.round = Math.floor(this.t / 74); this.next -= dt; if (this.next <= 0 && c < 54) { const end = c > 46, r = Math.random(); this._shell(place, now, end ? (r < 0.5 ? 'willow' : r < 0.75 ? 'glitter' : 'palm') : r < 0.36 ? 'peony' : r < 0.52 ? 'willow' : r < 0.66 ? 'ring' : r < 0.80 ? 'palm' : r < 0.88 ? 'heart' : 'glitter'); this.next = end ? 0.32 : 0.55 + Math.random() * 1.1; }
+    const c = this.t % 74; this.c = c; this.round = Math.floor(this.t / 74); this.next -= dt; if (this.next <= 0 && (c < 54 || this.feast)) { const end = c > 46, r = Math.random(); const kd = end ? (r < 0.5 ? 'willow' : r < 0.75 ? 'glitter' : 'palm') : r < 0.36 ? 'peony' : r < 0.52 ? 'willow' : r < 0.66 ? 'ring' : r < 0.80 ? 'palm' : r < 0.88 ? 'heart' : 'glitter'; this._shell(place, now, kd, P); if (this.feast && !this.phone_ && Math.random() < (end ? 0.5 : 0.28)) { const b = this._near(P); for (let k = 0; k < 3; k++) this._shell(place, now + 0.12 + k * 0.22, kd === 'heart' ? 'peony' : kd, P, [b[0] + (k - 1) * 95 * -(this.hz || 0) / (Math.hypot(this.hx || 0, this.hz || 0) + 1e-6), b[1] + (k - 1) * 95 * (this.hx || 0) / (Math.hypot(this.hx || 0, this.hz || 0) + 1e-6), b[2]]); } /* a feast: three side by side */ this.next = (end ? 0.32 : 0.55 + Math.random() * 1.1) * (this.feast ? (this.phone_ ? 0.7 : 0.5) : 1); }
     for (let i = this.wait.length - 1; i >= 0; i--) { const w = this.wait[i]; if (now < w[0]) continue; this.wait.splice(i, 1); const q = Math.hypot(P.x - w[1], P.y - w[2], P.z - w[3]); this.light = Math.max(this.light, Math.min(1, 420 / q)); if (this.onBoom) this.onBoom(q, w[4], w[5], w[1], w[2], w[3]); }
   }
 }

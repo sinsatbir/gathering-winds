@@ -16,7 +16,7 @@ import { Effects } from './fx.js';
 import { LINE, CORE, OWN_LAND, DRAFTS, draftAt, CORRIDOR, ROUTE, MAP as MAPB, CLOUD_WALL, EDGE_FOG } from './world.js';
 import { buildCloudWall } from './cloudwall.js';
 import { waterMask, isWater, waterLevelAt } from './world.js';
-import { setUnderHeight, solidFor, underAt, setShips, shipPush } from './world.js';
+import { setUnderHeight, solidFor, underAt, postAt, setShips, shipPush } from './world.js';
 import { CITY, solidAt, setBuildingHeight, valleyDir, headingOf, groundAt, LAKE, WATERS, GOAL, SUN, PHOTO, NAME, CHAPTER, CREDIT, ARRIVE_GATE, nearRoute, progress, ROUTE_LENGTH, LIVING, FEATURES, AT, START } from './world.js';
 import { Sky, SEASONS, TIMES, TIME_LABELS, WEATHER_OPTS, SEASON_LABELS, weatherFits } from './sky.js';
 import { Living } from './living.js';
@@ -82,6 +82,7 @@ import { TONES, toneOf, TONE_GLSL } from './tone.js';
 import { Steady } from './steady.js';
 import { CityCam } from './citycam.js';
 import { Fireworks } from './fireworks.js';
+import { skidMarks } from './roadwear.js';
 import { CityEnv } from './envmap.js';
 import { HotAir } from './hotair.js';
 import { Lifts } from './lifts.js';
@@ -1960,6 +1961,7 @@ function scenery(dt, A) {
     if (LUNAR) { if (lunar) lunar.update(P, t); else if (city.ok && city.top) { lunar = new Lunar(scene, uniforms, low); warm(lunar.group); } }
     if (lifts) lifts.update(P, t); else if (city.ok && city.top) lifts = new Lifts(scene, uniforms, { ...low, solid: (b) => city.block(b) }), warm(lifts.group);
     if (skyLights) skyLights.update(P); else if (city.ok) skyLights = new SkyLights(scene, uniforms, { ...low, renderer });
+    if (streets && streets.lanes && !streets.skids) { streets.skids = skidMarks(scene, uniforms, streets, low); warm(streets.skids); }
     if (streets) { streets.on = show3D.traffic; streets.update(P, t, camera.getWorldDirection(streets.dir || (streets.dir = new THREE.Vector3()))); }
     if (fair) { fair.update(P, t); if (deepStreet && Math.hypot(P.x + 60, P.z + 520) > 420) fair.group.visible = false; }
     if (greens) { greens.on = show3D.trees; greens.update(P, streets && streets.dir); } else if (city.ok && city.topU) greens = new Greens(scene, uniforms, city, low);
@@ -2250,7 +2252,7 @@ function placeOnRoute(spot) {
     for (let k = 0; k < 14; k++, s += 14) { q = draftAt(D, s); if (solidFor(q.x, q.z, q.y) + 1.4 < q.y) break; } ({ x, y, z } = q);
   } else { q = AT(Math.min(ROUTE_LENGTH - 60, u * ROUTE_LENGTH)); x = q.x; z = q.z; y = Math.max(groundAt(x, z), groundAt(x + q.tx * 200, z + q.tz * 200)) + 130; }
   const h = headingOf(q.tx, q.tz), v = flock.constructor.cruise; A.pos.set(x, y, z); A.heading = h; A.vel.set(q.tx * v, 0, q.tz * v);
-  Object.assign(A, { speed: v, vy: 0, vyT: 0, turnRate: 0, need: undefined, way: null, lead: null, mark: null, outP: null, lost: 0, narrow: 0, draft: null, draftCool: 0, esc: null, around: null, avoid: 0, blocked: 0, stall: 0, skim: false, low: 0, sideOK: !!spot }); flock._tk = null;
+  Object.assign(A, { speed: v, vy: 0, vyT: 0, turnRate: 0, need: undefined, way: null, lead: null, mark: null, outP: null, lost: 0, narrow: 0, draft: null, keep: undefined, hand: false, up: 0, draftCool: 0, esc: null, around: null, avoid: 0, blocked: 0, stall: 0, skim: false, low: 0, sideOK: !!spot }); flock._tk = null;
   flock.birds.forEach((b, i) => { if (b.kind !== 'flock') return; const back = b.slot ? 3 + b.slot * 2.2 : 0; b.pos.set(x - q.tx * back, y + (b.slot ? (b.j3 || 0) : 0), z - q.tz * back); b.vel.copy(A.vel); b.heading = h; b.detour = null; flock._resetTrail(b); });
   if (currents) { currents.idle = 3; currents.lost = 0; } rig.init = false; rig.distUse = rig.pitchUse = rig.camY = rig.tD = undefined; rig.tun = 0;
 }
@@ -2277,6 +2279,6 @@ function jumpNearEnd(back = 1500) {
 }
 
 // exposed for automated tests
-hdrReady = true; window.__game = { hotAir, photo, startPhoto, get lunar() { return lunar; }, get flypast() { return flypast; }, get citySound() { return citySound; }, get lifts() { return lifts; }, cityCam, get fireworks() { return fireworks; }, hdr, setLook, look, steady, trickle, city, roads, lakes, get skyLights() { return skyLights; }, solidFor, get streets() { return streets; }, get fair() { return fair; }, get nightShow() { return nightShow; }, get harbour() { return harbour; }, get site() { return site; }, get greens() { return greens; }, get sports() { return sports; }, uniforms, get movers() { return movers; }, get marks() { return marks; }, backToRoute, placeOnRoute, get deep() { return deep; }, cover, lens, rig, hedges, startNow: startFlight, setAudio: (music = true) => { audio.muted = false; if (!music) vol.music = vol.tunes = 0; applyVolumes(); }, autocamOn: (v = 'auto') => { rig.view = v; if (v !== 'auto') rig.now = v; }, programme, school, CALLS, callUp, aircraft, balloons, currents, ending, autocam, rig, frame, AT, ROUTE_LENGTH, lapland, visitors, BLOOM, terrain, sceneRT: () => sceneRT, ROUTE, underAt, WATERS, waterMask, isWater, get audio() { return audio; }, jumpNearEnd, THREE, solidAt, layoutEd, show3D, apply3D, present, finish, get landShade() { return landShade; }, get castShade() { return castShade; }, forceEnv: () => { const c = aircraft.cur; aircraft.cur = aircraft.cur || {}; envAt = -1e9; aircraftEnv(1e9); aircraft.cur = c; }, balloons, aircraft, predators, river3d, get village() { return village; }, trees, groundAt, clouds, boats, buildings, live, flock, game, input, camera, startFlight: () => startFlight(true), renderer, sky, living, uniforms, rig, scene, progress, ROUTE_LENGTH, AT, DRAFTS, draftAt };
+hdrReady = true; window.__game = { postAt, hotAir, photo, startPhoto, get lunar() { return lunar; }, get flypast() { return flypast; }, get citySound() { return citySound; }, get lifts() { return lifts; }, cityCam, get fireworks() { return fireworks; }, hdr, setLook, look, steady, trickle, city, roads, lakes, get skyLights() { return skyLights; }, solidFor, get streets() { return streets; }, get fair() { return fair; }, get nightShow() { return nightShow; }, get harbour() { return harbour; }, get site() { return site; }, get greens() { return greens; }, get sports() { return sports; }, uniforms, get movers() { return movers; }, get marks() { return marks; }, backToRoute, placeOnRoute, get deep() { return deep; }, cover, lens, rig, hedges, startNow: startFlight, setAudio: (music = true) => { audio.muted = false; if (!music) vol.music = vol.tunes = 0; applyVolumes(); }, autocamOn: (v = 'auto') => { rig.view = v; if (v !== 'auto') rig.now = v; }, programme, school, CALLS, callUp, aircraft, balloons, currents, ending, autocam, rig, frame, AT, ROUTE_LENGTH, lapland, visitors, BLOOM, terrain, sceneRT: () => sceneRT, ROUTE, underAt, WATERS, waterMask, isWater, get audio() { return audio; }, jumpNearEnd, THREE, solidAt, layoutEd, show3D, apply3D, present, finish, get landShade() { return landShade; }, get castShade() { return castShade; }, forceEnv: () => { const c = aircraft.cur; aircraft.cur = aircraft.cur || {}; envAt = -1e9; aircraftEnv(1e9); aircraft.cur = c; }, balloons, aircraft, predators, river3d, get village() { return village; }, trees, groundAt, clouds, boats, buildings, live, flock, game, input, camera, startFlight: () => startFlight(true), renderer, sky, living, uniforms, rig, scene, progress, ROUTE_LENGTH, AT, DRAFTS, draftAt };
 // download the other birds' models in the background, so switching to one shows it fully textured at once
 { const pf = () => (loadDone ? setTimeout(() => prefetchBirdModels(flock.speciesName), 5000) : setTimeout(pf, 1000)); setTimeout(pf, 3000); }   // all bird models, once the map is in

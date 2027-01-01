@@ -3,6 +3,7 @@
 // glider. They cross between the camera and the flock (or below it), so a plane passing over
 // covers the birds on screen until it has gone. They never hit the flock; close behind a jet
 // the air is rough for a moment (wake turbulence).
+import { shockBurn, vapourCone, setCone, mist } from './jetfx.js';
 import { bearing } from './space.js';
 import * as THREE from 'three';
 import { CITY, groundAt as land, solidAt } from './world.js';
@@ -133,7 +134,7 @@ export function updateAircraftEnv(renderer, top, horizon, ground) {
     sc.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), mat));
     ENVK = { sc, mat, pm: new THREE.PMREMGenerator(renderer) };
   }
-  const u = ENVK.mat.uniforms; u.t.value.copy(top); u.h.value.copy(horizon); u.g.value.copy(ground);
+  mist.value.copy(horizon).lerp(top, 0.25); const u = ENVK.mat.uniforms; u.t.value.copy(top); u.h.value.copy(horizon); u.g.value.copy(ground);
   const rt = ENVK.pm.fromScene(ENVK.sc, 0.02);
   const first = !ENV;
   if (ENV) ENV.dispose();
@@ -196,7 +197,7 @@ function fighter() {
   return G(...P);
 }
 // ---- the two fighters seen over Hong Kong (no markings): a big twin-engine stealth type, and a light single-engine delta; both with canards.
-const burn = (r, l) => { const g = new THREE.CylinderGeometry(r * 0.25, r, l, 20, 6, true); g.rotateX(Math.PI / 2); g.translate(0, 0, l / 2); const P = g.attributes.position, c = new Float32Array(P.count * 3); for (let i = 0; i < P.count; i++) { const k = P.getZ(i) / l, d = 0.75 + 0.25 * Math.cos(k * 19), a = Math.pow(1 - k, 1.15) * d; c.set([1.0 * a, (0.46 + 0.1 * k) * a, (0.42 * (1 - k)) * a + 0.10 * a], i * 3); } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; };
+const burn = shockBurn;
 let KIT = null; const kit = () => { if (KIT) return KIT; const m = mats(), s = (a, col) => { const q = a.clone(); q.color = new THREE.Color(col).multiplyScalar(1.35); return q; }; return (KIT = { dark: s(m.jetSkin, 0xaab2ba), darkWing: s(m.jetWing, 0xa2aab3), pale: s(m.jetSkin, 0xe2ecf4), paleWing: s(m.jetWing, 0xe0eaf2), gold: new THREE.MeshPhysicalMaterial({ color: 0x3a2c12, roughness: 0.05, metalness: 0.55, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.5 }), burn: new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.4, 2.6), vertexColors: true, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }) }); };
 const slab = (P, q, mat) => { const pos = [], idx = []; for (const p of q) pos.push(...p); idx.push(0, 1, 2, 0, 2, 3); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); g.setIndex(idx.concat([0, 2, 1, 0, 3, 2])); const N = new THREE.Vector3(...q[1]).sub(new THREE.Vector3(...q[0])).cross(new THREE.Vector3(...q[2]).sub(new THREE.Vector3(...q[0]))).normalize(); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 2, 3].flatMap(() => [N.x, N.y, N.z]), 3)); P.push([g, mat]); };
 function stealth() {
@@ -331,7 +332,7 @@ const TYPES = {
 // seen from low behind the birds: how far ahead of them it crosses, and how much higher (m)
 const LOW = { airliner: [520, 150], jets: [330, 55], heli: [190, 38], glider: [170, 34] };
 // one of Hong Kong's two fighters by itself, lights and all, nose to -z (flypast.js)
-export const hkJet = (kind = 'delta') => { const g = new THREE.Group(), m = OWN[kind](); m.scale.setScalar(K * (OWNK[kind] || 1)); addLights(m, kind); g.add(m); g.traverse((o) => { o.frustumCulled = false; }); return g; };
+export const hkJet = (kind = 'delta') => { const g = new THREE.Group(), m = OWN[kind](); m.scale.setScalar(K * (OWNK[kind] || 1)); addLights(m, kind); g.add(m); g.cone = vapourCone(); m.add(g.cone); g.traverse((o) => { o.frustumCulled = false; }); return g; };
 export class Aircraft {
   constructor(scene, rng) {
     this.scene = scene; this.rng = rng; this.enabled = true;
@@ -359,7 +360,7 @@ export class Aircraft {
       const m = this.geos[kind].clone(); m.scale.setScalar(K * (OWNK[kind] || 1));
       if (T.pair) m.position.set(i ? 34 * K : 0, i ? -6 : 0, i ? 26 * K : 0);
       if (type === 'heli') { const r = new THREE.Mesh(this.rotorGeo, this.rotorMat); r.position.set(0, 2.24, -0.6); r.userData.rotor = true; r.add(new THREE.Mesh(this.bladeGeo, this.bladeMat)); m.add(r); }
-      addLights(m, kind);
+      addLights(m, kind); if (type === 'jets') { m.cone = vapourCone(kind === 'stealth' ? 5.2 : 4.3); m.add(m.cone); }
       grp.add(m); craft.push(m);
     }
     grp.traverse((o) => { o.frustumCulled = false; });
@@ -463,6 +464,7 @@ export class Aircraft {
     // a gentle bank and drift so it looks flown, not slid
     c.grp.rotation.z = Math.sin(c.t * 0.3) * (c.type === 'glider' ? 0.12 : 0.04);
     for (const m of c.craft) {
+      if (m.cone) { const q = Math.hypot(c.grp.position.x - cam.position.x, c.grp.position.z - cam.position.z), k = Math.max(0, 1 - Math.abs(q - 330) / 210) * Math.min(1, c.t); setCone(m.cone, Math.min(1, k * 1.6) * (0.55 + 0.45 * Math.sin(t * 5.1 + m.position.x) * Math.sin(t * 8.3)), t + m.position.x); }      // (a skirt of mist, for a moment or two as it goes by)
       this._lights(m, c.type, t, cam);
       const r = m.children.find((o) => o.userData.rotor); if (r) r.rotation.y += dt * 40;
     }

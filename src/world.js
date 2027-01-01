@@ -73,6 +73,12 @@ export function setShips(top, push) { _st = top; _sp = push; }
 export const shipPush = (p, r) => (_sp ? _sp(p, r) : false);
 export const solidFor = (x, z, y) => { const g = groundAt(x, z), u = _uh(x, z); if (u > 0 && y < g + u - (CITY ? 1.2 : 2)) return g + (CITY ? 0 : 2); const h = g + _bh(x, z); return _st && g < 12.2 ? Math.max(h, _st(x, z)) : h; };      // (ships: only where there is water)
 
+// thin things and things that stand in the air: lamp posts, trunks, the crowns of trees. Is there one within m of this point; and how high does it reach?
+let _po = null, _pt = null;
+export function setPosts(hit, top) { _po = hit; _pt = top || null; }
+export const postAt = (x, z, y, m = 1) => (_po ? _po(x, z, y, m) : false);
+export const postTop = (x, z, y) => (_pt ? _pt(x, z, y) : -Infinity);
+
 // Local ground under a small footprint (no look-ahead: the flock may fly low between ridges).
 export function flightFloor(x, z) {
   return Math.max(groundAt(x, z), groundAt(x + 22, z), groundAt(x - 22, z), groundAt(x, z + 22), groundAt(x, z - 22));

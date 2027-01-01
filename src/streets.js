@@ -1,3 +1,4 @@
+import { setPosts } from './world.js';
 // Traffic, people and street lamps.
 import * as THREE from 'three';
 import { outOfSight } from './horizon.js';
@@ -55,7 +56,7 @@ const gb = [
   [0.02, 0.18, 0.1],
   [0.5, 0.25, 0.02],
 ];
-const MIXES = [[[`taxi`, 0.12], [`saloon`, 0.15], [`mpv`, 0.13], [`suv`, 0.12], [`hatch`, 0.1], [`van`, 0.06], [`van2`, 0.045], [`estate`, 0.05], [`moto`, 0.06], [`sport`, 0.025], [`police`, 0.01]], [[`mini`, 0.045], [`lorry`, 0.05], [`tipper`, 0.015], [`mixer`, 0.012], [`ambulance`, 0.006], [`fire`, 0.004]]].map((L) => { let e = 0; const all = L.reduce((a, b) => a + b[1], 0); return L.map(([t, n]) => [t, (e += n) / all]); });
+const MIXES = [[[`taxi`, 0.12], [`saloon`, 0.15], [`mpv`, 0.13], [`suv`, 0.12], [`hatch`, 0.1], [`van`, 0.06], [`van2`, 0.045], [`estate`, 0.05], [`moto`, 0.06], [`sport`, 0.05], [`police`, 0.01]], [[`mini`, 0.045], [`lorry`, 0.05], [`tipper`, 0.015], [`mixer`, 0.012], [`ambulance`, 0.006], [`fire`, 0.004]]].map((L) => { let e = 0; const all = L.reduce((a, b) => a + b[1], 0); return L.map(([t, n]) => [t, (e += n) / all]); });
 const vb = [
   [0.5, 0.5, 0.48],
   [0.02, 0.16, 0.22],
@@ -185,10 +186,10 @@ export const Streets = class {
           .then((e) => e.text())
           .then(JSON.parse),
         e(`street.bin`).then((e) => e.arrayBuffer()),
-        e(`vehicles.json`)
+        e(`fleet.json`)
           .then((e) => e.text())
           .then(JSON.parse),
-        e(`vehicles.bin`).then((e) => e.arrayBuffer()),
+        e(`fleet.bin`).then((e) => e.arrayBuffer()),
         e(`atlas.webp`).then((e) => createImageBitmap(e, { premultiplyAlpha: `none`, colorSpaceConversion: `none`, imageOrientation: `none` })),
         e(`traffic.json`)
           .then((e) => e.text())
@@ -726,6 +727,8 @@ export const Streets = class {
       for (let e = 0; e < i; e++) n.push(Array.from(t.subarray(r + e * 4, r + e * 4 + 4)));
     }
     this.lampAt = n;
+    { const G = new Map(), C = 8; n.forEach((l) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const k = `${Math.floor(l[0] / C) + i},${Math.floor(l[2] / C) + j}`; let q = G.get(k); if (!q) G.set(k, (q = [])); q.push(l); } });
+      setPosts((x, z, y, m) => { const q = G.get(`${Math.floor(x / C)},${Math.floor(z / C)}`); if (!q) return !1; for (const l of q) { const h = y - l[1]; if (h > 9.8 + m * 0.6) continue; const dx = x - l[0], dz = z - l[2]; if (dx * dx + dz * dz < (0.15 + m) * (0.15 + m)) return !0; if (h > 8.4 - m * 0.6) { const s = Math.sin(l[3]), c = Math.cos(l[3]), t = Math.max(0, Math.min(2.5, dx * s + dz * c)); if ((dx - s * t) ** 2 + (dz - c * t) ** 2 < (0.2 + m * 0.7) ** 2) return !0; } } return !1; }); }
     let r = [],
       i = [],
       a = [],
