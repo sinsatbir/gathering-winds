@@ -15,8 +15,9 @@ const JOURNEY = [
   ['lapland', 'Lapland, Christmas Eve', 'Alone · Wings · Northern Lights · Home', 'Ounas-Pallastunturi fells, National Land Survey of Finland'],
 ];
 // the pieces of the score in the order of the journey, for the music player (player.js): [file name, length in seconds] (tools/score_build.py), named as above
-const PIECES = { kander: [['light', 236.3], ['falling', 238.1], ['valley', 234.4], ['wide', 239.1]], crater: [['still', 240.2], ['wind', 239.3], ['fire', 239.9], ['summit', 238.8]], normandy: [['dark', 235.0], ['dawn', 238.6], ['road', 237.3]], wonders: [['stone', 239.2], ['river', 236.9], ['moons', 236.9], ['gate', 237.4]], lapland: [['alone', 234.0], ['wings', 238.2], ['northern', 237.7], ['home', 253.8]] };
-export const TRACKS = JOURNEY.flatMap(([dir, place, names]) => names.split(' · ').map((name, i) => ({ id: PIECES[dir][i][0], length: PIECES[dir][i][1], name, place, dir, still: dir }))).concat({ id: 'homeward', length: 237.5, name: 'Homeward', place: 'End titles', dir: 'credits', still: 'lapland' });
+const PIECES = { kander: [['light', 236.3], ['falling', 238.1], ['valley', 234.4], ['wide', 239.1]], crater: [['still', 240.2], ['wind', 239.3], ['fire', 239.9], ['summit', 238.8]], normandy: [['dark', 235.0], ['dawn', 238.6], ['road', 237.3]], wonders: [['stone', 239.2], ['river', 236.9], ['moons', 236.9], ['gate', 237.4]], lapland: [['alone', 234.0], ['wings', 238.2], ['northern', 237.7], ['home', 253.8]], hongkong: [['windows', 240.0], ['canyon', 238.7], ['lanterns', 237.8], ['harbour', 238.3]] };
+const TESTING = [['hongkong', 'Hong Kong', 'Ten Thousand Windows · Canyon of Light · Lanterns on the Water · Above the Harbour', '']];      // (in the music player; not yet in the end titles)
+export const TRACKS = [...JOURNEY, ...TESTING].flatMap(([dir, place, names]) => names.split(' · ').map((name, i) => ({ id: PIECES[dir][i][0], length: PIECES[dir][i][1], name, place, dir, still: dir }))).concat({ id: 'homeward', length: 237.5, name: 'Homeward', place: 'End titles', dir: 'credits', still: 'lapland' });
 const LOGO = '<svg viewBox="40 20 110 44" aria-hidden="true"><path d="M93 28 q4 -3 7 1 q3 -4 7 -1M77 36 q4 -3 7 1 q3 -4 7 -1M109 36 q4 -3 7 1 q3 -4 7 -1M61 44 q4 -3 7 1 q3 -4 7 -1M125 44 q4 -3 7 1 q3 -4 7 -1M45 52 q4 -3 7 1 q3 -4 7 -1"/></svg>';
 
 export function titlesHTML(r) {

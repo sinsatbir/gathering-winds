@@ -13,10 +13,10 @@ import { Waves, mirrorLand } from './waves.js';
 import { groundTex } from './ground.js';
 import { Flock } from './flock.js';
 import { Effects } from './fx.js';
-import { DRAFTS, draftAt, CORRIDOR, ROUTE, MAP as MAPB, CLOUD_WALL, EDGE_FOG } from './world.js';
+import { LINE, CORE, OWN_LAND, DRAFTS, draftAt, CORRIDOR, ROUTE, MAP as MAPB, CLOUD_WALL, EDGE_FOG } from './world.js';
 import { buildCloudWall } from './cloudwall.js';
 import { waterMask, isWater, waterLevelAt } from './world.js';
-import { setUnderHeight, solidFor, underAt } from './world.js';
+import { setUnderHeight, solidFor, underAt, setShips, shipPush } from './world.js';
 import { CITY, solidAt, setBuildingHeight, valleyDir, headingOf, groundAt, LAKE, WATERS, GOAL, SUN, PHOTO, NAME, CHAPTER, CREDIT, ARRIVE_GATE, nearRoute, progress, ROUTE_LENGTH, LIVING, FEATURES, AT, START } from './world.js';
 import { Sky, SEASONS, TIMES, TIME_LABELS, WEATHER_OPTS, SEASON_LABELS, weatherFits } from './sky.js';
 import { Living } from './living.js';
@@ -35,7 +35,7 @@ import { Programme } from './programme.js';
 import { fullscreen } from './fullscreen.js';
 import { School } from './school.js';
 import { progressStore } from './progress.js';
-import { learn } from './chapter.js';
+import { learn, placed, BIG_OK } from './chapter.js';
 import { Ending } from './ending.js';
 import { musicPlayer } from './player.js';
 import { titlesHTML } from './titles.js';
@@ -44,6 +44,16 @@ import { Hedges } from './hedges.js';
 import { Defences } from './defences.js';
 import { WW2 } from './ww2.js';
 import { Wonders, loadShapes } from './wonders.js';
+import { City } from './city.js';
+import { Roads } from './roads.js';
+import { Streets } from './streets.js';
+import { Fair } from './fair.js';
+import { Site } from './site.js';
+import { NightShow } from './nightshow.js';
+import { Harbour } from './harbour.js';
+import { SkyLights } from './skylights.js';
+import { Greens } from './greens.js';
+import { WaterSports } from './watersports.js';
 import { Lapland, loadLapland } from './lapland.js';
 import { northUniforms } from './northlight.js';
 import { Marvels } from './marvels.js';
@@ -64,11 +74,24 @@ import { Clouds } from './clouds.js';
 import { LiveImagery } from './imagery-live.js';
 import { BigMap } from './map.js';
 import { Balloons, balloonKnock } from './balloons.js';
-import { Aircraft, updateAircraftEnv, warmAircraft } from './aircraft.js';
+import { Aircraft, updateAircraftEnv, warmAircraft, engineSound, hkJet } from './aircraft.js';
 import { Visitors, VISITORS, SUMMON } from './visitors.js';
 import { Predators, FeatherPuff } from './predators.js';
 import { controls, applyTouchLayout, ACTIONS, keyName, FIXED_KEYS } from './controls.js';
 import { TONES, toneOf, TONE_GLSL } from './tone.js';
+import { Steady } from './steady.js';
+import { CityCam } from './citycam.js';
+import { Fireworks } from './fireworks.js';
+import { CityEnv } from './envmap.js';
+import { HotAir } from './hotair.js';
+import { Lifts } from './lifts.js';
+import { Flypast } from './flypast.js';
+import { Photo } from './photo.js';
+import { Lunar, MARKET, lunarFree } from './lunar.js';
+import { festival, festivalMode, FESTIVALS } from './festival.js';
+import { keepFree } from './greens.js';
+import { CitySound } from './city-sound.js';
+import { trickle, trickleStep } from './trickle.js';
 import { Hdr, HDR_GAIN, HDR_K, HDR_T, hdrRange, HDR_LEVELS } from './hdr.js';
 import { applyPlaces, placeCalls, nearPause, layoutEditor } from './layout.js';
 import { Radar } from './hud.js';
@@ -91,23 +114,25 @@ const CAM_SCALE = params.get('cam') ? Math.max(0.05, +params.get('cam')) : 1; //
 const PROBE_GPU = (() => {
   try { const gl = document.createElement('canvas').getContext('webgl2', { powerPreference: 'high-performance' }); const x = gl && gl.getExtension('WEBGL_debug_renderer_info'); const r = x ? String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; const lc = gl && gl.getExtension('WEBGL_lose_context'); if (lc) lc.loseContext(); return r; } catch (e) { return ''; }
 })();
-const INTEGRATED = /Intel|Radeon\(TM\) Graphics|Radeon Graphics|Vega \d|Mali|Adreno|PowerVR/i.test(PROBE_GPU) && !/Arc/i.test(PROBE_GPU);
+const FILM = null;
+const INTEGRATED = !FILM && /Intel|Radeon\(TM\) Graphics|Radeon Graphics|Vega \d|Mali|Adreno|PowerVR/i.test(PROBE_GPU) && !/Arc/i.test(PROBE_GPU);
 // ---- Auto quality (the default): picked from the graphics chip, and lowered for next time if this
 // device turned out slower than its chip suggested
-const PHONE_PLUS = strongPhone(PROBE_GPU, isMobile);      // (phone.js: a phone with real graphics power)
+const PHONE_PLUS = !FILM && strongPhone(PROBE_GPU, isMobile);      // (phone.js: a phone with real graphics power)
 const SOFTWARE_GPU = /swiftshader|llvmpipe|basic render|software/i.test(PROBE_GPU);
 const DETECTED_TIER = SOFTWARE_GPU || INTEGRATED || isMobile ? 'fast' : 'sharp';
 let autoTier = DETECTED_TIER;
 try { const t = localStorage.getItem('gw-autotier'); if (t === 'fast' || t === 'smooth') autoTier = t; } catch (e) { /* storage unavailable */ }
 let gfxChoice = 'auto';
 try { gfxChoice = localStorage.getItem('gw-gfx') || 'auto'; } catch (e) { /* storage unavailable */ }
+if (FILM) gfxChoice = FILM === 'quick' ? 'fast' : 'sharp';
 const gfxSaved = gfxChoice === 'auto' ? autoTier : gfxChoice;
 // Fast (for laptops' built-in graphics): no edge smoothing (multisampling), screen pixels capped at 1:1
 const FAST = gfxSaved === 'fast';
 // Ultra (for strong graphics cards, never chosen by itself): Sharp, with plants and grass drawn much further, finer shadows and edges
 const ULTRA = gfxSaved === 'ultra';
 if (params.get('bdetail')) setBirdModelDetail(+params.get('bdetail')); else setBirdModelDetail(0.2, isMobile && !PHONE_PLUS ? 0.0008 : FAST ? 0.0005 : 0.0003);   // each bird keeps the triangles its shape needs, fewer on slower machines (bird-models.js)
-const MAX_DPR = PHONE_PLUS ? 1.75 : FAST ? (isMobile ? 1.0 : 0.85) : isMobile ? 1.5 : INTEGRATED && !ULTRA ? (+params.get('dpr') || 1.0) : 2.0;
+const MAX_DPR = FILM ? 1 : PHONE_PLUS ? 1.75 : FAST ? (isMobile ? 1.0 : 0.85) : isMobile ? 1.5 : INTEGRATED && !ULTRA ? (+params.get('dpr') || 1.0) : 2.0;
 
 // ---------------------------------------------------------------- renderer
 const canvas = document.getElementById('c');
@@ -120,7 +145,10 @@ renderer.setClearColor(0xa9bccb);
 let tone = TONES[0]; try { tone = toneOf(localStorage.getItem('gw-tone')); } catch (e) { /* storage unavailable */ }
 renderer.toneMapping = tone.three; renderer.toneMappingExposure = tone.exposure;
 let renderScale = 1;
-const applyPixelRatio = () => renderer.setPixelRatio(Math.min(devicePixelRatio, MAX_DPR));   // the canvas stays sharp; renderScale sizes the off-screen picture
+// (the city: small letters, windows and lane markings want sharpness more than they want 60 pictures a second. So as sharp as the screen, up to about a million dots)
+const CITY_FAST = CITY && !ULTRA && !isMobile && !FILM, cityDpr = () => Math.max(0.8, Math.min(FAST || INTEGRATED ? 1.75 : 2, Math.sqrt((FAST ? 1.0e6 : INTEGRATED ? 1.3e6 : 2.6e6) / Math.max(1, innerWidth * innerHeight))));
+const steady = CITY_FAST ? new Steady(renderer.getContext()) : null;
+const applyPixelRatio = () => renderer.setPixelRatio(Math.min(devicePixelRatio, CITY_FAST ? cityDpr() : MAX_DPR));   // the canvas stays sharp; renderScale sizes the off-screen picture
 // ---- the off-screen picture and the sharpening upscale to the screen
 const HALF_OK = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
 let sceneRT = null;
@@ -134,16 +162,28 @@ try { const v = localStorage.getItem('gw-comp'); if (v) COMP = v === 'on'; } cat
 let COMP_SET = COMP; if (params.get('nocomp')) COMP = false;
 const SHARPEN = params.get('sharpen') !== null ? +params.get('sharpen') : 1;
 HDR_T.value = new THREE.Vector2(0.75, 8); const POST = postUniforms(), NOTE = { uHdrK: HDR_K, uHdrT: HDR_T };       // the finish both ways of ending the picture share (lightfx.js)
+// ---- the HDR look for ordinary screens: what the eye does when it looks round. Dark corners are lifted and glaring ones held back by the brightness of
+// their surroundings (a very small, soft copy of the picture), small contrasts grow a little, and lights spill over
+const LOOK = { tWide: { value: null }, uLook: { value: 0 }, uLookN: { value: 0 } }, LOOK_GLSL = /* glsl */`
+    #ifdef LOOK
+    uniform sampler2D tWide; uniform float uLook, uLookN;
+    float gwLook(vec2 uv, vec3 raw) { vec3 w = texture2D(tWide, uv).rgb; float b = dot(w, vec3(0.3, 0.59, 0.11)) * toneMappingExposure, l = dot(raw, vec3(0.3, 0.59, 0.11)) * toneMappingExposure, a = clamp(pow((b + 0.03) / mix(0.34, 0.11, uLookN), -0.30 * uLook), 0.62, mix(1.75, 1.40, uLookN)), d = clamp(pow((l + 0.02) / (b + 0.02), 0.13 * uLook), 0.80, 1.35); return a * d; }
+    vec3 gwRich(vec3 o) { float l = dot(o, vec3(0.3, 0.59, 0.11)); return clamp(mix(vec3(l), o, 1.0 + 0.13 * uLook), 0.0, 1.0); }
+    #endif`;
 const blitMat = new THREE.ShaderMaterial({ defines: {},
-  uniforms: { ...POST, ...NOTE, tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uSharp: { value: 0.3 }, tBloom: { value: null }, uBloom: { value: 0 }, uT: { value: 0 }, uAA: { value: SAMPLES ? 0 : 1 } },
+  uniforms: { ...POST, ...NOTE, ...LOOK, tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uSharp: { value: 0.3 }, tBloom: { value: null }, uBloom: { value: 0 }, uT: { value: 0 }, uAA: { value: SAMPLES ? 0 : 1 } },
   depthTest: false, depthWrite: false,
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
   fragmentShader: `
     uniform sampler2D tSrc; uniform sampler2D tBloom; uniform vec2 uTexel; uniform float uSharp, uBloom, uT, uAA; varying vec2 vUv;
-    ${POST_PARS}${HDR_GAIN}
+    ${POST_PARS}${HDR_GAIN}${LOOK_GLSL}
     float lq(vec3 c) { float l = dot(c, vec3(0.3, 0.59, 0.11)); return sqrt(l / (0.6 + l)); }
-    vec3 tm(vec3 c) { return clamp(toneMapping(c), 0.0, 1.0); }
+    float lookK = 1.0;
+    vec3 tm(vec3 c) { return clamp(toneMapping(c * lookK), 0.0, 1.0); }
     void main() {
+      #ifdef LOOK
+      lookK = gwLook(vUv, texture2D(tSrc, vUv).rgb);
+      #endif
       // contrast-adaptive sharpening (after tone mapping, so bright highlights don't ring): a centre
       // sample and four neighbours one source pixel away; less sharpening where contrast is already high
       vec3 c = tm(texture2D(tSrc, vUv).rgb);
@@ -165,6 +205,9 @@ const blitMat = new THREE.ShaderMaterial({ defines: {},
       // light spilling from bright things (added after tone mapping, as a screen, so nothing clips), a
       // little darkening to the corners, and fine grain that hides banding in dark skies
       if (uBloom > 0.0) { vec3 b = tm(texture2D(tBloom, vUv).rgb) * uBloom; o = 1.0 - (1.0 - o) * (1.0 - b); }
+      #ifdef LOOK
+      o = gwRich(o);
+      #endif
       o = post(o, vUv);
       vec2 q = vUv - 0.5; o *= 1.0 - 0.32 * dot(q, q);
       gl_FragColor = vec4(o, 1.0);
@@ -179,13 +222,18 @@ const blitMat = new THREE.ShaderMaterial({ defines: {},
 // ordinary 8-bit colour, with a grain that hides the steps), then a pass over the screen that only smooths edges, sharpens and scales up (5 plain reads a pixel)
 const SPLIT = !SAMPLES && HALF_OK; let toneRT = null;
 const VUV = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
-const toneMat = new THREE.ShaderMaterial({ uniforms: { ...POST, ...NOTE, tSrc: { value: null }, tBloom: { value: null }, uBloom: { value: 0 } }, defines: { TONE: tone.three + '.0' }, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: VUV,
+const toneMat = new THREE.ShaderMaterial({ uniforms: { ...POST, ...NOTE, ...LOOK, tSrc: { value: null }, tBloom: { value: null }, uBloom: { value: 0 } }, defines: { TONE: tone.three + '.0' }, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: VUV,
   fragmentShader: `#include <tonemapping_pars_fragment>
     uniform sampler2D tSrc, tBloom; uniform float uBloom; varying vec2 vUv;${TONE_GLSL}
-    ${POST_PARS}${HDR_GAIN}
+    ${POST_PARS}${HDR_GAIN}${LOOK_GLSL}
     vec3 tm(vec3 c) { return gwTone(c, TONE); }
     void main() {
-      vec3 raw = texture2D(tSrc, vUv).rgb, o = tm(raw);
+      vec3 raw = texture2D(tSrc, vUv).rgb, o;
+      #ifdef LOOK
+      o = gwRich(tm(raw * gwLook(vUv, raw)));
+      #else
+      o = tm(raw);
+      #endif
       if (uBloom > 0.0) o = 1.0 - (1.0 - o) * (1.0 - tm(texture2D(tBloom, vUv).rgb) * uBloom);
       o = post(o, vUv);
       vec2 q = vUv - 0.5; o *= 1.0 - 0.32 * dot(q, q);
@@ -268,19 +316,23 @@ const endMat = new THREE.ShaderMaterial({ defines: {}, uniforms: { tSrc: { value
     }` });
 // ---- HDR on the screen (hdr.js): off until you turn it on
 const HDR_MATS = [blitMat, toneMat, lastMat, taaMat, endMat], hdrTone = () => { HDR_K.value = 0.85 / tone.exposure; }; hdrTone();
-const hdr = !HALF_OK ? null : new Hdr(canvas, (on) => { for (const m of HDR_MATS) { if (on) m.defines.HDR = 1; else delete m.defines.HDR; m.needsUpdate = true; } taa.ok = false; if (hdrReady && game.paused) present(); }); let hdrReady = false;
+const hdr = FILM || !HALF_OK ? null : new Hdr(canvas, (on) => { for (const m of HDR_MATS) { if (on) m.defines.HDR = 1; else delete m.defines.HDR; m.needsUpdate = true; } taa.ok = false; if (hdrReady && game.paused) present(); }); let hdrReady = false;
 let hdrLevel = HDR_LEVELS[1][0]; const hdrStops = () => { if (hdr) hdr.stops = HDR_LEVELS.find((l) => l[0] === hdrLevel)[2]; };
 try { const v = localStorage.getItem('gw-hdr-level'); if (HDR_LEVELS.some((l) => l[0] === v)) hdrLevel = v; hdrStops(); if (hdr && localStorage.getItem('gw-hdr') === 'on') hdr.set(true); } catch (e) { /* storage unavailable */ }
 const blitScene = new THREE.Scene(), blitCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const blitQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), blitMat); blitQuad.frustumCulled = false; blitScene.add(blitQuad);
 // ---- a soft glow round bright things: the picture at quarter size, only what is brighter than uTh, blurred twice
+const wideRT = [null, null], look = { on: false, v: 'off' }, HDR_LOOKS = [['off', 'Off', 0], ['natural', 'Natural', 0.75], ['strong', 'Strong', 1.35]];
+function setLook(v, keep = true) { const q = HDR_LOOKS.find((l) => l[0] === v) || HDR_LOOKS[0]; look.v = q[0]; const on = q[2] > 0; LOOK.uLook.value = q[2]; if (on !== look.on) { look.on = on; for (const m of [blitMat, toneMat]) { if (on) m.defines.LOOK = 1; else delete m.defines.LOOK; m.needsUpdate = true; } } if (keep) { try { localStorage.setItem('gw-look', look.v); } catch (e) { /* storage unavailable */ } } }
+{ let v = null; try { v = localStorage.getItem('gw-look'); } catch (e) { /* storage unavailable */ } setLook(v || (CITY && !isMobile ? 'natural' : 'off'), false); }
 const bloomRT = [null, null], BLOOM = { th: 1.5, k: 0.35 };
 const bloomMat = new THREE.ShaderMaterial({
   uniforms: { tSrc: { value: null }, uD: { value: new THREE.Vector2() }, uTh: { value: 1.5 }, uPass: { value: 0 } }, depthTest: false, depthWrite: false,
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
   fragmentShader: `uniform sampler2D tSrc; uniform vec2 uD; uniform float uTh, uPass; varying vec2 vUv;
     void main(){ vec3 c = vec3(0.0);
-      if (uPass < 0.5) {
+      if (uPass > 1.5) { for (int i = 0; i < 16; i++) c += min(texture2D(tSrc, vUv + uD * (vec2(float(i % 4), float(i / 4)) - 1.5)).rgb, 3.0) / 16.0; }
+      else if (uPass < 0.5) {
         for (int i = 0; i < 4; i++) { vec3 s = min(texture2D(tSrc, vUv + uD * vec2(i < 2 ? -1.0 : 1.0, i == 0 || i == 2 ? -1.0 : 1.0)).rgb, 6.0); float l = max(s.r, max(s.g, s.b)); c += s * max(l - uTh, 0.0) / max(l, 0.001) * 0.25; }
       } else c = texture2D(tSrc, vUv).rgb * 0.227 + (texture2D(tSrc, vUv + uD * 1.385).rgb + texture2D(tSrc, vUv - uD * 1.385).rgb) * 0.316 + (texture2D(tSrc, vUv + uD * 3.231).rgb + texture2D(tSrc, vUv - uD * 3.231).rgb) * 0.0703;
       gl_FragColor = vec4(c, 1.0); }`,
@@ -293,7 +345,7 @@ function throughLens(tex, w, h) {
   const m = blitQuad.material; blitQuad.material = lens.mat; renderer.setRenderTarget(t); renderer.render(blitScene, blitCam); renderer.setRenderTarget(null); blitQuad.material = m; return t.texture;
 }
 function present() {
-  renderer.info.reset();
+  renderer.info.reset(); if (steady) steady.begin(); trickleStep();
   const c = renderer.domElement;
   const w = Math.max(16, Math.round(c.width * renderScale)), h = Math.max(16, Math.round(c.height * renderScale));
   if (!sceneRT || sceneRT.width !== w || sceneRT.height !== h) {
@@ -312,12 +364,18 @@ function present() {
     camera.updateMatrixWorld(); taa.n = (taa.n + 1) % 16; jx = HAL(taa.n + 1, 2) - 0.5; jy = HAL(taa.n + 1, 3) - 0.5; taa.P.copy(camera.projectionMatrix); taa.PI.copy(camera.projectionMatrixInverse);
     camera.projectionMatrix.elements[8] -= 2 * jx / w; camera.projectionMatrix.elements[9] -= 2 * jy / h; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); taa.inv.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse); if (uniforms.uFr) uniforms.uFr.value = taa.n * 5.588;
   }
+  if (city) city.view(camera);
   renderer.render(scene, camera);
   if (TAA) { camera.projectionMatrix.copy(taa.P); camera.projectionMatrixInverse.copy(taa.PI); }
   if (movers && (TAA || show3D.blur)) movers.run(renderer, sceneRT.depthTexture, TAA ? taa.inv : movers.m.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse), w, h, camera, flock);
   renderer.setRenderTarget(null);
   const keep = { ...renderer.info.render };
-  const glow = HALF_OK && !FAST && !isMobile && BLOOM.k > 0;
+  const looking = look.on && HALF_OK; if (looking) {      // the surroundings: the picture at a sixteenth of its size, spread wide
+    const bw = Math.max(8, w >> 4), bh = Math.max(8, h >> 4), U = bloomMat.uniforms; if (!wideRT[0] || wideRT[0].width !== bw || wideRT[0].height !== bh) for (const i of [0, 1]) { if (wideRT[i]) wideRT[i].dispose(); wideRT[i] = new THREE.WebGLRenderTarget(bw, bh, { type: THREE.HalfFloatType, depthBuffer: false }); wideRT[i].texture.generateMipmaps = false; }
+    const go = (src, dst, x, y, p) => { U.tSrc.value = src; U.uD.value.set(x, y); U.uPass.value = p; renderer.setRenderTarget(dst); renderer.render(blitScene, blitCam); }; blitQuad.material = bloomMat;
+    go(sceneRT.texture, wideRT[0], 0.25 / bw, 0.25 / bh, 2); for (const r of [1, 2.2]) { go(wideRT[0].texture, wideRT[1], r / bw, 0, 1); go(wideRT[1].texture, wideRT[0], 0, r / bh, 1); } blitQuad.material = blitMat; renderer.setRenderTarget(null); LOOK.tWide.value = wideRT[0].texture; LOOK.uLookN.value = sky.night || 0;
+  }
+  const glow = HALF_OK && (!FAST || looking) && !isMobile && BLOOM.k > 0;
   if (glow) {
     const bw = Math.max(8, w >> 2), bh = Math.max(8, h >> 2);
     if (!bloomRT[0] || bloomRT[0].width !== bw || bloomRT[0].height !== bh) for (const i of [0, 1]) { if (bloomRT[i]) bloomRT[i].dispose(); bloomRT[i] = new THREE.WebGLRenderTarget(bw, bh, { type: THREE.HalfFloatType, depthBuffer: false }); bloomRT[i].texture.generateMipmaps = false; }
@@ -328,7 +386,7 @@ function present() {
     blitQuad.material = blitMat; renderer.setRenderTarget(null); blitMat.uniforms.tBloom.value = bloomRT[0].texture;
   }
   if (hdr && hdr.on) hdrRange(HDR_T.value, sky.night || 0); if (HALF_OK) finish.run(renderer, sceneRT, camera, show3D, sky.mood, uniforms.uSunColor.value, uniforms.uSunDir.value); blitQuad.material = blitMat;
-  blitMat.uniforms.uBloom.value = glow ? BLOOM.k : 0; blitMat.uniforms.uT.value = (blitMat.uniforms.uT.value + 5.588) % 64;
+  blitMat.uniforms.uBloom.value = glow ? BLOOM.k * (looking ? 1 + 0.5 * LOOK.uLook.value : 1) : 0; blitMat.uniforms.uT.value = (blitMat.uniforms.uT.value + 5.588) % 64;
   blitMat.uniforms.tSrc.value = SPLIT ? sceneRT.texture : throughLens(sceneRT.texture, w, h);
   blitMat.uniforms.uTexel.value.set(1 / w, 1 / h);
   // gentle: only enough to undo the softness of scaling up (strong sharpening made photos and
@@ -354,6 +412,7 @@ function present() {
   renderer.render(blitScene, blitCam); blitQuad.material = blitMat;
   if (marks) marks.draw(camera, sceneRT, flock, game.mode === 'fly' && !ending.on);
   if (sky.fall) sky.fall.draw(camera, sceneRT, flock);          // snow and rain on top, sharp, whatever size the picture under it has
+  if (steady) steady.end();
   if (hdr) hdr.show();                                      // onto an HDR screen, past white (hdr.js)
   Object.assign(renderer.info.render, keep);                // stats show the scene, not the upscale pass
 }
@@ -384,9 +443,11 @@ const uniforms = {
   uPhotoLight: { value: new THREE.Vector3(2.05, 2.05, 2.05) },
   uNight: { value: 0 },
   uSeason: { value: new THREE.Vector4(0, 0, 0, 0) },
-  uWet: { value: 0 },
+  uWet: { value: 0 }, uLow: { value: 0 },
   uSnowLine: { value: -1e5 },   // fresh snow only settles above this height (sky.js sets it per season)
   uFlash: { value: 0 },
+  uCgRoad: { value: null }, uCgDet: { value: null }, uCgShore: { value: null },      // (Hong Kong: roads, grain and lamp light for the land outside the surveyed part, terrain.js)
+  uCityEnv: { value: null }, uEnvK: { value: 0 },      // (Hong Kong: what paint and glass mirror, envmap.js)
   // river flow field (direction, steepness, river mask) for the animated rivers
   uRiver: { value: null }, uHasRiver: { value: 0 },
   u3DRiver: { value: 0 },        // 1 while the 3D river surface draws the flowing water
@@ -433,12 +494,12 @@ else if (EDGE_FOG) {
   const px = new Uint8Array(W * H);
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
     const d = Math.min(c, r, W - 1 - c, H - 1 - r) * C;
-    const t = Math.min(1, Math.max(0, (650 - d) / 520));
+    const t = Math.min(1, Math.max(0, CITY ? (270 - d) / 190 : (650 - d) / 520));      // (the city reaches almost to the edge, so there it is a thin band)
     px[r * W + c] = Math.round(t * t * (3 - 2 * t) * 255);
   }
   const tex = new THREE.DataTexture(px, W, H, THREE.RedFormat, THREE.UnsignedByteType);
   tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
-  uniforms.uWallTex.value = tex; uniforms.uWallRect.value.set(x0, z0, W * C, H * C); uniforms.uWallOn.value = 1;
+  uniforms.uWallTex.value = tex; uniforms.uWallRect.value.set(x0, z0, W * C, H * C); uniforms.uWallOn.value = CITY ? 2 : 1;
 }
 {
   const ph = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); ph.needsUpdate = true; uniforms.uRiver.value = ph;
@@ -501,7 +562,7 @@ let savedBird = null;
 try { savedBird = localStorage.getItem('gw-bird'); } catch (e) { /* storage unavailable */ }
 const birdChoice = [params.get('bird'), savedBird, DEFAULT_SPECIES].find((b) => b && SPECIES[b]);
 // the player's flight-speed setting (Settings > World), before the flock first moves
-try { const sp = +localStorage.getItem('gw-speed'); if (sp) Flock.cruise = sp; } catch (e) { /* storage unavailable */ }
+const SPEED_KEY = CITY ? 'gw-speed-city' : 'gw-speed'; try { const sp = +localStorage.getItem(SPEED_KEY); if (sp) Flock.cruise = sp; } catch (e) { /* storage unavailable */ }
 let sizeT = 0;
 if (globalThis.__gwProgress) globalThis.__gwProgress(0.72);
 const flock = new Flock(scene, uniforms, birdChoice);
@@ -521,14 +582,14 @@ let savedWx = null;
 // (so does the Canyon of Wonders: a clear early morning)
 const OWN_SKY = CHAPTER === 'normandy' || CHAPTER === 'wonders' || CHAPTER === 'lapland';
 const SKY_TAG = CHAPTER === 'wonders' ? 'wonders2' : CHAPTER;      // (2: choices saved before it moved to a clear morning are left behind)
-const WX_KEY = OWN_SKY ? 'gw-weather-' + SKY_TAG : 'gw-weather', TIME_KEY = OWN_SKY ? 'gw-time-' + SKY_TAG : 'gw-time';
+const WX_KEY = OWN_SKY ? 'gw-weather-' + SKY_TAG : 'gw-weather', TIME_KEY = CITY ? 'gw-time-city-night' : OWN_SKY ? 'gw-time-' + SKY_TAG : 'gw-time';
 try { savedWx = localStorage.getItem(WX_KEY); } catch (e) { /* storage unavailable */ }
 // Utah Beach always opens as it was that night: dark, with the storm still blowing. (The menu can change it for the visit.)
 if (CHAPTER === 'normandy') savedWx = 'storm';
-sky.setWeatherMode([params.get('weather'), savedWx, CHAPTER === 'wonders' || CHAPTER === 'lapland' ? 'clear' : 'auto'].find((v) => v && v in WEATHER_OPTS && !(CHAPTER === 'normandy' && v === 'snow')), true);
+sky.setWeatherMode([params.get('weather'), savedWx, CHAPTER === 'wonders' || CHAPTER === 'lapland' || CITY ? 'clear' : 'auto'].find((v) => v && v in WEATHER_OPTS && !(CHAPTER === 'normandy' && v === 'snow')), true);
 let savedTime = null;
 try { if (CHAPTER !== 'normandy') savedTime = localStorage.getItem(TIME_KEY); } catch (e) { /* storage unavailable */ }
-sky.setTime([params.get('tod'), savedTime, CHAPTER === 'normandy' ? 'night' : CHAPTER === 'wonders' ? 'morning' : 'cycle'].find((v) => v && v in TIMES));
+sky.setTime([params.get('tod'), savedTime, CHAPTER === 'normandy' || CITY ? 'night' : CHAPTER === 'wonders' ? 'morning' : 'cycle'].find((v) => v && v in TIMES));
 if (params.get('time')) sky.tod = ((+params.get('time') - 6) / 24 + 1) % 1; // ?time=19.5 -> 19:30
 uniforms.uSeason.value.set(sky.season === 'autumn' ? 1 : 0, sky.season === 'winter' ? 1 : 0, sky.season === 'spring' ? 1 : 0, 0);
 if (globalThis.__gwProgress) globalThis.__gwProgress(0.76);
@@ -582,6 +643,17 @@ if (sound44) {
 const trees = FEATURES.trees && built.tileBlob && !(isMobile && wonders) ? new Trees(scene, uniforms, groundAt, { phone: isMobile, plus: PHONE_PLUS, crowns: !wonders && PHOTO.hiBase ? PHOTO.hiBase.replace('tiles_hi/', 'crowns/') : null, hiBase: isMobile ? null : PHOTO.hiBase, hiUrl: PHOTO.hiUrl, tileBlob: built.tileBlob, flora: wonders && wonders.flora }) : null;
 // Canyon of Wonders: its own groves and grass on the canyon slopes, and no trees standing in the rivers or under the sequoias
 if (wonders) { wonders.lakes = new Lakes(scene, uniforms); wonders.glades = rexSites(wonders.lakes); if (wonders.gate) sky.noonAz = Math.atan2(wonders.gate.fx, wonders.gate.fz) + (0.25 - 0.007) * Math.PI * 1.6; }     // the morning sun stands in Heaven's Gate as you fly toward it
+const roads = CITY ? new Roads(scene, uniforms, { fast: FAST || INTEGRATED, phone: isMobile, renderer }) : null;
+const city = CITY ? new City(scene, uniforms, { roads: roads && roads.uni, phone: isMobile, plus: PHONE_PLUS, fast: FAST || INTEGRATED, compress: !!PHOTO_FMT && COMP, bc1: PHOTO_FMT === 'bc1' && COMP, photo: photoTex, rect: new THREE.Vector4(PHOTO.x0, PHOTO.z0, PHOTO.w, PHOTO.h), renderer }) : null; markLayer('city');
+if (city) city.onTop = (t) => { for (const l of lakes) if (l.material.uniforms.uCityTop) l.material.uniforms.uCityTop.value = t; };      // the skyline, for its reflection in the harbour
+let cityEnv = null, fireworks = null, lifts = null, flypast = null, citySound = null, lunar = null; const LUNAR = CITY && festival() === 'lunar'; if (LUNAR) keepFree.test = lunarFree; let deepStreet = false, skyLights = null, streets = null, fair = null, nightShow = null, harbour = null, site = null, greens = null, sports = null;
+if (city) {
+  const base = placed('data/hongkong/city/street/'), o = { base, fast: FAST || INTEGRATED, phone: isMobile };
+  harbour = new Harbour(scene, uniforms, o); sports = new WaterSports(scene, uniforms, { ...o, blocked: (x, z) => harbour.top(x, z) }); setShips((x, z) => harbour.top(x, z), (p, r) => harbour.push(p, r));
+  nightShow = new NightShow(scene, uniforms, { ...o, renderer }); streets = new Streets(scene, uniforms, { ...o, renderer });
+  streets.ready.then(() => { if (streets.ok) fair = new Fair(scene, uniforms, streets.fair, { base, renderer, compress: !!PHOTO_FMT && COMP, fast: FAST || INTEGRATED }); if (fair) { site = new Site(scene, fair, streets); site.west = new Site(scene, fair, streets, true); import('./siteplan.js').then((S) => { fair.print.value = S.boxPrint(); if (city) { for (const q of [site, site.west]) for (const b of q.blocks || []) city.block(b); const t = S.paintPlan(site.west.plan && site.west.plan.G, site.plan && site.plan.G), P = S.PLAN, u = city.plan; u.tPlan.value = t; u.uPlanA.value.set(...P.A); u.uPlanB.value.set(...P.B); u.uPlanC.value.set(P.a[0] / P.w, P.a[1] / P.h, P.a[2] / P.w, P.a[3] / P.h); u.uPlanD.value.set(P.b[0] / P.w, P.b[1] / P.h, P.b[2] / P.w, P.b[3] / P.h); } }); } }).catch((e) => console.warn('fair', e));
+}
+if (trees && city) { trees.extra = (k) => city.treesAt(k); trees.reject = (x, z) => city.noTree(x, z) || Lifts.near(x, z) || (LUNAR && lunarFree(x, z)); }
 if (trees && wonders) { trees.extra = (k) => wonders.treeExtra(k); trees.reject = (x, z) => wonders.treeReject(x, z); }
 // how far out the 3D trees are drawn (Settings > Graphics), in metres
 markLayer('trees');
@@ -610,8 +682,9 @@ const feathers = new FeatherPuff(scene);
 markLayer('balloons, aircraft');
 // 1944: no hot-air balloons or modern air traffic over Normandy (its own aircraft come later)
 const PERIOD = CHAPTER === 'normandy';
-const NO_BALLOONS = PERIOD || !!visitors || !!lapland;              // none over Normandy in 1944, none in the Canyon of Wonders
-balloons.enabled = !NO_BALLOONS && readStore('gw-balloons', 'on') !== 'off';
+const hotAir = CITY ? new HotAir(scene, uniforms) : null; if (hotAir) hotAir.roar = burner;      // (Hong Kong has hot-air balloons instead of weather balloons)
+const NO_BALLOONS = PERIOD || !!visitors || !!lapland || CITY;              // none over Normandy in 1944, none in the Canyon of Wonders
+balloons.enabled = !NO_BALLOONS && readStore('gw-balloons', 'on') !== 'off'; if (hotAir) hotAir.enabled = readStore('gw-balloons', 'on') !== 'off';
 aircraft.enabled = !PERIOD && !lapland && readStore('gw-air', 'on') !== 'off';
 predators.level = readStore('gw-pred', 'rare');
 predators.setup(flock.speciesName);
@@ -684,6 +757,25 @@ function initAudio() {
   });
   // the chosen bird's recording first, then the rest in the background
   loadClip(ctx, flock.speciesName).then(() => preloadAll(ctx));
+}
+// a firework going off q metres away: the thump comes late, as sound does, duller the further off; glittering ones crackle
+let boomBuf = null;
+function boom(q, size, kind, x, y, z) {
+  const c = audio.ctx; if (!c || audio.muted || c.state !== 'running') return; if (!boomBuf) { const n = Math.round(c.sampleRate * 1.6), b = boomBuf = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); let lp = 0; for (let i = 0; i < n; i++) { const t = i / c.sampleRate; lp += ((Math.random() * 2 - 1) - lp) * (0.05 + 0.5 * Math.exp(-t * 28)); d[i] = lp * (Math.exp(-t * 6.5) * 2.4 + 0.35 * Math.exp(-t * 2.2)) + Math.sin(6.283 * (52 * t - 14 * t * t)) * Math.exp(-t * 9) * 0.7; } }
+  const at = c.currentTime + Math.min(6, q / 340), s = c.createBufferSource(), g = c.createGain(), f = c.createBiquadFilter(), p = c.createStereoPanner ? c.createStereoPanner() : null; s.buffer = boomBuf; s.playbackRate.value = 1.15 - 0.3 * size + Math.random() * 0.15; f.type = 'lowpass'; f.frequency.value = Math.max(260, 5200 * Math.exp(-q / 420)); g.gain.value = Math.min(0.5, 95 / (q + 90)) * size;
+  s.connect(f); f.connect(g); if (p) { p.pan.value = Math.max(-0.8, Math.min(0.8, ((x - camera.position.x) * camRight.x + (z - camera.position.z) * camRight.z) / (q + 1))); g.connect(p); p.connect(audio.fx); } else g.connect(audio.fx); s.start(at);
+  if (kind === 'glitter' && q < 900) for (let i = 0; i < 9; i++) { const k = c.createBufferSource(), v = c.createGain(); k.buffer = boomBuf; k.playbackRate.value = 5 + Math.random() * 3; v.gain.value = g.gain.value * 0.16; k.connect(v); v.connect(audio.fx); k.start(at + 0.9 + Math.random() * 1.8, 0, 0.05); }
+}
+// the roar of the flypast, and the sonic crackle as it goes over
+let roarS = null;
+function jetRoar() {
+  const c = audio.ctx; if (!c || !flypast.on || flypast.t > flypast.T + 2 || audio.muted) { if (roarS) { roarS.stop(); roarS = null; } return; } if (!roarS) roarS = engineSound(c, audio.fx, 'jet'); const d = flypast.dist, v = d - (flypast.d0 === undefined ? d : flypast.d0); flypast.d0 = d; flypast.dv = damp(flypast.dv || 0, v > 0 ? 0.82 : 1.15, 2.5, 0.03);
+  roarS.set(Math.min(0.85, Math.pow(Math.min(1, 210 / Math.max(90, d)), 1.25)), flypast.dv, Math.max(-0.8, Math.min(0.8, ((flypast.where.x - camera.position.x) * camRight.x + (flypast.where.z - camera.position.z) * camRight.z) / (d + 1))));
+}
+// a burner opened d metres away: a soft roar for a second or two
+function burner(d, b) {
+  const c = audio.ctx; if (!c || audio.muted || c.state !== 'running') return; if (!boomBuf) boom(9000, 0.01, '', b.x, b.y, b.z); const t = c.currentTime + d / 340, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), n = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), q = n.getChannelData(0); for (let i = 0; i < q.length; i++) q[i] = Math.random() * 2 - 1;
+  s.buffer = n; f.type = 'bandpass'; f.frequency.value = 420; f.Q.value = 0.5; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09 * Math.max(0.05, 1 - d / 270), t + 0.25); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.8); s.connect(f); f.connect(g); g.connect(audio.fx); s.start(t); s.stop(t + 1.9);
 }
 function thunder(vol, close = false) {
   if (!audio.ctx || audio.muted) return;
@@ -778,7 +870,7 @@ const CALLS = lapland ? [['The sleigh', () => lapland.life.call(1, flock.anchor,
     ['Snowfall, on and off', () => { const on = sky.to === 'snow'; sky.setWeatherMode(on ? 'clear' : 'snow'); return on ? 'The snow is stopping' : 'Snow is on its way'; }], ['Helicopter', () => lapland.life.call(6, flock.anchor, uniforms.uTime.value), 'heli'], ['Shooting stars', () => { sky.meteorShower(camera); return 'Shooting stars'; }]]
   : visitors ? [['Scout ships', 'scouts'], ['Cruiser', 'cruiser'], ['The Ark', 'ark'], ['Archaeopteryx', 'archaeopteryx'], ['Pterodactyls', 'pterosaurs'], ['Fly through the Ark', 'hangar']].map(([n, id]) => [n, () => { if (!visitors.enabled) return 'Visitors are off (Settings › World)'; visitors.summon(id); return null; }, id]).concat([['Lightning storm', () => { marvels.storm(); return null; }], ['Meteor shower', () => { sky.meteorShower(camera); return 'Meteor shower'; }]])
   : air44 ? [['C-47s towing gliders', 'glider'], ['Paratroopers', 'para'], ['Fighters', 'fighters'], ['Marauder bombers', 'bombers'], ['German jet', 'secret']].map(([n, id]) => [n, () => { const q = air44.call(id); return q && id !== 'secret' ? `${n} on the way` : null; }])
-  : [['Glider', 'glider'], ['Passenger aircraft', 'airliner'], ['Military jets', 'jets'], ['Helicopter', 'heli']].map(([n, id]) => [n, () => { if (!aircraft.enabled) return 'Air traffic is off (Settings › World)'; aircraft.summon(id); return `${n} on the way`; }, id]).concat([['Meteor shower', () => { sky.meteorShower(camera); return sky.night > 0.3 ? 'Meteor shower' : 'Meteor shower (you need a dark sky to see it)'; }]]);
+  : (CITY ? [['Stealth fighters', 'jets', 'stealth'], ['Passenger aircraft', 'airliner'], ['Delta fighters', 'jets', 'delta'], ['Helicopter', 'heli']] : [['Glider', 'glider'], ['Passenger aircraft', 'airliner'], ['Military jets', 'jets'], ['Helicopter', 'heli']]).map(([n, id, jet]) => [n, () => { if (!aircraft.enabled) return 'Air traffic is off (Settings › World)'; if (jet) aircraft.jet = jet; aircraft.summon(id); return `${n} on the way`; }, id]).concat(CITY ? [['Up to the Peak', () => toPeak()], ['Flypast with smoke', () => { if (!aircraft.enabled) return 'Air traffic is off (Settings › World)'; return flypast && flypast.start(camera.position) ? 'Look up: the flypast is coming' : 'The flypast is already on its way'; }], ['Rain, on and off', () => { const on = sky.to === 'rain' || sky.to === 'storm'; chooseWeather(on ? 'clear' : 'rain'); return on ? 'The rain is moving off' : 'Rain is moving in over the harbour'; }]] : []).concat([['Meteor shower', () => { sky.meteorShower(camera); return sky.night > 0.3 ? 'Meteor shower' : 'Meteor shower (you need a dark sky to see it)'; }]]);
 const callsEl = document.getElementById('calls'), callBtn = document.getElementById('call-btn'); let callSel = 0;
 CALLS.forEach(([n], i) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.innerHTML = `<kbd>${i + 1}</kbd><span>${n}</span>`; b.addEventListener('click', () => callUp(i)); callsEl.appendChild(b); });
 const callsOpen = () => !callsEl.classList.contains('hidden');
@@ -808,6 +900,9 @@ addEventListener('keydown', (e) => {
   if (bigMap.open) { if (e.code === 'Escape') toggleMap(); return; }
   if (e.code === 'KeyV') { setMuted(!audio.muted); toast(audio.muted ? 'Sound off' : 'Sound on'); if (settings) settings.sync(); }
   if (e.code === 'KeyT') toggleToneMapping();
+  if (e.code === 'KeyY' && HALF_OK && !FILM) { const i = HDR_LOOKS.findIndex((l) => l[0] === look.v), q = HDR_LOOKS[(i + 1) % HDR_LOOKS.length]; setLook(q[0]); toast(`HDR look: ${q[1]}`); if (settings) settings.sync(); if (game.paused) present(); }
+  if (e.code === 'KeyL' && game.mode === 'fly' && !e.repeat) { backToRoute(); return; }
+  if (e.code === 'KeyI' && !bound && !e.repeat) { startPhoto(); return; }
   if (controls.is('pause', e.code) || e.code === 'Escape') { setPaused(!game.paused); return; }
   if (game.paused) return;
   if (game.mode === 'fly') {
@@ -952,7 +1047,17 @@ paintCamBtn();
 const damp = (a, b, r, dt) => a + (b - a) * (1 - Math.exp(-r * dt));
 const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
 
+const cityCam = CITY ? new CityCam() : null;
+// in the city the view from behind is worked out in one piece (citycam.js); the views from above are the ones of every map. Between them it glides
 function updateChaseCamera(dt, approach) {
+  if (!cityCam || window.__camOverride) return chaseCamera(dt, approach); if (!rig.init) { cityCam.reset(); rig.cityK = undefined; }
+  const hor = rig.now !== 'top' && rig.now !== 'overhead' && game.mode !== 'title' ? 1 : 0; rig.cityK = rig.cityK === undefined ? hor : damp(rig.cityK, hor, 1.5, dt); if (Math.abs(rig.cityK - hor) < 0.002) rig.cityK = hor; const w = rig.cityK * rig.cityK * (3 - 2 * rig.cityK);
+  if (w < 1) chaseCamera(dt, approach); else { const A = flock.anchor; if (!rig.init) { rig.yaw = A.heading; rig.look.copy(A.pos); rig.init = true; rig.dist = 45; rig.pitch = 0.3; } rig.yaw += angDiff(A.heading, rig.yaw) * (1 - Math.exp(-1.6 * dt)); camFwd.set(Math.sin(rig.yaw), 0, -Math.cos(rig.yaw)); camRight.set(Math.cos(rig.yaw), 0, Math.sin(rig.yaw)); rig.closeK = damp(rig.closeK || 1, show3D.close ? 0.55 : 1, 1.2, dt); rig.look.lerp(A.pos, 1 - Math.exp(-2.5 * dt)); rig.distUse = rig.pitchUse = rig.camY = undefined; rig.tilt = rig.pan = 0; }
+  if (w <= 0) return; if (flock.anchor.lost > 1) { flock.anchor.lost = 0; backToRoute('The wind has carried you back to the route'); }
+  const c = cityCam.update(dt, flock.anchor, rig.yaw, clamp01(halfSpanOf(flock.spec) / 1.2, 0.6, 2.2) * 26 * rig.userZoom * (rig.closeK || 1), camera.fov, camera.aspect); camera.position.lerp(c.pos, w); camera.quaternion.slerp(c.q, w); if (w >= 1) { camera.position.copy(c.pos); camera.quaternion.copy(c.q); }
+}
+const clamp01 = (v, a, b) => Math.max(a, Math.min(b, v));
+function chaseCamera(dt, approach) {
   if (window.__camOverride) { const o = window.__camOverride(); camera.position.copy(o.pos); camera.lookAt(o.look); return; }   // test hook (audit scripts)
   const A = flock.anchor;
   const [vx, vz] = valleyDir(A.pos.z, A.pos.x);
@@ -970,7 +1075,7 @@ function updateChaseCamera(dt, approach) {
   let dist = (portrait ? 420 : 330) + A.lift * 50 + A.lane * 30;
   dist = THREE.MathUtils.lerp(dist, portrait ? 440 : 340, approach);
   // small birds: bring the camera in so they still read; Z / X adjust the zoom by hand
-  const birdZoom = Math.max(0.45, Math.min(1, halfSpanOf(flock.spec) / 8.8));
+  const birdZoom = CITY ? Math.max(0.1, Math.min(1, halfSpanOf(flock.spec) / 15)) : Math.max(0.45, Math.min(1, halfSpanOf(flock.spec) / 8.8));      // (between houses: close behind a bird of real size)
   rig.wide = damp(rig.wide || 1, rig.now === 'top' ? 1.35 : 1, 0.8, dt);      // from straight above: a little higher, to take in the shape of the place
   rig.closeK = damp(rig.closeK || 1, show3D.close && rig.now !== 'top' ? 0.38 : 1, 1.2, dt); const zoomK = rig.userZoom * rig.closeK;      // (Cinematic › Closer camera)
   dist = Math.max(dist * CAM_SCALE * birdZoom * zoomK * rig.wide, rig.closeK < 0.98 ? Math.min(dist, halfSpanOf(flock.spec) * 5) : 0);
@@ -1028,9 +1133,28 @@ function updateChaseCamera(dt, approach) {
     const c = camera.position, x = c.x, y = c.y, z = c.z, P = rig.push || (rig.push = new THREE.Vector3()); wonders.pushOut(c, 14); const k = 1 - Math.exp(-dt * (P.lengthSq() < (c.x - x) ** 2 + (c.z - z) ** 2 ? 7 : 2.2));
     P.x += (c.x - x - P.x) * k; P.y += (c.y - y - P.y) * k; P.z += (c.z - z - P.z) * k; c.set(x + P.x, y + P.y, z + P.z); wonders.pushOut(c, 2);
   }
+  // the city: under a bridge the camera comes in low and close behind, inside the opening
+  const deck = CITY ? underAt(A.pos.x, A.pos.z) : -Infinity, tight = CITY && (deck > A.pos.y || !!(A.way && A.way.how === 1 && A.narrow > 0.7 && !A.draft)),
+    lowSt = CITY && !tight && rig.now === 'horizon' && A.pos.y - groundAt(A.pos.x, A.pos.z) < (rig.tun > 0.5 ? 24 : 18), inside = tight || lowSt;      // (low in a street too, looking along it between the houses)
+  rig.tun = damp(rig.tun || 0, inside ? 1 : 0, tight ? 5 : lowSt ? 1.5 : 1.2, dt); rig.under = 0; rig.tl2 = damp(rig.tl2 || 0, tight ? 0 : 1, 3, dt);
+  if (rig.tun > 0.01) {
+    // the farthest place behind the bird that is free (a tree, a sign or a footbridge may stand in the way)
+    let x = 0, y = 0, z = 0; for (const D of [Math.max(7, Math.min(rig.distUse, 15 + 5 * rig.tl2)), 14, 10.5, 7.5, 5]) {
+      x = A.pos.x - camFwd.x * D; z = A.pos.z - camFwd.z * D; const u = underAt(x, z), lo = groundAt(x, z) + 1.1; y = Math.max(lo, A.pos.y + 1.7 + 1.9 * rig.tl2 * Math.min(1, D / 14)); if (u > -Infinity) y = Math.min(y, Math.max(lo, u - 0.9)); if (solidFor(x, z, y) < y) break; if (tight) { y = -1e9; break; }
+    }
+    const s = rig.tun * rig.tun * (3 - 2 * rig.tun);
+    if (y > -1e8) {      // (the camera glides nearer and further, it never jumps)
+      const D1 = Math.hypot(x - A.pos.x, z - A.pos.z), dh = y - A.pos.y; if (rig.tD === undefined || s < 0.02) { rig.tD = D1; rig.tH = dh; } rig.tD = damp(rig.tD, D1, D1 < rig.tD ? 9 : 1.4, dt); rig.tH = damp(rig.tH, dh, 4, dt);
+      x = A.pos.x - camFwd.x * rig.tD; z = A.pos.z - camFwd.z * rig.tD; { const u = underAt(x, z), lo = groundAt(x, z) + 1; y = Math.max(lo, A.pos.y + rig.tH); if (u > A.pos.y) y = Math.min(y, Math.max(lo, u - 0.8)); }
+      const v = rig.tv || (rig.tv = new THREE.Vector3()), l = rig.tl || (rig.tl = new THREE.Vector3()); v.set(x, y, z); camera.position.lerp(v, s); rig.camY = camera.position.y;
+      l.set(A.pos.x + camFwd.x * 30, A.pos.y - 0.6, A.pos.z + camFwd.z * 30); camera.lookAt(l.lerpVectors(rig.look, l, s)); if (s > 0.5) rig.under = 1;
+    }
+  }
+  if (CITY && flock.anchor.lost > 1) { flock.anchor.lost = 0; backToRoute('The wind has carried you back to the route'); }
+  if (CITY) shipPush(camera.position, 1.8);
   rig.camY = rig.camY === undefined ? camera.position.y : damp(rig.camY, camera.position.y, camera.position.y > rig.camY ? 6 : 1.5, dt);
-  camera.position.y = Math.max(rig.camY, minY);
-  camera.lookAt(rig.look);
+  if (!rig.under) { camera.position.y = Math.max(rig.camY, rig.tun > 0.01 ? camera.position.y : minY); camera.lookAt(rig.look); }
+  if (CITY && shipPush(camera.position, 1.2)) rig.camY = camera.position.y;
   // under a bridge or a flyover (or skimming low over the river toward one): a low chase camera
   // just behind and above the flock, under the deck with it, instead of looking down through it
   const ua = underAt(A.pos.x, A.pos.z);
@@ -1152,15 +1276,17 @@ function cinematic(dt) {
 }
 const _cq2 = new THREE.Vector3();
 // the great gathering at Heaven's Gate: the camera swings to the outside of the flock's circle and looks across it, up at everyone who came
+const HARBOUR_SHOW = CITY && LINE ? { x: 700, z: -1235, out: true, y: 112 } : null;      // (the end of the way in Hong Kong: up and down before the drones, the skyline behind them)
 function finaleCamera(dt) {
-  const S = lapland ? (game.arrived ? { x: lapland.village.x, z: lapland.village.z, out: true, y: lapland.village.y + 96 } : null) : marvels && marvels.show; rig.fin = damp(rig.fin || 0, S && S.out && !window.__camOverride ? 1 : 0, 0.9, dt); if (!S || !S.out || rig.fin < 0.003) return;
-  const A = flock.anchor, dx = A.pos.x - S.x, dz = A.pos.z - S.z, d = Math.hypot(dx, dz) || 1, k = rig.fin * rig.fin * (3 - 2 * rig.fin) * (1 - (rig.fpvK || 0)), near = camera.aspect < 1 ? 190 : 135;
-  _cp.set(A.pos.x + dx / d * near - Math.sin(A.heading) * 55, A.pos.y - 16, A.pos.z + dz / d * near + Math.cos(A.heading) * 55); const g = groundAt(_cp.x, _cp.z) + 14; if (_cp.y < g) _cp.y = g; if (lapland) _cp.y = Math.max(_cp.y, lapland.village.y + 74); if (wonders) wonders.pushOut(_cp, 14);
+  const S = HARBOUR_SHOW ? (game.arrived ? HARBOUR_SHOW : null) : lapland ? (game.arrived ? { x: lapland.village.x, z: lapland.village.z, out: true, y: lapland.village.y + 96 } : null) : marvels && marvels.show; rig.fin = damp(rig.fin || 0, S && S.out && !window.__camOverride ? 1 : 0, 0.9, dt); if (!S || !S.out || rig.fin < 0.003) return;
+  const A = flock.anchor, dx = A.pos.x - S.x, dz = A.pos.z - S.z, d = Math.hypot(dx, dz) || 1, k = rig.fin * rig.fin * (3 - 2 * rig.fin) * (1 - (rig.fpvK || 0)), near = HARBOUR_SHOW ? (camera.aspect < 1 ? 44 : 30) : camera.aspect < 1 ? 190 : 135, side = HARBOUR_SHOW ? 9 : 55;
+  _cp.set(A.pos.x + dx / d * near - Math.sin(A.heading) * side, A.pos.y - (HARBOUR_SHOW ? 1 : 16), A.pos.z + dz / d * near + Math.cos(A.heading) * side); const g = groundAt(_cp.x, _cp.z) + (HARBOUR_SHOW ? 6 : 14); if (_cp.y < g) _cp.y = g; if (lapland) _cp.y = Math.max(_cp.y, lapland.village.y + 74); if (wonders) wonders.pushOut(_cp, 14);
   camera.position.lerp(_cp, k); _cl.set(S.x, S.y || A.pos.y + 95, S.z).lerp(A.pos, S.y ? 0.12 : 0.3); _cm.lookAt(camera.position, _cl, _up); _cq.setFromRotationMatrix(_cm); camera.quaternion.slerp(_cq, k);
 }
 const FRAME_Y = -0.12;   // where the lead bird sits on screen: 0 = centre, -1 = bottom edge
 
 function resize() {
+  if (CITY_FAST) applyPixelRatio();
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
   camera.fov = camera.aspect < 1 ? 62 : 42;
@@ -1193,7 +1319,7 @@ const game = { mode: 'title', t: 0, arrived: false, arriveT: 0, orbit: 0 };
 // over grey, untextured blocks that sharpen as the flock flies
 let cityWait = null;
 // ---- a flight goes on where it was left (progress.js): after a refresh the birds, the land being loaded and the title are already there
-const KEEPS = CHAPTER !== 'school';
+const KEEPS = !FILM && CHAPTER !== 'school';
 let resume = KEEPS ? progressStore.flight(CHAPTER, flock.total) : null;
 if (resume && !(Number.isFinite(groundAt(resume.at[0], resume.at[2])) && (!progress || progress(resume.at[0], resume.at[2]) < 0.995))) resume = null;
 if (resume) flock.restore(resume);
@@ -1257,7 +1383,7 @@ function startFlight(force) {
   predators.reset(flock.speciesName); balloons.list = []; aircraft._end();
   rig.init = false;
   if (marvels) marvels.fall.reset();
-  ending.stop(); currents.build(flock.solids || (wonders && wonders.solids) || (lapland && lapland.solids), wonders ? 1500 : 1000); currents.reset(); if (autocam) autocam.reset(); flock.anchor.draftCool = 6;
+  ending.stop(); currents.build(flock.solids || (wonders && wonders.solids) || (lapland && lapland.solids), wonders ? 1500 : 1000); currents.reset(); if (autocam) autocam.reset(); flock.anchor.draftCool = currents.route[0] && currents.route[0].line ? 1 : 6;
   Object.assign(game, { mode: 'fly', free: false, t: 0, arrived: false, arriveT: 0, orbit: 0, q: 0, testGate: false, appr: 0 });
   titleEl.classList.add('hidden');
   summaryEl.classList.add('hidden');
@@ -1287,6 +1413,22 @@ function setPaused(on) {
   if (audio.ctx) { if (on) audio.ctx.suspend(); else audio.ctx.resume(); }
 }
 pauseBtn.addEventListener('click', () => setPaused(!game.paused));
+// ---- photo mode (I): the game waits while you look for your picture
+const photo = FILM ? null : new Photo({ camera, toast, solid: (x, z, y) => (CITY ? solidFor(x, z, y) : solidAt(x, z)),
+  time: () => TIME_LABELS[sky.timeMode || 'cycle'], weather: () => WEATHER_OPTS[sky.weatherMode || 'auto'],
+  nextTime: () => { const k = Object.keys(TIMES); const n = k[(k.indexOf(sky.timeMode) + 1) % k.length]; sky.setTime(n); return TIME_LABELS[n]; },
+  nextWeather: () => { const k = Object.keys(WEATHER_OPTS).filter((q) => q !== 'auto' && weatherFits(q, sky.season)), n = k[(k.indexOf(sky.weatherMode) + 1) % k.length]; sky.setWeatherMode(n, true); uniforms.uWet.value = n === 'rain' || n === 'storm' ? 1 : 0; if (CITY) uniforms.uLow.value = n === 'rain' || n === 'storm' || n === 'overcast' ? 1 : 0; return WEATHER_OPTS[n]; },
+  birds: (v) => { for (const m of [flock.P, flock.R, flock.H]) if (m && m.mesh) m.mesh.visible = v; if (flock.trails) flock.trails.visible = v; },
+  name: () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `Gathering Winds ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}.png`; },
+  // one picture at more points than the game can draw in motion, then cut to the chosen shape
+  shoot: async (ratio) => {
+    const was = [renderScale, hdr && hdr.on], long = Math.max(innerWidth, innerHeight), want = isMobile ? 2400 : FAST || INTEGRATED ? 3000 : 3840; if (was[1]) hdr.set(false); renderScale = 1; renderer.setPixelRatio(Math.max(1, want / long)); renderer.setSize(innerWidth, innerHeight, false); let blob = null;
+    try { const k = canvas.width / innerWidth; for (let i = 0; i < 6; i++) { scenery(0, flock.anchor); present(); await new Promise((f) => setTimeout(f, 0)); } present(); const W = canvas.width, H = canvas.height, w = ratio ? Math.min(W, H * ratio) : W, h = ratio ? w / ratio : H, c = document.createElement('canvas'); c.width = Math.round(w); c.height = Math.round(h); c.getContext('2d').drawImage(canvas, (W - w) / 2, (H - h) / 2, w, h, 0, 0, c.width, c.height); photo.size = [c.width, c.height, k]; blob = await new Promise((f, no) => c.toBlob((b) => (b ? f(b) : no(new Error('empty'))), 'image/png')); } finally { renderScale = was[0]; if (was[1]) hdr.set(true); applyPixelRatio(); const f = camera.fov; resize(); camera.fov = f; camera.updateProjectionMatrix(); }
+    return blob;
+  },
+  done: () => { rig.init = false; if (photo.look) { marks.look = photo.look; photo.look = null; } sky.setTime(photo.was[0]); sky.setWeatherMode(photo.was[1], true); uniforms.uWet.value = photo.was[2]; uniforms.uLow.value = photo.was[3]; if (photo.fromFlight) setPaused(false); else { pauseEl.classList.remove('hidden'); } } });
+function startPhoto() { if (!photo || photo.on || game.mode !== 'fly' || bigMap.open) return; photo.was = [sky.timeMode || 'cycle', sky.weatherMode || 'auto', uniforms.uWet.value, uniforms.uLow.value]; photo.fromFlight = !game.paused; if (!game.paused) setPaused(true); pauseEl.classList.add('hidden'); if (marks) { photo.look = marks.look; marks.look = 'off'; } photo.start(); }
+document.getElementById('pause-photo').addEventListener('click', startPhoto);
 // the big map: M in flight (pauses while open) or the Map button in the pause menu
 const bigMap = new BigMap(document.getElementById('map'), document.getElementById('map-cv'), document.getElementById('map-info'));
 let mapFromFlight = false;
@@ -1346,6 +1488,7 @@ const MAPS = [
   { id: 'normandy', name: 'Utah Beach to Carentan', sub: 'Normandy, June 1944 · IGN terrain and 1940s photos', thumb: "background-image: url('data/normandy/overview.jpg'); background-size: cover; background-position: 70% 30%;" },
   { id: 'wonders', name: 'Canyon of Wonders', sub: 'Grand Canyon, Verdon, Bryce and Sequoia in one world', thumb: "background-image: url('data/wonders/thumb.jpg'); background-size: cover; background-position: 45% 55%;" },
   { id: 'lapland', name: 'Lapland, Christmas Eve', sub: 'Pallas fells, Finland · real terrain, northern lights, a Christmas village', thumb: "background-image: url('data/lapland/thumb.jpg'); background-size: cover; background-position: 50% 50%;" },
+  { id: 'hongkong', name: 'Hong Kong', sub: BIG_OK ? 'The real towers of Central and Victoria Harbour, by night' : 'For computers: too large for a phone', disabled: !BIG_OK, thumb: "background-image: url('ui/still-hongkong.webp'); background-size: cover; background-position: 62% 50%;" },
   { id: 'soon', name: 'More maps', sub: 'Coming later', disabled: true, thumb: 'background: repeating-linear-gradient(135deg, rgba(255,255,255,0.06) 0 10px, rgba(255,255,255,0.02) 10px 20px);' },
 ];
 const curMap = CHAPTER;
@@ -1391,7 +1534,7 @@ document.getElementById('credit').textContent = CREDIT;
   if (!list) return;
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const rows = await Promise.all(MAPS.filter((m) => !m.disabled && m.id !== 'school').map(async (m) => {
-    try { const j = await fetch(new URL(`data/${m.id}/meta.json`, document.baseURI)).then((r) => (r.ok ? r.json() : null)); return j && j.credit ? `<li><b>${esc(m.name)}</b>: ${esc(j.credit)}</li>` : ''; } catch (e) { return ''; }
+    try { const j = await fetch(new URL(placed(`data/${m.id}/meta.json`), document.baseURI)).then((r) => (r.ok ? r.json() : null)); return j && j.credit ? `<li><b>${esc(m.name)}</b>: ${esc(j.credit)}</li>` : ''; } catch (e) { return ''; }
   }));
   list.innerHTML = rows.join('');
 })();
@@ -1420,11 +1563,11 @@ loadSoundManifest().then((m) => {
 document.getElementById('again').addEventListener('click', () => startFlight(true));
 // how a stage ends (ending.js), and the rivers of air along the way (currents.js)
 const currents = new Currents((m) => toast(m));
-if (HALF_OK) movers = new Movers(scene);
+if (HALF_OK) { movers = new Movers(scene); if (streets) movers.also = () => (sports && sports.moved.length ? streets.moved.concat(sports.moved) : streets.moved); }
 // what stands between the eye and a mark: the land, and the Canyon's floating mountains
 marks = new BirdMarks(renderer, uniforms, (x, y, z) => { if (y < groundAt(x, z)) return true; if (wonders && wonders.near) for (const f of wonders.near(x, z)) { if (f.kind === 'tree') continue; const v = wonders.span(f, x, z, y); if (v && y < v[0] && y > v[1]) return true; } return false; }); { const m = readStore('gw-marks', 'gold'), n = (k, r) => Math.min(r.max, Math.max(r.min, +readStore(k, '1') || 1)); marks.look = LOOKS.some(([k]) => k === m) ? m : 'gold'; marks.bright = n('gw-marks-bright', BRIGHT); marks.size = n('gw-marks-size', SIZE); }      // rings round the birds that can join (Settings > Bird)
 const VERSION = (import.meta.url.match(/index-([\w-]+)\.js/) || [])[1] || 'dev';
-const visits = countVisits(FEEDBACK_URL, () => ({ map: CHAPTER, flying: game.mode === 'fly' && !game.paused, birds: flock.gathered + 1, reached: game.arrived || game.free, device: isMobile ? 'Phone or tablet' : 'Computer', quality: gfxChoice, version: VERSION }));
+const visits = FILM ? null : countVisits(FEEDBACK_URL, () => ({ map: CHAPTER, flying: game.mode === 'fly' && !game.paused, birds: flock.gathered + 1, reached: game.arrived || game.free, device: isMobile ? 'Phone or tablet' : 'Computer', quality: gfxChoice, version: VERSION }));
 const ending = new Ending({ game, camera, flock, sky, uniforms, wonders, lapland, maps: MAPS, get audio() { audio.vol = vol; return audio; }, goTo,
   stats: () => ({ birds: `${flock.gathered + 1} of ${flock.total + 1}`, thermals: String(flock.thermalsRidden), lost: predators.who ? `${predators.lost}${predators.scattered ? ` (${predators.scattered} scattered)` : ''}` : 'none here', time: fmt(game.t) }),
   titles: titlesHTML, quiet: () => { if (audio.music) audio.music.setLevel(0.0001, 0.8); if (ending.music) ending.music.stop(); }, unhush: () => { if (audio.music) { audio.music.start(0.0001); audio.music.setLevel(vol.music, 6); } } });
@@ -1450,7 +1593,7 @@ const programme = CHAPTER === 'school' ? null
   : lapland ? new Programme([{ id: 'heli', at: 0.17, run: () => lapland.life.joy.flyBy() }, { id: 'sleigh', at: 0.36, run: () => { if (lapland.life.fly) return false; lapland.life._sleigh(flock.anchor, uniforms.uTime.value); toast('Sleigh bells…'); return true; } }, { id: 'heli2', at: 0.66, run: () => lapland.life.joy.flyBy() }], { slow: 150 })
   : visitors ? new Programme([['scouts', 0.06], ['archaeopteryx', 0.17], ['cruiser', 0.29], ['pterosaurs', 0.41], ['ark', 0.53], ['hangar', 0.67]].map(([id, at]) => ({ id, at, gap: 12, run: guest(id) })), { slow: 70, busy: () => !visitors.enabled || visitors.cur || visitors.hold || (marvels && (marvels.chase || marvels.show)) })
   : air44 ? new Programme([['glider', 0.07], ['fHead', 0.15], ['para', 0.23], ['bHead', 0.31], ['fBehind', 0.4], ['me262', 0.48], ['bBehind', 0.56], ['ho229', 0.65], ['ju287', 0.73], ['glider', 0.82]].map(([id, at]) => ({ id, at, gap: 9, run: wars(id) })), { slow: 34 })
-  : new Programme([['glider', 0.05], ['heli', 0.2], ['airliner', 0.36], ['jets', 0.52], ['heli', 0.7], ['glider', 0.84]].map(([id, at]) => ({ id, at, gap: 12, run: send(id) })), { slow: 75, busy: () => !aircraft.enabled || !!aircraft.cur });
+  : new Programme((CITY ? [['heli', 0.07], ['jets', 0.21], ['airliner', 0.40], ['jets', 0.56], ['heli', 0.72], ['jets', 0.90]] : [['glider', 0.05], ['heli', 0.2], ['airliner', 0.36], ['jets', 0.52], ['heli', 0.7], ['glider', 0.84]]).map(([id, at]) => ({ id, at, gap: 12, run: send(id) })), { slow: 75, busy: () => !aircraft.enabled || !!aircraft.cur });
 if (CHAPTER === 'school') { aircraft.wait = Infinity; balloons.enabled = false; } else planned(true);
 const callHint = () => { if (game.mode !== 'fly' || (visitors && visitors.cur)) return; longToast(inputMode === 'touch' ? '✦ calls something across your way' : inputMode === 'pad' ? 'X calls something across your way' : 'Q calls something across your way', 3200); };
 // First Flight: the controls, one at a time
@@ -1471,14 +1614,14 @@ let perfAcc = 0, calmSecs = 0, fpsShown = 0, p95Shown = 0, cooldown = 0, raisedA
 let refreshMs = 16.7, gfxMode = 'sharp';
 gfxMode = ['smooth', 'fast', 'ultra'].includes(gfxSaved) ? gfxSaved : 'sharp'; if (ULTRA && wonders) wonders.ultra();
 let slowSecs = 0, slowTold = false;
-const SOFTEST = PHONE_PLUS ? 0.4 : 0.5; if (FAST) renderScale = PHONE_PLUS ? 0.6 : 0.7; else if (INTEGRATED && !ULTRA) renderScale = TAA ? 0.7 : 0.8;
+let hold = 0, hold0 = 15, lateSecs = 0; const SOFTEST = CITY_FAST ? 0.6 : PHONE_PLUS ? 0.4 : 0.5; if (CITY_FAST) renderScale = 0.7; else if (FAST) renderScale = PHONE_PLUS ? 0.6 : 0.7; else if (INTEGRATED && !ULTRA) renderScale = TAA ? 0.7 : 0.8;
 // Settings (from the title screen and the pause menu): 3D river, 3D trees, 3D buildings, road and
 // rail traffic and boats on or off. Off skips drawing (and building) them entirely, for frame rate. Remembered between visits.
 const show3D = { trees: true, bldg: true, river: true, traffic: true, boats: true };
 for (const k of ['trees', 'bldg', 'river', 'traffic', 'boats']) try { show3D[k] = localStorage.getItem('gw-' + k) !== 'off'; } catch (e) { /* storage unavailable */ }
 // light (lightfx.js): what this device starts with, until the player says otherwise
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const LIGHT = { blur: !isMobile && !FAST && !CALM, soft: false, close: false, film: true, rays: !isMobile, mirror: true, shade: !isMobile, bounce: true, deep: !isMobile && !FAST && !INTEGRATED && !SOFTWARE_GPU, ao: !isMobile && (!FAST || ['kander', 'crater', 'school'].includes(CHAPTER)) }, ownLight = {};
+const LIGHT = { blur: !isMobile && !FAST && !FILM && !CALM, soft: false, close: false, film: true, rays: !isMobile, mirror: true, shade: !isMobile, bounce: true, deep: !isMobile && !FAST && !INTEGRATED && !SOFTWARE_GPU, ao: !isMobile && (!FAST || ['kander', 'crater', 'school'].includes(CHAPTER)) }, ownLight = {};
 for (const k in LIGHT) { let v = null; try { v = localStorage.getItem('gw-' + k); } catch (e) { /* storage unavailable */ } ownLight[k] = !!v; show3D[k] = v ? v !== 'off' : LIGHT[k]; }
 // a computer that stays below 25 fps even with the picture at its softest: the light it started with goes, one part at a time (never what the
 // player chose). A part whose going makes no difference comes back: then something else is the brake, a 30 fps power saver for one
@@ -1504,7 +1647,7 @@ apply3D();
 if (HALF_OK && ['kander', 'crater', 'school'].includes(CHAPTER)) landShade = new LandShade(uniforms);
 if (HALF_OK && !isMobile) deep = new DeepClouds(scene, uniforms, clouds, FAST || INTEGRATED ? { steps: 36, div: 2.8 } : ULTRA ? { steps: 72, div: 2 } : {});
 if (HALF_OK && PHOTO) { const rect = new THREE.Vector4(PHOTO.x0, PHOTO.z0, PHOTO.w, PHOTO.h); bounce = new Bounce(uniforms, () => (overviewReady ? { tex: photoTex, rect } : null), { snow: lapland ? 1 : 0, phone: isMobile }); flock.bounce = bounce; }
-if (HALF_OK && !wonders && !lapland && !isMobile && (trees || buildings)) castShade = new CastShade(uniforms, trees, buildings);
+if (HALF_OK && !wonders && !lapland && !isMobile && (trees || buildings || city)) castShade = new CastShade(uniforms, trees, buildings || city);
 // ---- the Settings panel
 settings = buildSettings({
   species: SPECIES, groups: GROUPS, maps: MAPS,
@@ -1536,7 +1679,7 @@ settings = buildSettings({
   // World > Flight speed: the flock's cruising speed
   speed: {
     get: () => Flock.cruise,
-    set: (v) => { Flock.cruise = v; store('gw-speed', String(v)); },
+    set: (v) => { Flock.cruise = v; store(SPEED_KEY, String(v)); },
     label: (v) => `${v} m/s (${Math.round(v * 3.6)} km/h)`,
     hint: (v) => (v === 42 ? 'Default: game speed, about twice a real bird' : v <= 23 ? 'Realistic: real birds cruise at 8-23 m/s, so stages take longer'
       : v > 42 ? 'Faster than default' : 'Between realistic and default'),
@@ -1549,6 +1692,7 @@ settings = buildSettings({
   marks: { looks: LOOKS, bright: BRIGHT, size: SIZE, get: () => ({ look: marks.look, bright: marks.bright, size: marks.size }), set: (k, v) => { marks[k] = v; store(k === 'look' ? 'gw-marks' : 'gw-marks-' + k, String(v)); if (game.paused) present(); } },
   stats: visits || { get: visitsOn, set: (v) => store('gw-count', v ? 'on' : 'off') },
   tone: { list: TONES, get: () => tone.id, set: setTone },
+  look: HALF_OK && !FILM ? { list: HDR_LOOKS, get: () => look.v, set: (v) => { setLook(v); if (game.paused) present(); } } : null,
   hdr: hdr && { levels: HDR_LEVELS, na: () => hdr.na() || hdr.err || null, on: () => hdr.want && !hdr.na() && !hdr.err, set: (v) => { store('gw-hdr', v ? 'on' : 'off'); hdr.set(v); }, level: () => hdrLevel, setLevel: (v) => { hdrLevel = v; store('gw-hdr-level', v); hdrStops(); if (game.paused) present(); }, sure: () => hdr.screen, told: (f) => { hdr.told = f; } },
   perf: { get: () => !statsEl.classList.contains('hidden'), set: showPerf },
   feedback: () => ({ map: MAPS.find((m) => m.id === CHAPTER)?.name || CHAPTER, device: isMobile ? 'Phone or tablet' : 'Computer', screen: `${innerWidth} x ${innerHeight}`, quality: gfxChoice, version: VERSION }),
@@ -1563,7 +1707,8 @@ settings = buildSettings({
   world: {
     pred: { get: () => predators.level, set: (v) => { store('gw-pred', v); predators.setLevel(v, flock.speciesName); } },
     air: { na: PERIOD ? 'Not available for this map' : null, get: () => (aircraft.enabled ? 'on' : 'off'), set: (v) => { aircraft.enabled = !PERIOD && !lapland && v === 'on'; store('gw-air', v); } },
-    balloons: { na: NO_BALLOONS ? 'Not available for this map' : null, get: () => (balloons.enabled ? 'on' : 'off'), set: (v) => { if (NO_BALLOONS) return; balloons.enabled = v === 'on'; store('gw-balloons', v); } },
+    festival: CITY ? { list: FESTIVALS, get: festivalMode, set: (v) => { if (v === festivalMode()) return; store('gw-festival', v); toast('Getting the city ready…'); setTimeout(() => location.reload(), 500); } } : null,
+    balloons: { name: hotAir ? 'Hot-air balloons' : 'Weather balloons', na: NO_BALLOONS && !hotAir ? 'Not available for this map' : null, get: () => ((hotAir || balloons).enabled ? 'on' : 'off'), set: (v) => { if (hotAir) { hotAir.enabled = v === 'on'; store('gw-balloons', v); return; } if (NO_BALLOONS) return; balloons.enabled = v === 'on'; store('gw-balloons', v); } },
   },
   player: () => player.open(), credits: () => playCredits(),
   audio: {
@@ -1610,6 +1755,18 @@ function perf(dtMs) {
     if (gfxChoice === 'auto' && autoTier !== 'fast') { autoTier = 'fast'; store('gw-autotier', 'fast'); longToast('Running slowly here: Auto quality will use Fast from the next start', 7000); }
     else longToast(GPU_SOFTWARE ? 'The browser is not using your graphics card. In Chrome: Settings › System › turn on "Use graphics acceleration when available", then restart Chrome.'
       : gfxMode !== 'fast' ? 'Running slowly on this graphics chip. Try Settings › Graphics › Quality › Fast, then reload.' : 'Running slowly on this graphics chip (' + GPU_SHORT + '). Turning off 3D trees, river and traffic helps.', 9000);
+  }
+  if (CITY_FAST && gfxMode !== 'smooth') {      // about 30 pictures a second, and all the sharpness that leaves
+    if (steady && !benchBusy) {      // an even beat (steady.js): sharper only when the chip has had room for a good while, simpler when it keeps coming late
+      const T = steady.step, g = steady.ext && steady.gpu, late = s.filter((v) => v > T * 1.35).length / s.length, slow = g ? g > T * 0.97 || late > 0.25 : late > 0.2, room = g ? g < T * 0.66 && late < 0.08 : late < 0.03; steady.free = g && g < steady.raf * 0.7 ? steady.free + 1 : 0;
+      hold = Math.max(0, hold - 1); lateSecs = slow ? lateSecs + 1 : Math.max(0, lateSecs - 0.5); calmSecs = room ? calmSecs + 1 : 0;
+      if (lateSecs >= 3 && renderScale > SOFTEST + 0.01) { renderScale = Math.max(SOFTEST, renderScale - 0.1); resize(); steady.sized = true; lateSecs = 0; calmSecs = 0; hold = Math.min(240, hold0 *= 2); }
+      else if (calmSecs >= 10 && !hold && renderScale < 0.99) { renderScale = Math.min(1, renderScale + 0.1); resize(); steady.sized = true; calmSecs = 0; hold = 20; }
+      return;
+    }
+    if (mean > 37 && renderScale > SOFTEST + 0.01) { if (raisedAgo < 6) cooldown = Math.min(90, (cooldown || 8) * 2); renderScale = Math.max(SOFTEST, renderScale - 0.1); resize(); calmSecs = 0; raisedAgo = 99; }
+    else if (mean < 27 && p95 < 42) { if (++calmSecs >= 4 && renderScale < 1 && !cooldown) { renderScale = Math.min(1, renderScale + 0.1); resize(); calmSecs = 0; raisedAgo = 0; } } else calmSecs = 0;
+    raisedAgo++; return;
   }
   if (gfxMode === 'fast') {
     // Fast: down to 50% resolution to stay near 30-60 fps on built-in laptop graphics
@@ -1745,10 +1902,10 @@ function loadingTick() {
   }
   // the 3D city (Melbourne, Chicago): what the first seconds of the flight will show is loaded,
   // built and its textures uploaded before the title screen goes, so the start is sharp and smooth
-  const city = !buildings || !buildings.warm || !show3D.bldg || (pre && cityWarm() === 0);
+  const town = !city || city.readyNear(), cityOk = !buildings || !buildings.warm || !show3D.bldg || (pre && cityWarm() === 0);
   if (photos && bird && forest) warmUp();
   const light = (!HALF_OK || !finish.waiting(show3D)) && warmth === 2 || performance.now() > 30000;
-  if (((photos || !PHOTO) && bird && forest && city && light && (!scoreFiles || scoreFiles.first) && (birdPhotosReady() || performance.now() > 20000)) || (late && (!scoreFiles || scoreFiles.first || performance.now() > 120000))) { loadDone = true; globalThis.__gwProgress(1); }
+  if (((photos || !PHOTO) && bird && forest && cityOk && town && light && (!scoreFiles || scoreFiles.first) && (birdPhotosReady() || performance.now() > 20000)) || (late && (!scoreFiles || scoreFiles.first || performance.now() > 120000))) { loadDone = true; globalThis.__gwProgress(1); }
   else if (photos && bird && forest && !city) globalThis.__gwProgress(0.95);
   else if (photos && bird) globalThis.__gwProgress(0.93);
   else if (photos) globalThis.__gwProgress(0.88);
@@ -1768,16 +1925,51 @@ function cityWarm(more = false) {
   return n;
 }
 let cpuMs = 0;
-const pace = isMobile ? pacer() : null;
+const pace = isMobile && !FILM ? pacer() : null; let jsWas = 0;
 function frame(ts) {
   if (pace && !pace(ts)) return;
+  if (steady && !steady.tick(ts, game.paused || game.mode !== 'fly' || !!params.get('scale'))) return;
   if (player && player.isOpen()) { timer.update(ts); return; }      // music only: the land and the birds wait, and the graphics chip rests
   const t0 = performance.now();
   frameInner(ts);
-  cpuMs += (performance.now() - t0 - cpuMs) * 0.1;
+  jsWas = performance.now() - t0; cpuMs += (jsWas - cpuMs) * 0.1;
 }
 let firstFrames = 0, frameNo = 0;   // (frameNo: frames since the page opened)
 
+// what stands round the camera: houses, streets, trees, ships. (In photo mode too, when nothing moves but the camera)
+const warm = (g) => { if (renderer.compileAsync) renderer.compileAsync(g, camera, scene).catch(() => {}); };      // (shaders made ready in the background, before the thing is first seen)
+function scenery(dt, A) {
+  // Smooth mode (for high frame rates) draws buildings and trees over a shorter range
+  if (buildings && show3D.bldg) { buildings.R = CITY ? bldgDist * 0.85 : bldgDist; buildings.loading = !loadDone; buildings.update(camera.position); }
+  if (city) {
+    if (frameNo % 5 === 2 && city.ok) for (const m of terrain.children) if (m.isMesh && !m.userData.cut && m.visible) { cutLand(m); break; }
+    const P = camera.position, t = game.paused ? 0 : dt, low = { fast: FAST || INTEGRATED, phone: isMobile }; { const f = city.ahead || (city.ahead = new THREE.Vector3()), D = A.draft && A.draft.D; if (D) { const q = draftAt(D, A.draft.s + 85); f.set(q.x, q.y + 4, q.z); } else f.copy(A.pos).addScaledVector(A.vel, 4.5); } city.update(P);
+    for (const l of lakes) if (l.userData.follow) l.userData.follow(P);
+    // deep in a street, with houses on both sides and no water near: what they hide anyway (ships, the carnival, the far woods) is not drawn
+    if (frameNo % 12 === 0) { const g = P.y - groundAt(P.x, P.z); let wet = g > (deepStreet ? 40 : 32); for (let i = 0; i < 16 && !wet; i++) { const a = i * 0.7854, d = i < 8 ? 130 : 300; wet = isWater(P.x + Math.cos(a) * d, P.z + Math.sin(a) * d); } deepStreet = !wet; }
+    if (roads) roads.update(P, streets && streets.dir);
+    if (!uniforms.uCgDet.value && city.ok && city.detU && roads && roads.uni.uRoad.value.image.width > 1) { uniforms.uCgRoad.value = roads.uni.uRoad.value; uniforms.uCgShore.value = city.shoreU.value; uniforms.uCgDet.value = city.detU.value; }
+    if (cityEnv) cityEnv.update(P, camera.getWorldDirection(cityEnv.d)); else if (city.ok && city.topU) { cityEnv = new CityEnv(renderer, uniforms, city); cityEnv.d = new THREE.Vector3(); }
+    if (fireworks) { fireworks.update(P, t, sky.night || 0, renderer.domElement.height * renderScale); if (fireworks.light > 0.01) uniforms.uFlash.value = Math.max(uniforms.uFlash.value, fireworks.light * 0.045); } else if (city.ok) { fireworks = new Fireworks(scene, uniforms, low); fireworks.onBoom = boom; }
+    if (fireworks) { if (!flypast) { flypast = new Flypast(scene, uniforms, () => hkJet('delta'), low); flypast.ready(); warm(flypast.group); } if (aircraft.enabled && fireworks.group.visible && fireworks.round % 2 === 0 && fireworks.round !== flypast.round && fireworks.c > 33) { flypast.round = fireworks.round; if (game.mode === 'fly' && !flypast.start(P)) flypast.round = -1; } flypast.update(t, P); jetRoar(); }
+    if (LUNAR) { if (lunar) lunar.update(P, t); else if (city.ok && city.top) { lunar = new Lunar(scene, uniforms, low); warm(lunar.group); } }
+    if (lifts) lifts.update(P, t); else if (city.ok && city.top) lifts = new Lifts(scene, uniforms, { ...low, solid: (b) => city.block(b) }), warm(lifts.group);
+    if (skyLights) skyLights.update(P); else if (city.ok) skyLights = new SkyLights(scene, uniforms, { ...low, renderer });
+    if (streets) { streets.on = show3D.traffic; streets.update(P, t, camera.getWorldDirection(streets.dir || (streets.dir = new THREE.Vector3()))); }
+    if (fair) { fair.update(P, t); if (deepStreet && Math.hypot(P.x + 60, P.z + 520) > 420) fair.group.visible = false; }
+    if (greens) { greens.on = show3D.trees; greens.update(P, streets && streets.dir); } else if (city.ok && city.topU) greens = new Greens(scene, uniforms, city, low);
+    if (site) for (const q of [site, site.west]) { q.update(P, t); if (deepStreet && q.group && Math.hypot(P.x - q.cfg.at[0], P.z - q.cfg.at[1]) > 420) q.group.visible = false; }
+    if (nightShow) nightShow.update(P);
+    if (sports && show3D.boats && !deepStreet) sports.update(P, t, renderer.domElement.height * renderScale); else if (sports) sports.group.visible = false;
+    if (harbour) { harbour.on = show3D.boats && !deepStreet; harbour.update(P, t, streets && streets.dir); }
+  }
+  if (landmarks) landmarks.update(dt, uniforms.uTime.value, uniforms.uNight.value, buildings && buildings.mat.uniforms.uEnvOn.value ? buildings.mat.uniforms.uEnv.value : null);
+  if (river3d && show3D.river) river3d.update(dt, camera.position);
+  if (cover) cover.update(camera.position, camera, renderer.domElement.height * renderScale);
+  if (trees && show3D.trees && (!city || city.ok || city.off)) { trees.reach = deepStreet ? Math.min(treeDist, 650) : treeDist; trees.near = PHONE_PLUS ? 90 : isMobile ? 70 : CITY && INTEGRATED && !ULTRA ? 105 : FAST ? 120 : ULTRA ? 320 : 200; trees.most = PHONE_PLUS ? 70 : isMobile ? 40 : CITY && INTEGRATED && !ULTRA ? 95 : FAST ? 110 : ULTRA ? 900 : 380; trees.dir = camera.getWorldDirection(trees.dir || new THREE.Vector3()); trees.loading = !loadDone; trees.update(camera.position); }
+  if (hedges && (frameNo % 3 === 0 || !loadDone)) hedges.update(camera.position);
+  if (defences && frameNo % 30 === 0) defences.update(camera.position);
+}
 function frameInner(ts) {
   frameNo++;
   if (firstFrames < 1 && globalThis.__gwProgress) { firstFrames++; globalThis.__gwProgress(0.83); }
@@ -1785,9 +1977,14 @@ function frameInner(ts) {
   aircraftEnv(uniforms.uTime.value);
   timer.update(ts);
   const rawDt = timer.getDelta();
-  const dt = Number.isFinite(rawDt) ? Math.min(Math.max(rawDt, 0), 0.05) : 0.016;   // never negative or huge (tab switches, page changes)
+  let dt = Number.isFinite(rawDt) ? Math.min(Math.max(rawDt, 0), 0.05) : 0.016;
+  if (steady && game.mode === 'fly' && !game.paused) dt = steady.even(rawDt > 0 && rawDt < 0.25 ? rawDt : dt);   // never negative or huge (tab switches, page changes)
+  if (steady && game.mode === 'fly' && !game.paused && rawDt > 0.054 && rawDt < 2) steady.late(rawDt * 1000, jsWas, (trickle.moved ? 'pictures ' : '') + (steady.sized ? 'size ' : '')); if (steady) steady.sized = false;
   perf(rawDt * 1000);
   { const g = navigator.getGamepads ? [...navigator.getGamepads()].find((p) => p) : null; if (g) padButtons(g); }
+  if (photo && photo.on) {      // the moment stands still, the camera moves
+    photo.apply(dt); sky.update(0.0001, camera, flock.anchor.pos, groundAt, null); scenery(0, flock.anchor); if (built.tick) built.tick(renderer); if (streamTerrain && frameNo % 15 === 0) streamTerrain(camera.position.x, camera.position.z); present(); return;
+  }
   if (game.paused) {                     // frozen: nothing moves while paused
     // ...except the camera, for a few seconds after the zoom is changed, so it shows at once
     if (rig.zoomPreview > 0) { rig.zoomPreview -= dt; updateCamera(dt * 1.6, rig.lastApproach || 0); }
@@ -1830,13 +2027,14 @@ function frameInner(ts) {
   } else if (game.arrived) {
     game.orbit += dt * 0.09;
     // (at Heaven's Gate the birds circle out in the open beyond the mountain, where everyone has gathered)
+    if (HARBOUR_SHOW) { const a = game.orbit0 + 0.6 * Math.sin(game.arriveT * 0.12 + 0.2); game.orbit = a; autopilot = { x: HARBOUR_SHOW.x + Math.cos(a) * 340, z: HARBOUR_SHOW.z + Math.sin(a) * 340 }; game.arriveT += dt; } else {
     const ring = lapland ? { x: lapland.village.x, z: lapland.village.z, out: true } : marvels && marvels.show, or = ring ? (ring.out ? 280 : 0) : 230; autopilot = { x: (ring ? ring.x : GOAL.x) + Math.cos(game.orbit) * or, z: (ring ? ring.z : GOAL.z) + Math.sin(game.orbit) * (ring ? or : 180) };
-    game.arriveT += dt;
+    game.arriveT += dt; }
   } else if (gateOpen && dl < 450 && !game.free) {
     autopilot = { x: GOAL.x, z: GOAL.z };
     if (dl < 320) {
       if (audio.music) audio.music.finale();
-      game.arrived = true; game.orbit = Math.atan2(A.pos.z - GOAL.z, A.pos.x - GOAL.x); chime((audio.music && audio.music.home) || (lapland ? [293.66, 369.99, 440, 587.33] : [392, 493.88, 587.33, 783.99]), 0.04, 3);
+      game.arrived = true; game.orbit = Math.atan2(A.pos.z - GOAL.z, A.pos.x - GOAL.x); if (HARBOUR_SHOW) game.orbit0 = 0.32; chime((audio.music && audio.music.home) || (lapland ? [293.66, 369.99, 440, 587.33] : [392, 493.88, 587.33, 783.99]), 0.04, 3);
       if (KEEPS && !game.testGate) progressStore.finished(CHAPTER, { birds: flock.gathered + 1, of: flock.total + 1, time: +game.t.toFixed(1) });
       ending.start();
     }
@@ -1853,9 +2051,10 @@ function frameInner(ts) {
   rig.lastApproach = game.appr;
   updateCamera(dt, rig.lastApproach);
   if (visitors) cinematic(dt);
-  if (marvels || lapland) finaleCamera(dt);
+  if (marvels || lapland || HARBOUR_SHOW) finaleCamera(dt);
   ending.update(dt);
   const wxNow = sky.update(dt, camera, A.pos, groundAt, thunder);
+  if (CITY) uniforms.uLow.value = damp(uniforms.uLow.value, Math.max(0, Math.min(1, (sky.cur.grey - 0.3) / 0.3)), 0.6, dt);      // (low cloud round the tops of the towers, citylight.js)
   if (fx.mtPoints) fx.mtPoints.visible = wxNow.rain + wxNow.snow < 0.08;   // the rain/snow takes over
   clouds.update(dt, camera, sky.cur.cloud, sky.cur.storm, A.vel ? A.vel.length() : 40);
   sky.above = clouds.cu.uAbove.value;
@@ -1868,6 +2067,7 @@ function frameInner(ts) {
   {
     const hands = input.calling || Math.abs(input.turn) > 0.05 || Math.abs(input.pitch) > 0.05, fly = game.mode === 'fly' && !game.arrived;
     currents.update(dt, A, hands, flock.solids, !fly || !!autopilot); A.handsOff = fly && currents.idle > 0.35; if (!fly) A.wind = null;
+    if (fly && CITY) { const q = currents.sight(A); if (q) longToast(q[4] ? `${q[3]} · ${q[4]}` : q[3], 4200); }
     if (autocam && rig.view === 'auto') rig.now = autocam.update(dt, A, !hands && !(predators.alarm > 0.2) && !(flock.alarm > 0.3) && game.mode === 'fly', uniforms.uSunDir.value); if (show3D.close && rig.view === 'auto' && rig.now === 'fpv') rig.now = 'horizon';      // (who asks for a camera close to the bird wants to see the bird)
   }
   flock.update(dt, game.mode === 'title' ? { calling: false, turn: 0, pitch: 0 } : input, autopilot);
@@ -1881,6 +2081,8 @@ function frameInner(ts) {
     }
     if (!on) for (const w of W) if (t - w.z < 5) { on = true; break; } uniforms.uWakeOn.value = on ? 1 : 0;
   }
+  if (hotAir && !hotAir.placed && city.ok) hotAir.place();
+  if (hotAir) hotAir.update(dt, uniforms.uTime.value, camera.position, flock.birds, halfSpanOf(flock.spec));
   balloons.update(dt, uniforms.uTime.value, A, flock.birds, halfSpanOf(flock.spec), game.mode !== 'title' && !ending.on);
   if (game.mode === 'fly' && !PERIOD) aircraft.update(dt, uniforms.uTime.value, A, camera, audio, flock);
   feathers.update(dt);
@@ -1892,14 +2094,7 @@ function frameInner(ts) {
   const fallLoud = falls ? falls.update(dt, ptScale, camera.position) : 0;
   if (boats && show3D.boats) boats.update(dt, uniforms.uTime.value, camera.position);
   live.update(dt, A.pos, camera);
-  // Smooth mode (for high frame rates) draws buildings and trees over a shorter range
-  if (buildings && show3D.bldg) { buildings.R = CITY ? bldgDist * 0.85 : bldgDist; buildings.loading = !loadDone; buildings.update(camera.position); }
-  if (landmarks) landmarks.update(dt, uniforms.uTime.value, uniforms.uNight.value, buildings && buildings.mat.uniforms.uEnvOn.value ? buildings.mat.uniforms.uEnv.value : null);
-  if (river3d && show3D.river) river3d.update(dt, camera.position);
-  if (cover) cover.update(camera.position, camera, renderer.domElement.height * renderScale);
-  if (trees && show3D.trees) { trees.reach = treeDist; trees.near = PHONE_PLUS ? 90 : isMobile ? 70 : FAST ? 120 : ULTRA ? 320 : 200; trees.most = PHONE_PLUS ? 70 : isMobile ? 40 : FAST ? 110 : ULTRA ? 900 : 380; trees.dir = camera.getWorldDirection(trees.dir || new THREE.Vector3()); trees.loading = !loadDone; trees.update(camera.position); }
-  if (hedges && (frameNo % 3 === 0 || !loadDone)) hedges.update(camera.position);
-  if (defences && frameNo % 30 === 0) defences.update(camera.position);
+  scenery(dt, A);
   if (ww2) ww2.update(uniforms.uTime.value);
   if (lapland) { const lst = laplandState; lst.fly = game.mode === 'fly' && !game.paused; lst.playing = game.mode !== 'title'; lst.arrived = game.arrived || !!game.free; lst.loading = !loadDone; lst.px = ptScale; lst.aurora = sky.aurora || 0; lst.audio = audio; lst.hush = !!(audio.music && audio.music.last) || ending.credits; lst.party = ending.party; lst.titles = ending.credits; lst.near = game.testGate; lst.up = audio.music && audio.music.m === 3 ? 2 : 0; lst.toast = toast; lapland.update(dt, uniforms.uTime.value, A, camera, lst); sky.eve = lapland.eve; sky.auroraUp = lst.storm > 0 ? Math.min(1, lst.storm / 4, (40 - lst.storm) / 3) : 0; if (game.mode === 'fly' && !game.callHint) { game.callHint = true; setTimeout(callHint, 7000); } }
   if (wonders) wonders.update(sky.night, ptScale, camera.position);
@@ -1924,7 +2119,7 @@ function frameInner(ts) {
   if (sound44 && audio.ctx) { if (!audio.battle) { audio.battle = audio.ctx.createGain(); audio.battle.gain.value = 1; audio.battle.connect(audio.fx); audio.battleRing = audio.space.group(audio.fxRing); } audio.battle.gain.value = damp(audio.battle.gain.value, ending.on ? 0.05 : scoreFiles && vol.music && !audio.muted ? 0.6 : 1, ending.on ? 0.5 : 1, dt); /* the battle stays behind the music */ audio.space.level(audio.battleRing, audio.battle.gain.value); sound44.attach(audio.ctx, audio.battle, audio.amb, audio.battleRing); sound44.listen(camera); sound44.update(uniforms.uTime.value, air44 && air44.near); }
   if (game.mode === 'fly' && (frame.n || 0) % 2 === 0) {
     radar.draw(A, rig.yaw, flock.birds, uniforms.uTime.value, {
-      zones: predators.zones.filter((z) => z.found), hunter: predators.hunterPos(), balloons: balloons.enabled ? balloons.list : [], plane: aircraft.near(A, 2400), planes: air44 ? air44.radar : null, ships: ww2 ? ww2.radarShips : null,
+      zones: predators.zones.filter((z) => z.found), hunter: predators.hunterPos(), balloons: hotAir ? (hotAir.enabled ? hotAir.list : []) : balloons.enabled ? balloons.list : [], plane: aircraft.near(A, 2400), planes: air44 ? air44.radar : null, ships: ww2 ? ww2.radarShips : null,
     });
     const left = progress ? (1 - progress(A.pos.x, A.pos.z)) * ROUTE_LENGTH : Math.hypot(A.pos.x - GOAL.x, A.pos.z - GOAL.z);
     const gtxt = `<b>${GOAL.name}</b> · ${(left / 1000).toFixed(1)} km`;
@@ -1970,6 +2165,8 @@ function frameInner(ts) {
     }
     // church bells, cowbells and the river, where they really are
     if (!village && buildings && buildings.poi.length && living && living.rivers) village = new VillageSound(buildings.poi, living.rivers);
+    if (CITY && !citySound && streets && streets.ok && fair && harbour) { const T = []; for (const l of streets.lanes) if (l.tram) for (let i = 4; i < l.m; i += 9) T.push([l.Q[i * 3], l.Q[i * 3 + 1] + 2, l.Q[i * 3 + 2]]); citySound = new CitySound({ trams: T, fair: [-60, 20, -520], ships: () => harbour.hulls, kites: () => flock.birds.filter((b) => b.kind === 'raptor').map((b) => b.pos), winch: () => lifts && lifts.tr && { ...(Math.hypot(lifts.tr.x - camera.position.x, lifts.tr.z - camera.position.z) < Math.hypot(lifts.tr.x2 - camera.position.x, lifts.tr.z2 - camera.position.z) ? lifts.tr : { x: lifts.tr.x2, y: lifts.tr.y2, z: lifts.tr.z2 }), on: lifts.moving }, market: LUNAR ? [MARKET[0], 20, MARKET[1]] : null, dragon: () => (lunar && lunar.near ? lunar.pos : null) }); }
+    if (citySound) { camera.getWorldDirection(sndFwd); sndFwd.y = 0; sndFwd.normalize(); citySound.update(dt, { ctx: audio.ctx, master: audio.amb, muted: audio.muted, cam: camera.position, fwd: sndFwd, rain: wxNow.rain, night: sky.night, title: game.mode === 'title' }); }
     if (village) {
       camera.getWorldDirection(sndFwd); sndFwd.y = 0; sndFwd.normalize();
       village.update(dt, { ctx: audio.ctx, master: audio.amb, muted: audio.muted, cam: camera.position, fwd: sndFwd, ground: groundAt(camera.position.x, camera.position.z),
@@ -1998,12 +2195,13 @@ function frameInner(ts) {
     statsEl.textContent =
       `${fpsShown} fps   p95 ${p95Shown.toFixed(1)} ms\n` +
       `${hdr && hdr.on ? 'HDR  ' : ''}scale ${renderScale.toFixed(2)}  dpr ${renderer.getPixelRatio().toFixed(2)}  ${renderer.domElement.width}×${renderer.domElement.height}\n` +
-      `draws ${inf.calls}  tris ${(inf.triangles / 1000).toFixed(0)}k  cpu ${cpuMs.toFixed(1)} ms\n` +
+      `draws ${inf.calls}  tris ${(inf.triangles / 1000).toFixed(0)}k  cpu ${cpuMs.toFixed(1)} ms${steady && steady.gpu ? '  chip ' + steady.gpu.toFixed(1) + ' ms' : ''}\n${steady ? steady.text() + '\n' : ''}` +
       `${gfxMode}${PHONE_PLUS ? ' (strong phone)' : ''}${live.on ? ' +live photos' : ''}  gpu ${GPU_SHORT}${GPU_SOFTWARE ? '  (SOFTWARE: no graphics card!)' : ''}\n` +
+      `at ${A.pos.x.toFixed(0)}, ${A.pos.z.toFixed(0)}, ${A.pos.y.toFixed(0)}  head ${(((A.heading * 57.2958) % 360 + 360) % 360).toFixed(0)}°  look ${camera.getWorldDirection(new THREE.Vector3()).y.toFixed(2)}  ${sky.timeMode || ''}${typeof __BUILD__ === 'string' ? '  v ' + __BUILD__ : ''}\n` +
       `birds ${flock.gathered + 1}/${flock.total + 1}  alt ${(A.pos.y - groundAt(A.pos.x, A.pos.z)).toFixed(0)} m  ${(Math.hypot(A.vel.x, A.vel.z)).toFixed(0)} m/s\n` +
       (pics.got < pics.want || pics.tries ? `pictures ${pics.got}/${pics.want}  retried ${pics.tries}  ${pics.last}\n` : '') +
       (buildings && buildings.diag ? buildings.diag() + '\n' : '') +
-      `${tone.label}${isMobile ? '' : '  [F] stats [T] tone [V] sound [M] map'}`;
+      `${tone.label}${isMobile ? '' : '  [F] stats [T] tone [Y] HDR look [V] sound [M] map'}`;
   }
 }
 if (globalThis.__gwProgress) globalThis.__gwProgress(0.82);
@@ -2032,6 +2230,32 @@ async function benchNow() {
 
 // ---- [Shift+J] testing: jump to 1.5 km before the end of the map (the landmark gate opened), to
 // try the flight on into the next map without flying the whole route
+// L, or the button in the pause menu: set down again on the nearest free place of the way, with the whole flock. The picture dims for a moment
+const veil = document.createElement('div'); veil.style.cssText = 'position:fixed;inset:0;background:#0a0f18;opacity:0;pointer-events:none;transition:opacity .28s;z-index:4'; document.body.appendChild(veil); let veilT = 0;
+function backToRoute(say = 'Back on the route') {
+  if (!AT || game.mode !== 'fly' || veilT) return; if (game.paused) setPaused(false); veil.style.opacity = 1; veilT = setTimeout(() => { placeOnRoute(); toast(say); veil.style.opacity = 0; veilT = 0; }, 300);
+}
+// up to the Peak: the flock is set down where the wind beside the tram begins
+function toPeak() { const D = DRAFTS.find((d) => d.name === 'The wind to the Peak'); if (!D || veilT || game.mode !== 'fly') return null; veil.style.opacity = 1; veilT = setTimeout(() => { placeOnRoute(draftAt(D, 30)); longToast('Let go of the keys: the wind takes you up beside the Peak tram, over the summit and back to the harbour', 6000); veil.style.opacity = 0; veilT = 0; }, 300); return null; }
+function placeOnRoute(spot) {
+  const A = flock.anchor, u = progress(A.pos.x, A.pos.z), o = A.pos.clone(); let q, x, y, z;
+  if (spot) { q = spot; ({ x, y, z } = q); } else if (LINE) {      // the hand-laid way: the point of it that is nearest in space, a little further on if a ship is just passing there
+    const D = DRAFTS[0]; let b = 1e18, s = 0; D.pts.forEach((p, i) => { const d = (p[0] - o.x) ** 2 + (p[1] - o.z) ** 2 + 0.3 * (p[2] - o.y) ** 2; if (d < b && i < D.pts.length - 12) { b = d; s = D.cum[i]; } });
+    for (let k = 0; k < 14; k++, s += 14) { q = draftAt(D, s); if (solidFor(q.x, q.z, q.y) + 1.4 < q.y) break; } ({ x, y, z } = q);
+  } else { q = AT(Math.min(ROUTE_LENGTH - 60, u * ROUTE_LENGTH)); x = q.x; z = q.z; y = Math.max(groundAt(x, z), groundAt(x + q.tx * 200, z + q.tz * 200)) + 130; }
+  const h = headingOf(q.tx, q.tz), v = flock.constructor.cruise; A.pos.set(x, y, z); A.heading = h; A.vel.set(q.tx * v, 0, q.tz * v);
+  Object.assign(A, { speed: v, vy: 0, vyT: 0, turnRate: 0, need: undefined, way: null, lead: null, mark: null, outP: null, lost: 0, narrow: 0, draft: null, draftCool: 0, esc: null, around: null, avoid: 0, blocked: 0, stall: 0, skim: false, low: 0, sideOK: !!spot }); flock._tk = null;
+  flock.birds.forEach((b, i) => { if (b.kind !== 'flock') return; const back = b.slot ? 3 + b.slot * 2.2 : 0; b.pos.set(x - q.tx * back, y + (b.slot ? (b.j3 || 0) : 0), z - q.tz * back); b.vel.copy(A.vel); b.heading = h; b.detour = null; flock._resetTrail(b); });
+  if (currents) { currents.idle = 3; currents.lost = 0; } rig.init = false; rig.distUse = rig.pitchUse = rig.camY = rig.tD = undefined; rig.tun = 0;
+}
+document.getElementById('pause-route').addEventListener('click', () => backToRoute());
+
+// the wide ground lies unseen under the city's own: its triangles there are taken out, once for each piece
+function cutLand(m) {
+  m.userData.cut = true; const g = m.geometry, I = g.index, A = g.attributes.position; if (!I || I.count < 6000 || !I.array.length || !A.array.length) return; const own = [...CORE, ...OWN_LAND], ox = m.position.x, oz = m.position.z, H = new Uint8Array(A.count);
+  for (let i = 0; i < A.count; i++) { const x = A.getX(i) + ox, z = A.getZ(i) + oz; if (own.some((r) => x > r[0] + 12 && z > r[1] + 12 && x < r[2] - 12 && z < r[3] - 12) && groundAt(x, z) > 14.5 && A.getY(i) + m.position.y > 13) H[i] = 1; }
+  const s = I.array, o = new s.constructor(s.length); let n = 0; for (let k = 0; k < s.length; k += 3) if (!(H[s[k]] && H[s[k + 1]] && H[s[k + 2]])) { o[n++] = s[k]; o[n++] = s[k + 1]; o[n++] = s[k + 2]; } if (n > s.length * 0.97) return; if (!g.boundingSphere) g.computeBoundingSphere(); g.setIndex(new THREE.BufferAttribute(o.slice(0, n), 1));
+}
 function jumpNearEnd(back = 1500) {
   if (!AT) return;
   const p = AT(Math.max(0, ROUTE_LENGTH - back)), A = flock.anchor;
@@ -2046,6 +2270,6 @@ function jumpNearEnd(back = 1500) {
 }
 
 // exposed for automated tests
-hdrReady = true; window.__game = { hdr, get movers() { return movers; }, get marks() { return marks; }, get deep() { return deep; }, cover, lens, hedges, programme, school, CALLS, callUp, aircraft, balloons, currents, ending, autocam, rig, frame, AT, ROUTE_LENGTH, lapland, visitors, BLOOM, terrain, sceneRT: () => sceneRT, ROUTE, underAt, WATERS, waterMask, isWater, get audio() { return audio; }, jumpNearEnd, THREE, solidAt, layoutEd, show3D, apply3D, present, finish, get landShade() { return landShade; }, get castShade() { return castShade; }, forceEnv: () => { const c = aircraft.cur; aircraft.cur = aircraft.cur || {}; envAt = -1e9; aircraftEnv(1e9); aircraft.cur = c; }, balloons, aircraft, predators, river3d, get village() { return village; }, trees, groundAt, clouds, boats, buildings, live, flock, game, input, camera, startFlight: () => startFlight(true), renderer, sky, living, uniforms, rig, scene, progress, ROUTE_LENGTH, AT, DRAFTS, draftAt };
+hdrReady = true; window.__game = { hotAir, photo, startPhoto, get lunar() { return lunar; }, get flypast() { return flypast; }, get citySound() { return citySound; }, get lifts() { return lifts; }, cityCam, get fireworks() { return fireworks; }, hdr, setLook, look, steady, trickle, city, roads, lakes, get skyLights() { return skyLights; }, solidFor, get streets() { return streets; }, get fair() { return fair; }, get nightShow() { return nightShow; }, get harbour() { return harbour; }, get site() { return site; }, get greens() { return greens; }, get sports() { return sports; }, uniforms, get movers() { return movers; }, get marks() { return marks; }, backToRoute, placeOnRoute, get deep() { return deep; }, cover, lens, rig, hedges, startNow: startFlight, setAudio: (music = true) => { audio.muted = false; if (!music) vol.music = vol.tunes = 0; applyVolumes(); }, autocamOn: (v = 'auto') => { rig.view = v; if (v !== 'auto') rig.now = v; }, programme, school, CALLS, callUp, aircraft, balloons, currents, ending, autocam, rig, frame, AT, ROUTE_LENGTH, lapland, visitors, BLOOM, terrain, sceneRT: () => sceneRT, ROUTE, underAt, WATERS, waterMask, isWater, get audio() { return audio; }, jumpNearEnd, THREE, solidAt, layoutEd, show3D, apply3D, present, finish, get landShade() { return landShade; }, get castShade() { return castShade; }, forceEnv: () => { const c = aircraft.cur; aircraft.cur = aircraft.cur || {}; envAt = -1e9; aircraftEnv(1e9); aircraft.cur = c; }, balloons, aircraft, predators, river3d, get village() { return village; }, trees, groundAt, clouds, boats, buildings, live, flock, game, input, camera, startFlight: () => startFlight(true), renderer, sky, living, uniforms, rig, scene, progress, ROUTE_LENGTH, AT, DRAFTS, draftAt };
 // download the other birds' models in the background, so switching to one shows it fully textured at once
 { const pf = () => (loadDone ? setTimeout(() => prefetchBirdModels(flock.speciesName), 5000) : setTimeout(pf, 1000)); setTimeout(pf, 3000); }   // all bird models, once the map is in

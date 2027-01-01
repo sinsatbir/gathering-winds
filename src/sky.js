@@ -33,18 +33,21 @@ const W = {
   storm:    { label: 'Storm',      cloud: 1.0,  light: 0.36, fog: 2.6, rain: 1.4, snow: 0, storm: 1, grey: 0.9 },
   snow:     { label: 'Snowfall',   cloud: 1.0,  light: 0.62, fog: 2.4, rain: 0, snow: 1, storm: 0, grey: 0.7 },
 };
+const WARM = CHAPTER === 'hongkong';      // (it rains there in every season, and never snows)
 const KEYS = ['clear', 'clouds', 'overcast', 'rain', 'storm', 'snow'];
 // over Normandy the storm keeps its lightning and thunder but brings only a light rain
 if (CHAPTER === 'normandy') Object.assign(W.storm, { rain: 0.35, fog: 1.45, light: 0.62, cloud: 0.86, grey: 0.72 });
 // weather choices: 'auto' lets it change by itself (every 2.5-4 min); any other holds that weather
 export const WEATHER_OPTS = { auto: 'Changing', clear: 'Clear', clouds: 'Cloudy', overcast: 'Overcast', rain: 'Rain', storm: 'Storm', snow: 'Snowfall' };
+if (CHAPTER === 'hongkong') for (const k in WEATHER_OPTS) if (k === 'snow') delete WEATHER_OPTS[k];
 export const SEASON_LABELS = { summer: 'Summer', autumn: 'Autumn', winter: 'Winter', spring: 'Spring' };
 // what a season's sky doesn't have: no snowfall in summer; in winter it is too cold for rain (a storm is then a snowstorm)
-export const NO_WEATHER = { summer: 'snow', winter: 'rain' };
+export const NO_WEATHER = WARM ? { summer: 'snow', autumn: 'snow', winter: 'snow', spring: 'snow' } : { summer: 'snow', winter: 'rain' };
 export const weatherFits = (k, season) => k in WEATHER_OPTS && NO_WEATHER[season] !== k;
 const NEXT = { // plausible next weather for each season
   summer: { clear: ['clouds', 'clear'], clouds: ['clear', 'overcast', 'storm'], overcast: ['rain', 'clouds'], rain: ['clouds', 'storm'], storm: ['rain', 'clouds'], snow: ['clouds'] },
   autumn: { clear: ['clouds'], clouds: ['overcast', 'clear', 'rain'], overcast: ['rain', 'clouds'], rain: ['overcast', 'storm', 'clouds'], storm: ['rain'], snow: ['overcast'] },
+  city: { clear: ['clouds', 'clear'], clouds: ['clear', 'overcast'], overcast: ['rain', 'clouds'], rain: ['clouds', 'storm'], storm: ['rain', 'clouds'] },
   winter: { clear: ['clouds'], clouds: ['overcast', 'snow', 'clear'], overcast: ['snow', 'clouds'], rain: ['snow'], storm: ['snow'], snow: ['overcast', 'clouds', 'snow'] },
   spring: { clear: ['clouds', 'clear'], clouds: ['rain', 'clear', 'overcast'], overcast: ['rain', 'clouds'], rain: ['clouds', 'clear'], storm: ['rain'], snow: ['clouds'] },
 };
@@ -240,7 +243,8 @@ export class Sky {
     const moon = m3([0.175, 0.24, 0.40], [0.34, 0.42, 0.64], [0.80, 0.70, 0.74]).multiplyScalar(lerp(1, 0.18, gry) * (sunny ? 0 : 1 - 0.999 * sstep(0.9, 1.03, this.tw))); if (sunny) moon.set(2.55, lerp(1.02, 1.46, hi), lerp(0.42, 0.80, hi)).multiplyScalar(G * 1.05); u.uSunColor.value.copy(moon);
     u.uSkyColor.value.copy(m3([0.020, 0.034, 0.078], [0.075, 0.12, 0.245], [0.28, 0.38, 0.58])).multiplyScalar(dim); const hz = m3([0.013, 0.024, 0.055], [0.080, 0.118, 0.22], [0.38, 0.40, 0.52]).multiplyScalar(dim); { const g = (hz.x + hz.y + hz.z) / 3; hz.lerp(new THREE.Vector3(g * 0.92, g, g * 1.12), gry * 0.6); } u.uHaze.value.copy(hz); u.uGold.value.set(0, 0, 0); u.uFogDensity.value = 0.000062 * lerp(1, 2.9, gry) * lerp(1.0, 1.25, b);
     const L = lerp(0.14, 1.1, b); u.uPhotoLight.value.set(L * 0.72, L * 0.86, L * 1.15); u.uNight.value = 1 - b * 0.8; this._night = 1 - sstep(0.25, 0.95, b) * 0.8; u.uWet.value = 0; this.aurora = (1 - 0.94 * sstep(0.18, 0.72, b)) * (1 - gry) * lerp(0.75, 1.0, 1 - b) + (this.auroraUp || 0) * 0.95 * (1 - gry * 0.7);
-    D.uZenith.value.copy(m3([0.0055, 0.011, 0.034], [0.030, 0.066, 0.185], [0.095, 0.185, 0.40])).multiplyScalar(dim); D.uHorizon.value.copy(hz); D.uMoonV.value.set(Math.sin(2.35) * Math.cos(0.40), Math.sin(0.40), Math.cos(2.35) * Math.cos(0.40)); D.uSunV.value.set(Math.sin(saz) * Math.cos(sel), sunny ? Math.sin(sel) : -0.12, Math.cos(saz) * Math.cos(sel)).normalize(); D.uNightK.value = 1; D.uDayK.value = b; D.uGreyK.value = Math.min(1, gry * 1.1); D.uGolden.value = lerp(0.10, 1, b) * (1 - gry * 0.9); D.uSunCol.value.set(1.0, lerp(0.52, 0.70, hi), lerp(0.24, 0.42, hi)).multiplyScalar(G); u.uGold.value.set(0.30, 0.155, 0.07).multiplyScalar(G * lerp(1, 0.6, hi));
+    D.uZenith.value.copy(m3([0.0055, 0.011, 0.034], [0.030, 0.066, 0.185], [0.095, 0.185, 0.40])).multiplyScalar(dim); D.uHorizon.value.copy(hz); D.uMoonV.value.set(Math.sin(2.35) * Math.cos(0.40), Math.sin(0.40), Math.cos(2.35) * Math.cos(0.40)); D.uSunV.value.set(Math.sin(saz) * Math.cos(sel), sunny ? Math.sin(sel) : -0.12, Math.cos(saz) * Math.cos(sel)).normalize(); D.uNightK.value = 1; D.uDayK.value = b; D.uGreyK.value = Math.min(1, gry * 1.1); D.uGolden.value = lerp(lerp(0.012, 0.10, sstep(0, 0.04, this.tw)), 1, b) * (1 - gry * 0.9);      // (full night: only a breath of the sun's glow is left)
+    D.uSunCol.value.set(1.0, lerp(0.52, 0.70, hi), lerp(0.24, 0.42, hi)).multiplyScalar(G); u.uGold.value.set(0.30, 0.155, 0.07).multiplyScalar(G * lerp(1, 0.6, hi));
     { const k = D.uGolden.value; u.uRose.value.set(0.943 * k, lerp(0.385, 0.50, G) * k, lerp(0.349, 0.26, G) * k).multiplyScalar(0.8); u.uRoseD.value.set(Math.sin(saz), 0, Math.cos(saz), 1); }
     { const M = this.mood; M.golden = G; M.night = 1 - b * 0.8; M.grey = gry; M.rays = sunny ? G : 0; }
     this.renderer.toneMappingExposure = this.exposure * lerp(1.42, 1.18, b) * (1 - 0.10 * G); this.renderer.setClearColor(new THREE.Color(hz.x, hz.y, hz.z).convertLinearToSRGB(), 1);
@@ -327,7 +331,7 @@ export class Sky {
     // ---- weather crossfade and schedule
     this.nextIn -= dt;
     if (this.nextIn <= 0 && (this.weatherMode || 'auto') === 'auto') {
-      const opts = NEXT[this.season][this.to];
+      const opts = NEXT[WARM ? 'city' : this.season][this.to] || ['clear'];
       this.setWeather(opts[Math.floor(this.rng() * opts.length)]);
     }
     this.fade = Math.min(1, this.fade + dt / FADE);
@@ -336,16 +340,16 @@ export class Sky {
     const c = this.cur;
     // winter turns rain into snow, summer warmth melts it into rain
     let rain = c.rain, snow = c.snow;
-    if (this.season === 'winter') { snow = Math.max(snow, rain); rain = 0; }
+    if (WARM) { rain = Math.max(rain, snow * 0.5); snow = 0; } else if (this.season === 'winter') { snow = Math.max(snow, rain); rain = 0; }
     // snowline (game height = real altitude - 440 m): in summer only the high peaks get snow, spring and autumn bring it down to the
     // upper pastures. While it snows it comes all the way down to the valley, and draws back slowly afterwards
-    const snowLine = { winter: -1e5, autumn: 1650, spring: 1450, summer: 2500 }[this.season] - BASE;
+    const snowLine = { winter: -1e5, autumn: 1650, spring: 1450, summer: 2500 }[WARM ? 'summer' : this.season] - BASE;
     const low = this.season !== 'summer' && c.snow > 0.05; this.line = this.line === undefined || this.season === 'winter' ? snowLine : low ? Math.min(this.line, Math.max(-400, this.line - dt * 60)) : Math.min(snowLine, this.line + dt * 9); if (low && this.fade >= 1) this.line = Math.min(this.line, -400);
     u.uSnowLine.value = this.line;
     // no rain or snow once you're above the cloud tops
     rain *= 1 - (this.above || 0); snow *= 1 - (this.above || 0);
     // fresh snow settles over a couple of minutes and melts away slowly after (not in winter)
-    const falling = c.snow > 0.35 || (this.season === 'winter' && c.rain > 0.35);
+    const falling = !WARM && (c.snow > 0.35 || (this.season === 'winter' && c.rain > 0.35));
     const melt = { winter: 0, autumn: 1 / 300, spring: 1 / 240, summer: 1 / 150 }[this.season];
     this.snowCover = Math.min(1, Math.max(0, (this.snowCover || 0) + (falling ? dt / 140 : -dt * melt)));
 
@@ -386,10 +390,10 @@ export class Sky {
     u.uNight.value = night; this._glowK = 1 - sstep(0.02, 0.17, elev); if (u.uGlowK) u.uGlowK.value = 0.2 + 0.8 * this._glowK;      // living light: a hint by day, itself after sunset
     const sea = this.season;
     this._seasonV = this._seasonV || new THREE.Vector4();
-    this._seasonV.set(sea === 'autumn' ? 1 : 0, sea === 'winter' ? 1 : 0, sea === 'spring' ? 1 : 0, 0);
+    this._seasonV.set(sea === 'autumn' ? 1 : 0, sea === 'winter' && !WARM ? 1 : 0, sea === 'spring' ? 1 : 0, 0);
     u.uSeason.value.lerp(this._seasonV, Math.min(1, dt * 0.5));
     u.uSeason.value.w = this.snowCover;
-    u.uWet.value = Math.min(1, Math.max(u.uWet.value + (rain > 0.3 ? dt / 25 : -dt / 90), 0));
+    u.uWet.value = Math.min(1, Math.max(u.uWet.value + (rain > 0.3 ? dt / (WARM ? 11 : 25) : -dt / 90), 0));
     // mist creeps about the valley floor while the land is wet
     if (u.uDamp) u.uDamp.value += ((ALIEN || NORTH || BATTLE ? 0 : u.uWet.value * (0.45 + 0.55 * Math.min(1, rain * 1.5)) * (1 - ab)) - u.uDamp.value) * Math.min(1, dt * 0.15);
     // the birds: feathers get wet in the rain and dry in the wind, snow settles on their backs and is shaken off

@@ -7,6 +7,7 @@ import { CHAPTER, AT, ROUTE_LENGTH, progress, groundAt, waterMask } from './worl
 // [from, to (share of the way), view]
 export const PLAN = {
   school: [[0, 1.01, 'horizon']],
+  hongkong: [[0, 1.01, 'horizon']],
   kander: [[0, 0.022, 'horizon'], [0.022, 0.07, 'top'], [0.07, 0.135, 'horizon'], [0.135, 0.18, 'fpv'], [0.18, 0.24, 'overhead'], [0.24, 0.29, 'horizon'], [0.29, 0.345, 'top'], [0.345, 0.41, 'fpv'], [0.41, 0.48, 'horizon'], [0.48, 0.535, 'overhead'], [0.535, 0.6, 'horizon'], [0.6, 0.66, 'top'], [0.66, 0.72, 'horizon'], [0.72, 0.77, 'overhead'], [0.77, 0.83, 'fpv'], [0.83, 0.89, 'top'], [0.89, 1.01, 'horizon']],
   crater: [[0, 0.13, 'horizon'], [0.13, 0.19, 'fpv'], [0.19, 0.245, 'horizon'], [0.245, 0.3, 'overhead'], [0.3, 0.375, 'horizon'], [0.375, 0.47, 'top'], [0.47, 0.545, 'horizon'], [0.545, 0.62, 'top'], [0.62, 0.7, 'fpv'], [0.7, 0.8, 'horizon'], [0.8, 0.85, 'overhead'], [0.85, 1.01, 'horizon']],
   normandy: [[0, 0.2, 'horizon'], [0.2, 0.3, 'overhead'], [0.3, 0.4, 'horizon'], [0.4, 0.47, 'overhead'], [0.47, 0.58, 'horizon'], [0.58, 0.66, 'fpv'], [0.66, 0.75, 'overhead'], [0.75, 0.86, 'horizon'], [0.86, 0.92, 'fpv'], [0.92, 1.01, 'horizon']],

@@ -48,6 +48,7 @@ export class Movers {
     for (const b of flock.birds) { const y = b.pos.y + (b.heave || 0), t = b._tp || (b._tp = [b.pos.x, y, b.pos.z]), dx = b.pos.x - t[0], dy = y - t[1], dz = b.pos.z - t[2]; t[0] = b.pos.x; t[1] = y; t[2] = b.pos.z; if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) < FAR_STEP) L.push([(b.pos.x - E.x) ** 2 + (y - E.y) ** 2 + (b.pos.z - E.z) ** 2, b, dx, dy, dz]); }
     L.sort((a, b) => a[0] - b[0]); if (L.length > 150) L.length = 150; for (const [, b, dx, dy, dz] of L) this._put(b.pos.x, b.pos.y + (b.heave || 0), b.pos.z, flock.halfSpan(b) * 1.18 + 0.4, dx, dy, dz, b.kind === 'lone' ? 0.6 : 1, E, F, min);
     // models: planes, the sleigh, ships in the sky, a hawk
+    if (this.also) for (const e of this.also()) this._put(e[0], e[1], e[2], e[3], e[4], e[5], e[6], 0.6, E, F, min);      // cars and ships of the city
     for (const [o, q] of this.objs) {
       const e = o.matrixWorld.elements, dx = e[12] - q.x, dy = e[13] - q.y, dz = e[14] - q.z, s = Math.abs(dx) + Math.abs(dy) + Math.abs(dz); q.x = e[12]; q.y = e[13]; q.z = e[14]; if (s > 0.004) { q.go = true; q.idle = 0; } else if (++q.idle > 90) q.go = false; if (!q.go || s >= FAR_STEP * 1.5 || !o.visible) continue;
       const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); const R = g.boundingSphere.radius * Math.hypot(e[0], e[1], e[2]); if (!(R < 700)) continue; v.copy(g.boundingSphere.center).applyMatrix4(o.matrixWorld); this._put(v.x, v.y, v.z, R * 1.02 + 0.2, dx, dy, dz, 0.6, E, F, min); }

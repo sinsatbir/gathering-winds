@@ -286,7 +286,8 @@ export function buildSettings(o) {
       add(choiceRow('Predators', [['off', 'Off'], ['rare', 'Rare'], ['normal', 'Normal']], () => o.world.pred.get(), o.world.pred.set)),
       ...some(WORLD_TOGGLES),
       add(unavailable(choiceRow('Air traffic', [['on', 'On'], ['off', 'Off']], () => o.world.air.get(), o.world.air.set), o.world.air.na)),
-      add(unavailable(choiceRow('Weather balloons', [['on', 'On'], ['off', 'Off']], () => o.world.balloons.get(), o.world.balloons.set), o.world.balloons.na))));
+      ...(o.world.festival ? [add(choiceRow('Celebrations', o.world.festival.list, o.world.festival.get, o.world.festival.set)), el('p', { class: 'sw-hint' }, 'By the calendar: New Year from 1 to 7 January 2027, Lunar New Year from 5 to 12 February 2027. A change loads the map again.')] : []),
+      add(unavailable(choiceRow(o.world.balloons.name || 'Weather balloons', [['on', 'On'], ['off', 'Off']], () => o.world.balloons.get(), o.world.balloons.set), o.world.balloons.na))));
   syncs.push(groupRow.sync); groupRow.node.classList.add('group-row');
 
   // ---- Graphics
@@ -299,7 +300,7 @@ export function buildSettings(o) {
     const h = o.hdr; if (!h) return [];
     const say = () => h.na() || (h.on() ? (h.sure() ? 'Look towards the sun, over water or at lamps. Turn the screen brightness down a little if it dazzles.' : 'This browser does not say whether the screen can show HDR. If the sun looks no brighter than before, it cannot.') : 'The sun, glints on water and lamps shine brighter than white. Uses more battery and some frame rate.');
     const tip = el('span', { class: 'sw-hint', 'aria-live': 'polite' }, say());
-    const lev = choiceRow('HDR strength', h.levels, h.level, h.setLevel, false, () => !h.on()), row = choiceRow('HDR', [['on', 'On'], ['off', 'Off']], () => (h.on() ? 'on' : 'off'), (v) => { h.set(v === 'on'); tell(); }, false, (v) => v === 'on' && !!h.na());
+    const lev = choiceRow('HDR strength', h.levels, h.level, h.setLevel, false, () => !h.on()), row = choiceRow('HDR (HDR screens)', [['on', 'On'], ['off', 'Off']], () => (h.on() ? 'on' : 'off'), (v) => { h.set(v === 'on'); tell(); }, false, (v) => v === 'on' && !!h.na());
     row.node.firstChild.append(tip); const tell = () => { row.sync(); lev.sync(); lev.node.hidden = !h.on(); tip.textContent = say(); }; h.told(tell); syncs.push(tell); tell();
     return [row.node, lev.node];
   };
@@ -307,6 +308,7 @@ export function buildSettings(o) {
     sect('Picture',
       add(choiceRow('Quality', [['auto', o.gfxAutoLabel ? o.gfxAutoLabel() : 'Auto'], ['fast', 'Fast (laptop graphics)'], ['smooth', 'Smooth (highest fps)'], ['sharp', 'Sharp (best detail)'], ['ultra', 'Ultra (strong graphics card)']], () => o.gfx.get(), o.gfx.set)),
       add(choiceRow('Tone', o.tone.list.map((t) => [t.id, t.label]), () => o.tone.get(), (v) => { o.tone.set(v); toneTip.textContent = toneHint(); })), toneTip,
+      ...(o.look ? [add(choiceRow('HDR look (any screen)', o.look.list.map((l) => [l[0], l[1]]), () => o.look.get(), o.look.set)), el('p', { class: 'sw-hint' }, 'Lifts dark corners, holds back glare and lets lights glow, like an HDR photo. Works on every screen. The Y key switches it in flight.')] : []),
       ...hdrRows(),
       ...(compRow ? [add(compRow)] : [])),
     sect('Camera',

@@ -49,20 +49,21 @@ export class CastShade {
     const u = this.u, L = u.uSunDir.value, k = on ? sun : 0; if (k < 0.03) { u.uShadowOn.value = 0; this.at.x = 1e9; this.job = null; this.ok = false; return; } if (!this.rt) this._init();
     u.uShadowOn.value = this.ok ? k : 0; if (this.job) { this._go(r); return; }
     const R = this.R, f = this.f; cam.getWorldDirection(f); f.y = 0; f.normalize(); const cx = cam.position.x + f.x * R * 0.6, cz = cam.position.z + f.z * R * 0.6; this.wait--; this.age++;
-    const n = (this.trees ? this.trees.group.children.length : 0) + (this.b ? this.b.group.children.length : 0), grown = n !== this.n;
+    const n = (this.trees ? this.trees.group.children.length : 0) + (this.b && !this.b.shades ? this.b.group.children.length : 0), grown = n !== this.n;
     if (Math.hypot(cx - this.at.x, cz - this.at.z) < 120 && this.L.dot(L) > 0.9999 && !(grown && this.age > 60)) return;
     if (this.wait > 0) return; this.wait = 8; this.n = n; this.age = 0; this.at.set(cx, 0, cz); this.L.copy(L);
     const y = groundAt(cx, cz), rt = this.rt[this.i ^ 1], C = rt.cam, S = this.S; C.position.set(cx + L.x * 2100, y + L.y * 2100, cz + L.z * 2100); C.lookAt(cx, y, cz); C.updateMatrixWorld();
     { const px = 2 * R / S, e = C.matrixWorld.elements, p = C.position, a = p.x * e[0] + p.y * e[1] + p.z * e[2], b = p.x * e[4] + p.y * e[5] + p.z * e[6], da = Math.round(a / px) * px - a, db = Math.round(b / px) * px - b; p.x += e[0] * da + e[4] * db; p.y += e[1] * da + e[5] * db; p.z += e[2] * da + e[6] * db; C.updateMatrixWorld(); C.updateProjectionMatrix(); }      // (whole steps, so that edges don't crawl)
-    this.job = { rt, C, fresh: true, houses: this.b && this.b.group.visible ? this.b.group.children.filter((m) => m.isMesh) : [], trees: this.trees && this.trees.group.visible && this.trees.shades ? this.trees.shades(cx, cz, R * 1.05) : [] }; this._go(r);
+    this.job = { rt, C, fresh: true, runs: this.b && this.b.shades && this.b.group.visible ? this.b.shades(cx, cz, R) : [], houses: this.b && this.b.group.visible ? this.b.group.children.filter((m) => m.isMesh && !m.userData.many && !m.userData.one) : [], trees: this.trees && this.trees.group.visible && this.trees.shades ? this.trees.shades(cx, cz, R * 1.05) : [] }; this._go(r);
   }
   _go(r) {
     const J = this.job, u = this.u, X = this.sc.children, old = r.getRenderTarget(), au = r.autoClear; r.setRenderTarget(J.rt); if (J.fresh) { r.clear(); J.fresh = false; } r.autoClear = false; X.length = 0; let load = 0;
     while (load < 1 && J.houses.length) { X.push(J.houses.pop()); load += 0.12; }
     if (X.length) { this.sc.overrideMaterial = this.solid; r.render(this.sc, J.C); this.sc.overrideMaterial = null; X.length = 0; }
+    if (load < 1 && J.runs.length) { const q = J.runs.pop(); q.set(); X.push(q.mesh); r.render(this.sc, J.C); X.length = 0; load = 1; }
     while (load < 1 && J.trees.length) { const m = J.trees.pop(), g = m.geometry; X.push(m); load += 0.05 + (g.instanceCount || 1) * ((g.index ? g.index.count : g.attributes.position.count) / 3) / 60000; }
     if (X.length) { r.render(this.sc, J.C); X.length = 0; }
-    r.autoClear = au; r.setRenderTarget(old); if (J.houses.length || J.trees.length) return;
+    r.autoClear = au; r.setRenderTarget(old); if (J.houses.length || J.runs.length || J.trees.length) return;
     this.i ^= 1; this.job = null; this.ok = true; u.uShadowOn.value = u.uShadowOn.value || 0.001; u.uShadowMap.value = J.rt.depthTexture; u.uShadowTexel.value = 1.4 / this.S; u.uShadowMat.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(J.C.projectionMatrix).multiply(J.C.matrixWorldInverse);
   }
 }
@@ -73,6 +74,7 @@ const FILM = {
   kander: [[-0.012, 0.000, 0.016], [0.018, 0.006, -0.016], 0.90, 0.12], school: [[-0.012, 0.000, 0.016], [0.018, 0.006, -0.016], 0.90, 0.12],
   crater: [[-0.014, -0.002, 0.022], [0.018, 0.006, -0.014], 0.97, 0.14], normandy: [[-0.006, 0.004, 0.006], [0.010, 0.004, -0.016], 0.84, 0.14],
   wonders: [[-0.006, -0.001, 0.010], [0.012, 0.005, -0.012], 1.0, 0.10], lapland: [[-0.012, -0.002, 0.018], [0.016, 0.006, -0.012], 1.05, 0.08],
+  hongkong: [[-0.010, 0.000, 0.016], [0.014, 0.006, -0.010], 1.02, 0.12],
 }[CHAPTER];
 // goes into the shaders that turn light into screen colours: uniforms, then post(o, uv) on the finished 0..1 colour (still linear)
 export const POST_PARS = /* glsl */`uniform sampler2D tShade, tRays; uniform float uShadeK; uniform vec3 uRayC, uFs, uFh; uniform vec2 uFk;

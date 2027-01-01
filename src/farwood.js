@@ -3,6 +3,8 @@
 // bark's own colours, how much sky reaches each spot and which way it faces, so the sun, the season, clouds, haze and the mountains' shadow fall on
 // it as on everything else. Two triangles a tree: a whole valley of forest costs less than a handful of close ones.
 import * as THREE from 'three';
+import { outOfSight } from './horizon.js';
+import { CITY } from './world.js';
 import { NOISE_TEX as NOISE, ATMOS, WIND, BOUNCE, BNC } from './glsl.js';
 
 const COLS = 12, Q = 500, BASE = 'data/trees/';
@@ -37,7 +39,7 @@ export class FarWood {
   constructor(group, u, species, map, phone) {
     this.group = group; this.ready = false; this.failed = false; const K = this.kinds = Object.keys(species); this.n = K.length; this.species = species; this.models = {}; this.nearMat = {};
     const all = { uSunDir: u.uSunDir, uSunColor: u.uSunColor, uSkyColor: u.uSkyColor, uHaze: u.uHaze, uWallTex: u.uWallTex, uWallRect: u.uWallRect, uWallOn: u.uWallOn, uGold: u.uGold, uMistTex: u.uMistTex, uMistRect: u.uMistRect, uMistOn: u.uMistOn, uFogDensity: u.uFogDensity, uDamp: u.uDamp, uLandTex: u.uLandTex, uLandRect: u.uLandRect, uLandOn: u.uLandOn, uBncTex: u.uBncTex, uBncRect: u.uBncRect, uBncOn: u.uBncOn,
-      uNoiseTex: u.uNoiseTex, uTime: u.uTime, uCloudWind: u.uCloudWind, uCloudCover: u.uCloudCover, uPhotoLight: u.uPhotoLight, uSeason: u.uSeason, uWet: u.uWet, uFlash: u.uFlash, uNear: { value: 100 }, tLeaf: { value: null } };
+      uNoiseTex: u.uNoiseTex, uTime: u.uTime, uCloudWind: u.uCloudWind, uCloudCover: u.uCloudCover, uPhotoLight: u.uPhotoLight, uSeason: u.uSeason, uWet: u.uWet, uFlash: u.uFlash, uNight: u.uNight, uNear: { value: 100 }, tLeaf: { value: null } };
     this.all = all; this.uni = { ...all, uReach: { value: 1500 }, tColour: { value: null }, tForm: { value: null }, uCell: { value: new THREE.Vector2(160, 256) }, uRows: { value: 1 }, uHalf: { value: K.map(() => 0.3) }, uRow: { value: K.map(() => 0) }, uTint: { value: K.map((k) => new THREE.Vector3(...species[k].tint)) }, uFall: { value: K.map((k) => species[k].fall || 0) } };
     this.quad = new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0]), 3);
     this.mat = this._material(); this._load(map, phone).then(() => { this.ready = true; }).catch((e) => { this.failed = true; console.warn('trees: ' + e.message); });      // (without the pictures the plain trees simply reach further)
@@ -65,7 +67,7 @@ export class FarWood {
     if (this.tick % 3 || (at.distanceToSquared(cam) < 9 && look.dot(dir) > 0.996 && this.tick % 30)) return; at.copy(cam); look.copy(dir); const L = [], R = Math.min(near, N.value + 25);
     for (const t of tiles.values()) for (const m of t.blocks) {
       const u = m.userData; if (cam.y - u.top > R || Math.hypot(u.c[0] - cam.x, u.c[1] - cam.z) > R + u.B * 0.75) continue; const P = u.places.iPos.array;
-      for (let k = 0, n = u.n; k < n; k++) { const x = P[k * 4] - cam.x, z = P[k * 4 + 2] - cam.z; if (x * x + z * z > R * R) continue; const y = P[k * 4 + 1] + P[k * 4 + 3] * 0.5 - cam.y, d = Math.sqrt(x * x + y * y + z * z); if (d < R && (d < 45 || x * dir.x + y * dir.y + z * dir.z > d * 0.1)) L.push([d, u, k, Math.atan2(-x, -z), Math.asin(-y / d) * 57.3]); }
+      for (let k = 0, n = u.n; k < n; k++) { const x = P[k * 4] - cam.x, z = P[k * 4 + 2] - cam.z; if (x * x + z * z > R * R) continue; const y = P[k * 4 + 1] + P[k * 4 + 3] * 0.5 - cam.y, d = Math.sqrt(x * x + y * y + z * z); if (d < R && (d < 45 || !outOfSight(P[k * 4], P[k * 4 + 1], P[k * 4 + 2], P[k * 4 + 3] * 0.6, P[k * 4 + 3])) && (d < 45 || x * dir.x + y * dir.y + z * dir.z > d * 0.1)) L.push([d, u, k, Math.atan2(-x, -z), Math.asin(-y / d) * 57.3]); }
     }
     L.sort((a, b) => a[0] - b[0]); const cap = Math.round(most * 1.7); this.span = L.length > most ? L[most][0] : R + 5 < near ? N.value + 25 : near; this.most = L.length > cap ? L[cap][0] : near; if (L.length > cap) L.length = cap;
     const by = {}; for (const e of L) (by[e[1].kind] || (by[e[1].kind] = [])).push(e); const was = this.turns || new Map(), now = this.turns = new Map();
@@ -104,7 +106,7 @@ export class FarWood {
     return new THREE.ShaderMaterial({ uniforms: { ...this.all, uTint1: { value: new THREE.Vector3(...s.tint) }, uFall1: { value: s.fall || 0 } }, side: THREE.DoubleSide,
       vertexShader: /* glsl */`
         attribute vec4 iPos; attribute vec4 iCol; attribute float iTurn; attribute vec4 aCol; attribute vec4 aNS;
-        uniform float uNear, uWet, uFall1, uFlash; uniform vec3 uTint1, uPhotoLight; uniform vec4 uSeason;
+        uniform float uNear, uWet, uFall1, uFlash, uNight; uniform vec3 uTint1, uPhotoLight; uniform vec4 uSeason;
         ${NOISE}
         ${ATMOS}
         ${BOUNCE}
@@ -120,7 +122,7 @@ export class FarWood {
           vec2 push = treeWind(iPos.xz, h, seed, gu, leafy) * bend; float k = min(1.0, 9.0 / h);
           p += vec3(sin(t + p.z * 7.0 + p.y * 5.0), 0.7 * sin(t * 1.3 + p.x * 9.0 + 2.0), sin(t * 0.9 + p.x * 8.0 + 1.0)) * (0.0016 + 0.0062 * gu) * out_ * leafy;
           p += vec3(sin(t * 5.3 + p.z * 61.0 + p.y * 47.0), sin(t * 6.1 + p.x * 53.0), 0.0) * aCol.a * (0.0008 + 0.0028 * gu) * k * leafy;
-          vec3 w = iPos.xyz + p * h; w.xz += push; w.y -= dot(push, push) / max(h, 3.0) * 0.5; vUv = uv; vA = vec4(aCol.a > 0.5 ? aCol.rgb * 2.0 : aCol.rgb * aCol.rgb, aCol.a); vN = n; vGain = gainOf(uTint1, uFall1, iCol, 0.0) * turned(gu, uFall1); lightAt(iPos.xz, vL0, vL1); vHz = hazeAt(w); vF = vec3(fade, max(n4.w, 0.0), uFall1 > 0.5 ? uSeason.y : 0.0);
+          vec3 w = iPos.xyz + p * h; w.xz += push; w.y -= dot(push, push) / max(h, 3.0) * 0.5; vUv = uv; vA = vec4(aCol.a > 0.5 ? aCol.rgb * 2.0 : aCol.rgb * aCol.rgb, aCol.a); vN = n; vGain = gainOf(uTint1, uFall1, iCol, 0.0) * turned(gu, uFall1); lightAt(iPos.xz, vL0, vL1);${CITY ? ` vL0 = vL0 * 1.5 + vec3(1.0, 0.70, 0.40) * uNight;` : ''} vHz = hazeAt(w); vF = vec3(fade, max(n4.w, 0.0), uFall1 > 0.5 ? uSeason.y : 0.0);
           gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
         }`,
       fragmentShader: /* glsl */`
@@ -141,7 +143,7 @@ export class FarWood {
     return new THREE.ShaderMaterial({ uniforms: this.uni, side: THREE.DoubleSide,
       vertexShader: /* glsl */`
         attribute vec4 iPos; attribute vec4 iCol; attribute vec4 iKind;
-        uniform float uNear, uReach, uHalf[${N}], uRow[${N}], uFall[${N}], uWet, uFlash; uniform vec3 uTint[${N}]; uniform vec3 uPhotoLight; uniform vec4 uSeason;
+        uniform float uNear, uReach, uHalf[${N}], uRow[${N}], uFall[${N}], uWet, uFlash, uNight; uniform vec3 uTint[${N}]; uniform vec3 uPhotoLight; uniform vec4 uSeason;
         ${NOISE}
         ${ATMOS}
         ${BOUNCE}
@@ -164,7 +166,7 @@ export class FarWood {
           vec3 w = c + R * position.x * hw * h * wide + U * yy * 0.62 * h + D * min(hw * h * 0.6, 5.0); float gu = gust(iPos.xz);
           if (d < 1300.0) { vec2 push = treeWind(iPos.xz, h, seed, gu, uFall[k] > 0.5 ? 1.0 : 0.62); float t01 = clamp((w.y - iPos.y) / h, 0.0, 1.2); w.xz += push * (row > 1.5 ? 0.8 : t01 * mix(1.0, t01, 0.5)); }      // (the same gust that moves the close ones)
           vR = R * flip; vU = U; vD = D;
-          vGain = gainOf(uTint[k], uFall[k], iCol, smoothstep(0.45, 1.0, d / uReach)) * turned(gu, uFall[k]); lightAt(iPos.xz, vL0, vL1);
+          vGain = gainOf(uTint[k], uFall[k], iCol, smoothstep(0.45, 1.0, d / uReach)) * turned(gu, uFall[k]); lightAt(iPos.xz, vL0, vL1);${CITY ? ` vL0 = vL0 * 1.5 + vec3(1.0, 0.70, 0.40) * uNight;` : ''}
           vHz = hazeAt(c); vF = vec3(1.0 - inn, outer, uFall[k] > 0.5 ? uSeason.y : 0.0);
           gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
         }`,

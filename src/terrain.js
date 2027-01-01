@@ -1,6 +1,6 @@
 import { groundTex, GROUND_PARS, GROUND_READ, GROUND_LAY } from './ground.js';
 import * as THREE from 'three';
-import { MAP, height, WATER_Y, WATERS, waterMask, PHOTO, CHAPTER } from './world.js';
+import { MAP, height, WATER_Y, WATERS, waterMask, PHOTO, CHAPTER, CORE, OWN_LAND } from './world.js';
 import { SHADOW, NOISE_TEX as NOISE, ATMOS, WIND, BOUNCE, BNC } from './glsl.js';
 import { snowMaterial } from './northlight.js';
 import { compressBitmap, compressorBroken } from './texcomp.js';
@@ -83,11 +83,11 @@ function makeMaterial(uniforms, photoTex) {
   if (CHAPTER === 'lapland' && photoTex) return snowMaterial(uniforms, photoTex);
   const u = photoTex ? Object.assign({}, uniforms, {
     uPhoto: { value: photoTex },
-    uPhotoRect: { value: new THREE.Vector4(PHOTO.x0, PHOTO.z0, PHOTO.w, PHOTO.h) },
+    uPhotoRect: { value: new THREE.Vector4(PHOTO.x0, PHOTO.z0, PHOTO.w, PHOTO.h) }, uCore: { value: CORE.map((c) => new THREE.Vector4(...c)) }, uOwn: { value: OWN_LAND.map((c) => new THREE.Vector4(...c)) },
   }) : uniforms;
   return new THREE.ShaderMaterial({
     uniforms: u,
-    defines: photoTex ? { USE_PHOTO: '' } : {},
+    defines: photoTex ? { USE_PHOTO: '', ...(CORE.length ? { GW_CORE: CORE.length } : {}), ...(OWN_LAND.length ? { GW_OWN: OWN_LAND.length } : {}) } : {},
     vertexShader: /* glsl */ `
       varying vec3 vW; varying vec3 vN; varying float vCs; varying vec4 vBnc;
       ${NOISE}
@@ -101,6 +101,12 @@ function makeMaterial(uniforms, photoTex) {
     fragmentShader: /* glsl */ `
       precision highp float;
       varying vec3 vW; varying vec3 vN; varying float vCs; varying vec4 vBnc;
+      #ifdef GW_CORE
+      uniform vec4 uCore[GW_CORE]; uniform sampler2D uCgRoad, uCgDet, uCgShore; uniform float uNight;
+      #endif
+      #ifdef GW_OWN
+      uniform vec4 uOwn[GW_OWN];
+      #endif
       ${BNC}
       #ifdef USE_PHOTO
       uniform sampler2D uPhoto; uniform vec4 uPhotoRect;
@@ -144,6 +150,12 @@ function makeMaterial(uniforms, photoTex) {
       #endif
       vec3 lin(vec3 c){ return pow(c, vec3(2.2)); }
       void main(){
+      #ifdef GW_OWN
+        if (vW.y > 9.0) for (int i = 0; i < GW_OWN; i++) if (vW.x > uOwn[i].x && vW.z > uOwn[i].y && vW.x < uOwn[i].z && vW.z < uOwn[i].w) discard;
+      #endif
+      #ifdef GW_CORE
+        for (int i = 0; i < GW_CORE; i++) if (vW.x > uCore[i].x && vW.z > uCore[i].y && vW.x < uCore[i].z && vW.z < uCore[i].w) discard;      // the city's own ground lies here
+      #endif
         vec3 n = normalize(vN);
         float h = vW.y;
         float slope = 1.0 - n.y;
@@ -559,6 +571,26 @@ function makeMaterial(uniforms, photoTex) {
           col *= 1.0 - 0.35 * puddle;
         }
         }
+        #ifdef GW_CORE
+        // the town beyond the surveyed part: tarmac with its kerbs and lines, paving, lawns and quay walls take over from the blurred photo, which only says what lies where
+        vec3 cgGlow = vec3(0.0); {
+          vec2 q = vW.xz; float ny = normalize(vN).y, sd = (texture2D(uCgRoad, (q + 3000.0) / 6000.0).r * 255.0 - 128.0) / 14.0, px = max(length(dFdx(q)), length(dFdy(q))), fine = 1.0 - smoothstep(0.10, 0.5, px), lv = smoothstep(0.86, 0.965, ny) * smoothstep(75.0, 45.0, vW.y);
+          vec3 br = pow(texture2D(uPhoto, (q - uPhotoRect.xy) / uPhotoRect.zw, 2.0).rgb, vec3(2.2)); float l0 = max(dot(br, vec3(0.3, 0.59, 0.11)), 0.004), leaf = max(smoothstep(0.0, 0.020, br.g - max(br.r, br.b)), smoothstep(0.545, 0.575, vnoise(q * 0.021 + 60.0) * 0.8 + vnoise(q * 0.11) * 0.2) * smoothstep(-3.0, -6.0, sd) * 0.95), big = vnoise(q * 0.045), mid = vnoise(q * 0.31 + 7.0);
+          vec4 A = texture2D(uCgDet, q / 3.2), B = texture2D(uCgDet, mat2(0.829, 0.559, -0.559, 0.829) * q / 11.7);
+          if (lv > 0.01) {
+            // squares and yards: panels of cast concrete by the water, small blocks by the roads
+            float blk = smoothstep(-9.0, -4.0, sd); vec2 S = mix(vec2(3.6), vec2(0.60, 0.30), step(0.5, blk)), t = q / S; t.x += 0.5 * mod(floor(t.y), 2.0) * step(0.5, blk); vec2 f = abs(fract(t) - 0.5), id = floor(t); float jn = max(smoothstep(0.5 - (0.02 + px) / S.x, 0.5, f.x), smoothstep(0.5 - (0.02 + px) / S.y, 0.5, f.y)) * (1.0 - smoothstep(0.12, 0.45, px / S.y)), tone = clamp(pow(l0 / 0.18, 0.40), 0.62, 1.45);
+            vec3 pave = mix(vec3(0.235, 0.230, 0.218), vec3(0.205, 0.185, 0.168), blk * step(0.45, vnoise(q * 0.021))) * tone * (0.78 + 0.26 * big + 0.20 * mid) * (0.90 + 0.20 * hash12(id) * fine) * (1.0 - 0.24 * jn) * exp((A.a - 0.5) * 1.3 * fine + (B.r - 0.5) * 0.7); pave *= 1.0 - 0.30 * smoothstep(0.62, 0.86, vnoise(q * 0.13 + 41.0) * 0.6 + vnoise(q * 0.9) * 0.4);
+            vec3 lawn = mix(vec3(0.040, 0.072, 0.020), vec3(0.085, 0.098, 0.036), vnoise(q * 0.06 + 5.0)) * (0.72 + 0.60 * mid) * exp((A.g - 0.5) * 2.4 * fine + (B.g - 0.5) * 1.2);
+            col = mix(col, mix(pave, lawn, leaf), lv * mix(0.90, 0.60, smoothstep(500.0, 2200.0, camD)));
+          }
+          { float on = smoothstep(-max(0.14, px), max(0.14, px), sd) * smoothstep(0.62, 0.80, ny), kb = smoothstep(-0.34 - px, -0.30, sd) * (1.0 - smoothstep(-0.04, 0.04 + px, sd)) * smoothstep(0.7, 0.9, ny) * fine; vec3 tar = vec3(0.060, 0.060, 0.061) * (0.80 + 0.34 * big + 0.20 * mid) * exp((A.r - 0.5) * 1.1 * fine + (B.r - 0.5) * 0.5); tar *= mix(0.72, 1.0, smoothstep(0.02, 0.75, sd));
+            float ln = (1.0 - smoothstep(0.05, 0.05 + px, abs(sd - 0.42))) + (1.0 - smoothstep(0.05, 0.05 + px, abs(sd - 0.68))); tar = mix(tar, vec3(0.44, 0.28, 0.03) * (0.6 + 0.5 * mid), clamp(ln, 0.0, 1.0) * (1.0 - smoothstep(0.15, 0.6, px)) * step(0.34, vnoise(q * 0.018 + 3.0))); col = mix(col, tar, on); col = mix(col, vec3(0.30, 0.295, 0.28) * (0.85 + 0.25 * mid), kb * 0.9); }
+          // where the land goes down to the sea: a wall of laid stone, dark and green below the tide mark
+          { float wl = (1.0 - smoothstep(0.80, 0.95, ny)) * smoothstep(16.5, 14.2, vW.y); if (wl > 0.01) { float al = abs(vN.x) > abs(vN.z) ? q.y : q.x; vec2 t = vec2(al / 1.5, vW.y / 0.62); t.x += 0.5 * mod(floor(t.y), 2.0); vec2 f = abs(fract(t) - 0.5); float j = max(smoothstep(0.44, 0.49, f.x), smoothstep(0.40, 0.48, f.y)) * fine; vec3 st = vec3(0.17, 0.165, 0.15) * (0.62 + 0.55 * hash12(floor(t)) * fine + 0.3 * mid) * (1.0 - 0.55 * j); st = mix(st, vec3(0.022, 0.034, 0.018), smoothstep(12.9, 11.9, vW.y + 0.5 * (mid - 0.5))); col = mix(col, st, wl); } }
+          if (uNight > 0.02) { float g = textureLod(uCgShore, (q + 3000.0) / 6000.0, 0.0).b; cgGlow = (col * 1.35 + 0.012) * mix(vec3(0.95, 0.86, 0.72), vec3(0.84, 0.92, 1.0), 0.85 * smoothstep(0.50, 0.60, vnoise(q * 0.0045 + 9.0))) * uNight * (g * 1.5 + 0.10 * lv); }
+        }
+        #endif
         light = uPhotoLight * (0.68 + 0.5 * sun) * (1.0 - 0.38 * cs);
         // the buildings' own shadows (city maps): the photo keeps its sky light, loses the sun
         float shG = sunShadow(vW + vec3(0.0, 0.5, 0.0), 0.0004);
@@ -604,6 +636,9 @@ function makeMaterial(uniforms, photoTex) {
         }
         #endif
         vec3 c = col * light;
+        #ifdef GW_CORE
+        c += cgGlow;
+        #endif
         #ifdef USE_PHOTO
         if (uWet > 0.01) {      // wet ground is smooth ground: toward the horizon it shows the sky, puddles show it everywhere, trembling under the drops
           vec3 wv = normalize(cameraPosition - vW), wn = n; float nv = max(dot(wn, wv), 0.0);

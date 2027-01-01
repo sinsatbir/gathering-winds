@@ -12,7 +12,7 @@ export class Meteors {
   constructor(o) {
     Object.assign(this, o); this.next = 75; this.f = null; this.done = false; this.plumes = [];
     const fire = 'void main(){ float e = 1.0 - vS.x * vS.x, h = vS.z; gl_FragColor = vec4((vec3(1.0, 0.93, 0.8) * pow(e, 6.0) * h * h * 3.0 + vec3(1.0, 0.45, 0.12) * e * e * h * h * 1.5 + vec3(0.7, 0.16, 0.04) * e * h * 0.5) * uA, 1.0); }';
-    this.trail = new o.Strip(o.scene, 26, fire); this.wake = new o.Strip(o.scene, 26, 'void main(){ float e = 1.0 - vS.x * vS.x; gl_FragColor = vec4(vec3(0.42, 0.37, 0.33), e * e * vS.z * uA * 0.5); }'); this.wake.mat.blending = THREE.NormalBlending; this.wake.m.renderOrder = 5;
+    this.trail = new o.Strip(o.scene, 26, fire); this.wake = new o.Strip(o.scene, 26, 'void main(){ float e = 1.0 - vS.x * vS.x; gl_FragColor = vec4(vec3(0.78, 0.71, 0.66), e * e * vS.z * uA * 0.34); }'); this.wake.mat.blending = THREE.NormalBlending; this.wake.m.renderOrder = 5;
     const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), q = x.createRadialGradient(64, 64, 0, 64, 64, 64); for (const [k, v] of [[0, 'rgba(255,252,240,1)'], [0.12, 'rgba(255,232,180,0.95)'], [0.35, 'rgba(255,150,60,0.32)'], [1, 'rgba(255,90,20,0)']]) q.addColorStop(k, v); x.fillStyle = q; x.fillRect(0, 0, 128, 128); const map = new THREE.CanvasTexture(c);
     const spr = () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false })); s.visible = false; s.renderOrder = 8; o.scene.add(s); return s; }; this.head = spr(); this.flash = spr();
     for (let k = 0; k < 2; k++) this.plumes.push(this._plume(k));

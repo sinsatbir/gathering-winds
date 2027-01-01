@@ -136,9 +136,17 @@ export class Radar {
         if (d < RANGE) { const an = Math.atan2(y1 - y0, x1 - x0); arrow(g, (x0 + x1) / 2, (y0 + y1) / 2, an, 5 * dpr, 'rgba(190,225,255,0.75)'); }
       }
     }
+    // the winds down the side streets: thin
+    g.lineWidth = 1.2 * dpr; g.strokeStyle = 'rgba(190, 225, 255, 0.34)';
+    for (const D of DRAFTS) {
+      if (!D.side) continue; g.beginPath(); let first = true, on = false;
+      for (let k = 0; k < D.pts.length; k += 4) { const [x, y, d] = P(D.pts[k][0], D.pts[k][1]); if (d > RANGE) { first = true; continue; } if (first) g.moveTo(x, y); else g.lineTo(x, y); first = false; on = true; }
+      if (on) g.stroke();
+    }
     // canyon drafts: warm gold, with the flow arrow near the mouth
     g.lineWidth = 3 * dpr; g.strokeStyle = 'rgba(255, 214, 140, 0.7)';
     for (const D of DRAFTS) {
+      if (D.side) continue;
       g.beginPath(); let first = true, on = false;
       for (let k = 0; k < D.pts.length; k += 3) {
         const [x, y, d] = P(D.pts[k][0], D.pts[k][1]);

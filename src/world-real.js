@@ -6,6 +6,7 @@
 // Game coordinates: x = east - 2'619'500 m, z = 1'154'500 - north (north is -z).
 // 1 unit = 1 metre; heights are relative to the lowest point of the map.
 
+import { placed } from './chapter.js';
 import { fetchBlob } from './teximg.js';
 
 let DIR = 'data/kander/';
@@ -34,13 +35,13 @@ function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = 
 
 // over: another route and name on the same land (First Flight)
 export async function load(chapter = 'kander', over = null) {
-  DIR = `data/${chapter}/`;
+  DIR = placed(`data/${chapter}/`);
   const meta = await fetchData('meta.json', 'json'); if (over) Object.assign(meta, over);
   // on the published page, big photo files live in the artifact's asset store: blobs.json maps them
   let blobs = null;
   try { const r = await fetch(new URL(DIR + 'blobs.json', document.baseURI)); if (r.ok) blobs = await r.json(); } catch (e) { /* none: plain files */ }
   // the finer pictures of the full version (meta.hq, not in the online artifact), for computers with a graphics card of their own
-  const HQ = !!meta.hq && (() => { try { const gl = document.createElement('canvas').getContext('webgl2'), x = gl.getExtension('WEBGL_debug_renderer_info'), r = x ? String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL)) : '', big = gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 16384, lc = gl.getExtension('WEBGL_lose_context'); if (lc) lc.loseContext(); return big && !/Intel(?!.*Arc)|Radeon\(TM\) Graphics|Radeon Graphics|Vega \d|Mali|Adreno|PowerVR|swiftshader|llvmpipe|basic render|software/i.test(r) && !matchMedia('(pointer: coarse)').matches; } catch (e) { return false; } })();
+  const HQ = !!meta.hq && ((() => { try { const gl = document.createElement('canvas').getContext('webgl2'), x = gl.getExtension('WEBGL_debug_renderer_info'), r = x ? String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL)) : '', big = gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 16384, lc = gl.getExtension('WEBGL_lose_context'); if (lc) lc.loseContext(); return big && !/Intel(?!.*Arc)|Radeon\(TM\) Graphics|Radeon Graphics|Vega \d|Mali|Adreno|PowerVR|swiftshader|llvmpipe|basic render|software/i.test(r) && !matchMedia('(pointer: coarse)').matches; } catch (e) { return false; } })());
   const { cols, rows, cell } = meta;
   const { raw, lake } = await decodeTerrain(cols, rows, meta.lakeStep || 100, blobs && blobs.terrain ? new URL(blobs.terrain, document.baseURI).href : null);
   const H = new Float32Array(raw.length);
@@ -139,7 +140,9 @@ export async function load(chapter = 'kander', over = null) {
     }
   }
   if (meta.warm) { THERMALS.length = 0; meta.warm.forEach((s, k) => { const p = at(s), off = side(k) * 45; THERMALS.push({ x: p.x - p.tz * off, z: p.z + p.tx * off, r: 130, top: 520 }); }); }      // First Flight: columns of warm air right on the way
-  const LONE_SPOTS = [];
+  const LONE_SPOTS = [], LINE = meta.line || null;      // line: the way itself with its heights, [x, z, y, how low over a street: 1, open air: 0] every few metres (Hong Kong, tools/hongkong_route.py)
+  if (LINE) for (let k = 30, n = 0; k < LINE.length - 45; k += Math.round(520 / (LENGTH / LINE.length)), n++) { const p = LINE[k], q = LINE[k + 1], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, o = side(n) * (p[3] ? 3 : 14); LONE_SPOTS.push({ x: p[0] - (q[1] - p[1]) / l * o, z: p[1] + (q[0] - p[0]) / l * o, y: p[2] + (p[3] ? 3 : 6), r: p[3] ? 4 : 18 }); }
+  else
   for (let s = 350, k = 0; s < LENGTH - 300; s += 640, k++) {
     const p = at(s);
     const g0 = height(p.x, p.z);
@@ -152,11 +155,12 @@ export async function load(chapter = 'kander', over = null) {
   // flying area (meta.corridor) turns the flock firmly back at its edge, where the fog closes in
   const COR = meta.corridor || 0;
   const HALF = COR ? COR - 250 : 3000;
+  const LINE_ = !!meta.line;
   function boundsPush(x, z) {
     const n = nearest(x, z);
     const kRoute = COR ? smooth(HALF, COR + 50, n.d) : meta.free ? 0 : smooth(HALF, HALF + 700, n.d) * 0.7;
-    const kEdge = Math.max(smooth(MAP.x1 - 450, MAP.x1 - 250, x), smooth(MAP.x0 + 450, MAP.x0 + 250, x),
-      smooth(MAP.z0 - 450, MAP.z0 - 250, z), smooth(MAP.z1 + 450, MAP.z1 + 250, z));
+    const e0 = LINE_ ? 190 : 450, e1 = LINE_ ? 90 : 250, kEdge = Math.max(smooth(MAP.x1 - e0, MAP.x1 - e1, x), smooth(MAP.x0 + e0, MAP.x0 + e1, x),
+      smooth(MAP.z0 - e0, MAP.z0 - e1, z), smooth(MAP.z1 + e0, MAP.z1 + e1, z));
     const ahead = at(n.s + (COR ? 150 : 400));
     return { k: Math.max(kRoute, kEdge), heading: Math.atan2(ahead.x - x, -(ahead.z - z)) };
   }
@@ -172,8 +176,8 @@ export async function load(chapter = 'kander', over = null) {
       return { name: d.name, pts: d.pts, cum, len: cum[cum.length - 1] };
     }),
     LANE_LINES, THERMALS, LONE_SPOTS, boundsPush, inArea, FREE: !!meta.free, CORRIDOR: COR, CLOUD_WALL: meta.wall || null, EDGE_FOG: !!meta.edgeFog, progress, ROUTE_LENGTH: LENGTH, nearRoute, ROUTE: R, LIVING: !meta.features || !!meta.features.living,
-    RIVERS: meta.rivers || [], FEATURES: meta.features || null, ORIGIN: meta.origin || [2619500, 1159500], BASE: meta.base, AT: at, TREE_BLUE: meta.treeBlue, TREE_CONIFER: meta.treeConifer,
-    CEIL: meta.range + 1200, SUN: [0.35, 0.75, 0.56], ARRIVE_GATE: 0, FLOW: 'lake',
+    LINE, WINDS: meta.winds || null, SIGHTS: meta.sights || null, RIVERS: meta.rivers || [], FEATURES: meta.features || null, ORIGIN: meta.origin || [2619500, 1159500], BASE: meta.base, AT: at, TREE_BLUE: meta.treeBlue, TREE_CONIFER: meta.treeConifer,
+    CEIL: meta.ceil || meta.range + 1200, CORE: meta.core || null, OWN_LAND: meta.land || null, SUN: [0.35, 0.75, 0.56], ARRIVE_GATE: 0, FLOW: 'lake',
     PHOTO: {
       x0: X0, z0: Z0, w: meta.tilesX * 1000, h: meta.tilesZ * 1000, hq: HQ, overview: blobs && blobs.overview ? blobs.overview : DIR + (HQ ? 'hq/' : '') + meta.overview,
       groundA: blobs && blobs.groundA ? blobs.groundA : DIR + (HQ ? 'hq/' : '') + 'ground_a.webp', hiBase: DIR + 'tiles_hi/', prefetch: !!meta.prefetch, hedgesUrl: blobs && blobs.hedges ? blobs.hedges : DIR + 'hedges.bin', defencesUrl: DIR + 'defences.json', sceneUrl: DIR + 'scene.json', light: meta.photoLight || 1,

@@ -2,10 +2,11 @@
 // ridge or down along the water as the land asks, and sets it down before the mouth of the next, so that a flock left to the
 // wind reaches the end of the map by itself. Steering, climbing or diving takes you out of one at any time.
 // And whoever has been far from the route for a while finds a wind rising ahead that knows the way back.
-import { AT, ROUTE_LENGTH, DRAFTS, draftAt, groundAt, waterMask, CEIL, CHAPTER_FREE, progress } from './world.js';
+import { peakWind } from './lifts.js';
+import { AT, ROUTE_LENGTH, DRAFTS, draftAt, groundAt, waterMask, CEIL, CHAPTER_FREE, progress, LINE, SIGHTS, WINDS } from './world.js';
 
 const STEP = 25, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), sst = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const NAMES = { up: 'Rising wind', down: 'Down with the wind', level: 'River of air', back: 'The wind that knows the way' };
+const NAMES = { up: 'Rising wind', down: 'Down with the wind', level: 'River of air', back: 'The wind that knows the way', city: 'The wind between the towers', street: 'A wind down the street', peak: 'The wind to the Peak' };
 
 // heights for a path of [x, z] points: aglAt(i, n) metres over the highest ground near by, never steeper than a bird can ride
 function heights(xz, aglAt, slope = 0.3) {
@@ -43,7 +44,14 @@ export class Currents {
   _at(s) { let x = 0, z = 0, c = 0; for (let k = -3; k <= 3; k++) { const w = 4 - Math.abs(k), p = AT(clamp(s + k * 60, 0, ROUTE_LENGTH)); x += p.x * w; z += p.z * w; c += w; } const p = AT(s), o = 55 * Math.sin(s / 830 + 0.6); return [x / c - p.tz * o, z / c + p.tx * o]; }
 
   build(solids, end = 1000) {
-    if (!this.ok || this.built) return; this.built = true; const L = ROUTE_LENGTH - end; let s = 420, k = 0, a1 = 130;
+    if (!this.ok || this.built) return; this.built = true;
+    // a way that was laid out by hand (through streets, past the sights): one wind from the start to the end
+    if (LINE) { const D = make(NAMES.city, LINE, LINE.map((p) => p[2]), { s0: 0, s1: ROUTE_LENGTH, i: 0, line: true, half: 26, low: LINE.map((p) => p[3]) }); this.route.push(D); DRAFTS.push(D);
+      // and winds down the other streets, under their footbridges, for whoever leaves the way and lets go
+      for (const W of WINDS || []) DRAFTS.push(make(NAMES.street, W, W.map((p) => p[2]), { line: true, side: true, half: 5, low: W.map((p) => p[3]) }));
+      const up = peakWind(); if (up) DRAFTS.push(make(NAMES.peak, up, up.map((p) => p[2]), { line: true, side: true, half: 9, low: up.map(() => 0) }));
+      return; }
+    const L = ROUTE_LENGTH - end; let s = 420, k = 0, a1 = 130;
     while (s < L - 700) {
       const len = Math.min(L - s, 1700 + 620 * Math.abs(Math.sin(k * 2.4 + 1))), n = Math.max(8, Math.round(len / STEP)), xz = []; for (let i = 0; i <= n; i++) xz.push(this._at(s + len * i / n));
       // down over water and through the valleys, up and over where the land rises ahead
@@ -56,7 +64,7 @@ export class Currents {
   }
 
   // where a flock that is left alone should drift to: the draft ahead of it (its mouth, or a little further along it)
-  ahead(s) { for (const D of this.route) if (D.s1 > s + 260) { const u = Math.max(0, (s + 320 - D.s0) / (D.s1 - D.s0)); return { D, ...draftAt(D, u * D.len) }; } return null; }
+  ahead(s, d = 0) { if (LINE) { const D = this.route[0], r = D.len / ROUTE_LENGTH; return s > ROUTE_LENGTH - 60 ? null : { D, ...draftAt(D, s * r + clamp(d * 1.3, 36, 260)) }; } for (const D of this.route) if (D.s1 > s + 260) { const u = Math.max(0, (s + 320 - D.s0) / (D.s1 - D.s0)); return { D, ...draftAt(D, u * D.len) }; } return null; }
 
   // a wind rises before a flock that has lost its way, and leads back to the route a good way on
   // (among mountains that hang in the air it may take a few tries to find a way through)
@@ -82,8 +90,10 @@ export class Currents {
     else if (this.lost > 24 && !this.rest) { const B = this._rescue(A, s, d, solids); if (B) { this.back = B; DRAFTS.push(B); this.toast('A wind is rising that knows the way back'); this.lost = 10; } else this.rest = 3; }
     A.wind = null;
     if (A.draft || busy || this.idle < 2.2) return null; if (this.back) return (A.wind = { ...draftAt(this.back, 40), D: this.back });
-    if (d > far) return null; return (A.wind = this.ahead(s));
+    if (d > far) return null; return (A.wind = this.ahead(s, d));
   }
+  // the name of what comes into view, once for each place
+  sight(A) { if (!SIGHTS) return null; this.seen = this.seen || new Set(); for (let i = 0; i < SIGHTS.length; i++) { const q = SIGHTS[i]; if (!this.seen.has(i) && Math.hypot(A.pos.x - q[0], A.pos.z - q[1]) < q[2]) { this.seen.add(i); return q; } } return null; }
   // back at the start of the map
-  reset() { if (this.back) { DRAFTS.splice(DRAFTS.indexOf(this.back), 1); this.back = null; } this.lost = this.rest = this.idle = 0; }
+  reset() { this.seen = null;  if (this.back) { DRAFTS.splice(DRAFTS.indexOf(this.back), 1); this.back = null; } this.lost = this.rest = this.idle = 0; }
 }

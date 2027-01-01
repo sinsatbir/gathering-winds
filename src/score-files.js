@@ -1,7 +1,7 @@
 // The files of a map's own film score (tools/score_build.py): every phrase is a small file of its own, about 0.2 MB, so a
 // slow connection only has to bring the next few seconds of music, never a whole piece. This is the first thing the page
 // asks for, ahead of the map, and the title waits for the opening phrase: the music is there when the flight begins.
-import { DATA_CHAPTER as CHAPTER } from './chapter.js';
+import { DATA_CHAPTER as CHAPTER, placed } from './chapter.js';
 
 let dec = null;
 // decoding needs no sound card and no tap on the page
@@ -32,6 +32,6 @@ export class ScoreFiles {
       .catch(() => { this.first = true; });
   }
 }
-const SCORED = ['kander', 'crater', 'normandy', 'wonders', 'lapland'];
-export const scoreFiles = SCORED.includes(CHAPTER) ? new ScoreFiles(`data/music/${CHAPTER}/`) : null;
+const SCORED = ['kander', 'crater', 'normandy', 'wonders', 'lapland', 'hongkong'];
+export const scoreFiles = SCORED.includes(CHAPTER) ? new ScoreFiles(placed(`data/music/${CHAPTER}/`)) : null;
 if (scoreFiles) scoreFiles.preload();

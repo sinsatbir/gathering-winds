@@ -349,7 +349,7 @@ export class Effects {
           // (only the ones near enough to be seen)
           if (!this.nearD || this.stT - this.nearT > 30) { this.nearT = this.stT; this.nearD = []; for (const D of DRAFTS) for (let k = 0; k < D.pts.length; k += 8) { const p = D.pts[k]; if (Math.hypot(p[0] - ax, p[1] - az) < 1100) this.nearD.push([D, D.cum[k]]); } }
           const near = this.nearD[Math.floor(this.rng() * this.nearD.length)];
-          if (near) { const D = near[0], ds = Math.max(0, Math.min(D.len, near[1] + (this.rng() - 0.5) * 260)), w = D.open ? 95 : 22; s.D = D; s.ds = ds; s.ox = (this.rng() + this.rng() - 1) * w * 0.7; s.oy = (this.rng() + this.rng() - 1) * w * 0.4; s.len = (D.open ? 26 : 14) + this.rng() * (D.open ? 44 : 22); }
+          if (near) { const D = near[0], ds = Math.max(0, Math.min(D.len, near[1] + (this.rng() - 0.5) * 260)), w = D.line && D.low[Math.floor(ds / D.len * (D.low.length - 1))] ? 9 : D.open ? 95 : 22; s.D = D; s.ds = ds; s.ox = (this.rng() + this.rng() - 1) * w * 0.7; s.oy = (this.rng() + this.rng() - 1) * w * 0.4; s.len = (D.open ? 26 : 14) + this.rng() * (D.open ? 44 : 22); }
         }
         let al = 0;
         if (s.D) {

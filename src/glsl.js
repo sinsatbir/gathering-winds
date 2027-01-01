@@ -103,6 +103,7 @@ vec4 hazeAt(vec3 wpos){ vec4 A = vec4(0.0, 0.0, 0.0, 1.0);
     w = smoothstep(0.0, 1.0, clamp(w * 1.25 + wob * 0.35, 0.0, 1.0));
     vec3 cloud = mix(mix(uHaze * 1.02, uSkyColor * 1.25, 0.45), mix(uHaze * 1.1, uSunColor * 0.27 + uSkyColor * 0.55, 0.78), 0.4 * smoothstep(0.045, 0.36, uSkyColor.g));
     if (uRoseD.w > 0.5) cloud = hz;
+    if (uWallOn > 1.5) cloud = ray.y < 0.0 ? uHaze * (1.0 - 0.1 * smoothstep(0.0, -0.3, ray.y)) : mix(uHaze, uSkyColor * vec3(0.32, 0.45, 0.65), pow(clamp(ray.y, 0.0, 1.0), 0.42));      // (the city: what fades out at the border takes just the colour of the sky behind it)
     A = mix(A, vec4(cloud, 0.0), w);
     }
   }

@@ -3,6 +3,7 @@
 // output of its own, so the game's sound can stay asleep behind it, and it keeps playing while the picture stands still.
 // It plays through the browser's media player, as any music page does: a phone then knows that music is playing, keeps it going with the
 // screen locked or another app in front, and shows it on the lock screen. (Where a browser cannot do that, through Web Audio, as the game.)
+import { placed } from './chapter.js';
 import { ScoreFiles, decode } from './score-files.js';
 import { TRACKS } from './titles.js';
 
@@ -22,7 +23,7 @@ const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 // which files a piece is made of and when each begins
 async function planOf(files, t) {
-  const F = files[t.dir] || (files[t.dir] = new ScoreFiles(`data/music/${t.dir}/`)), S = await F.load(), m = S.parts.findIndex((p) => p.id === t.id), p = S.parts[m]; let at = 0;
+  const F = files[t.dir] || (files[t.dir] = new ScoreFiles(placed(`data/music/${t.dir}/`))), S = await F.load(), m = S.parts.findIndex((p) => p.id === t.id), p = S.parts[m]; let at = 0;
   const list = p.phrases.map((q, i) => [{ k: 'phrase', m, i }, q[1], q[2], q[3]]).concat([[{ k: 'tail', m }, p.tail[1]]]).map(([e, len, cut, alone]) => { const s = { e, len, cut, at, url: alone || F.entry(e) }; at += len; return s; });
   return { F, S, list, length: at };
 }

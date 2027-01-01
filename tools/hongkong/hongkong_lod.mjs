@@ -1,0 +1,32 @@
+// Hong Kong: large parts (ground, flyovers) are cut into squares, so that only what is in view and near is drawn in full; and every part gets a plain version
+// of itself for when it is far away: the same corners, far fewer triangles (its own run of indices, "l" in city.json). Run once, after hongkong_slim.mjs
+import { MeshoptSimplifier as S } from 'meshoptimizer/simplifier';
+import fs from 'node:fs';
+const D = process.argv[2], ROUTE = process.argv[3] ? JSON.parse(fs.readFileSync(process.argv[3])) : null, C = 125; await S.ready; const J = JSON.parse(fs.readFileSync(D + '/city.json')), B = fs.readFileSync(D + '/geo.bin'), buf = B.buffer.slice(B.byteOffset, B.byteOffset + B.length), o2 = J.verts * 16, vb = [], ib = [], lb = [], parts = []; let vo = 0, io = 0, lo = 0; const by = {}, vw = [0, 0]; let far = 0;
+if (J.near) throw new Error('already done');
+// corners that differ only a little in where they face become one: fewer to work out, and ground without facets
+function weld(p, V, U, I) {
+  const n = p.v[1], N = new Int8Array(V.buffer, V.byteOffset, V.length), own = new Int32Array(n), sum = [], first = [], at = new Map(), lim = [0.93, 0.8, 0.8, 0.3][p.k];
+  for (let i = 0; i < n; i++) { const k = U[i * 8] + '|' + U[i * 8 + 1] + '|' + U[i * 8 + 2] + (p.k === 3 ? '' : '|' + U[i * 8 + 5] + '|' + U[i * 8 + 6]), x = N[i * 16 + 6], y = N[i * 16 + 7], z = N[i * 16 + 8], l = Math.hypot(x, y, z) || 1; let L = at.get(k), g = -1; if (!L) at.set(k, L = []); for (const q of L) { const s = sum[q], m = Math.hypot(...s) || 1; if ((s[0] * x + s[1] * y + s[2] * z) / m / l > lim) { g = q; break; } } if (g < 0) { g = sum.length; sum.push([0, 0, 0]); first.push(i); L.push(g); } sum[g][0] += x; sum[g][1] += y; sum[g][2] += z; own[i] = g; }
+  const W = new Uint8Array(sum.length * 16), M = new Int8Array(W.buffer); first.forEach((v, i) => { W.set(V.subarray(v * 16, v * 16 + 16), i * 16); const s = sum[i], m = Math.hypot(...s) || 1; for (let k = 0; k < 3; k++) M[i * 16 + 6 + k] = Math.round(s[k] / m * 127); });
+  const Q = []; for (let t = 0; t < I.length; t += 3) { const a = own[I[t]], b = own[I[t + 1]], c = own[I[t + 2]]; if (a !== b && b !== c && a !== c) Q.push(a, b, c); } return [W, new Uint16Array(W.buffer), Uint32Array.from(Q), sum.length];
+}
+for (const p0 of J.parts) {
+  const p = { ...p0 }, V0 = new Uint8Array(buf, p.v[0] * 16, p.v[1] * 16), [V, U, I1, n1] = weld(p, V0, new Uint16Array(buf, p.v[0] * 16, p.v[1] * 8), new Uint32Array(buf, o2 + p.i[0] * 4, p.i[1])), sets = []; p.v = [0, n1]; let I = I1; vw[0] += p0.v[1]; vw[1] += n1;
+  if (p.k === 3 || p.k === 1) { const P = new Float32Array(n1 * 3); for (let i = 0; i < n1; i++) for (let k = 0; k < 3; k++) P[i * 3 + k] = U[i * 8 + k] / 65535 * p.s[k]; I = S.simplify(I, P, 3, 0, p.k === 3 ? 0.10 : 0.06, ['ErrorAbsolute', 'LockBorder'])[0]; }
+  else if (ROUTE && I.length > 300) {      // (houses that nobody flies close to need no window sills)
+    let d = 1e9; for (let k = 0; k + 1 < ROUTE.length; k++) for (let e = 0; e <= 20; e++) { const x = ROUTE[k][0] + (ROUTE[k + 1][0] - ROUTE[k][0]) * e / 20, z = ROUTE[k][1] + (ROUTE[k + 1][1] - ROUTE[k][1]) * e / 20; d = Math.min(d, Math.hypot(Math.max(0, p.lo[0] - x, x - p.lo[0] - p.s[0]), Math.max(0, p.lo[2] - z, z - p.lo[2] - p.s[2]))); }
+    if (d > 60) { const P = new Float32Array(n1 * 3), A = new Float32Array(n1 * 2); for (let i = 0; i < n1; i++) { for (let k = 0; k < 3; k++) P[i * 3 + k] = U[i * 8 + k] / 65535 * p.s[k]; A[i * 2] = U[i * 8 + 5] / 65535 * p.us; A[i * 2 + 1] = U[i * 8 + 6] / 65535 * p.us; } I = S.simplifyWithAttributes(I, P, 3, A, 2, [30, 30], null, 0, d < 260 ? 0.06 : d < 700 ? 0.15 : 0.32, ['ErrorAbsolute', 'Permissive', 'Prune'])[0]; if (!I.length) I = I1; }
+  }
+  if (p.k !== 0 && I.length > 6000 && Math.max(p.s[0], p.s[2]) > 200) { const nx = Math.ceil(p.s[0] / C), nz = Math.ceil(p.s[2] / C), G = new Map(); for (let t = 0; t < I.length; t += 3) { const a = I[t] * 8, b = I[t + 1] * 8, c = I[t + 2] * 8, k = Math.min(nz - 1, Math.floor((U[a + 2] + U[b + 2] + U[c + 2]) / 196605 * nz)) * nx + Math.min(nx - 1, Math.floor((U[a] + U[b] + U[c]) / 196605 * nx)); let g = G.get(k); if (!g) G.set(k, g = []); g.push(I[t], I[t + 1], I[t + 2]); } for (const g of G.values()) sets.push(Uint32Array.from(g)); } else sets.push(I);
+  for (const R of sets) {
+    const map = new Int32Array(p.v[1]).fill(-1), out = [], Q = new Uint32Array(R.length), mn = [9e9, 9e9, 9e9], mx = [-1, -1, -1]; for (let i = 0; i < R.length; i++) { let m = map[R[i]]; if (m < 0) { m = map[R[i]] = out.length; out.push(R[i]); } Q[i] = m; }
+    const n = out.length, W = new Uint8Array(n * 16), P = new Float32Array(n * 3), A = new Float32Array(n * 2); out.forEach((v, i) => { W.set(V.subarray(v * 16, v * 16 + 16), i * 16); for (let k = 0; k < 3; k++) { const q = U[v * 8 + k]; mn[k] = Math.min(mn[k], q); mx[k] = Math.max(mx[k], q); P[i * 3 + k] = q / 65535 * p.s[k]; } A[i * 2] = U[v * 8 + 5] / 65535 * p.us; A[i * 2 + 1] = U[v * 8 + 6] / 65535 * p.us; });
+    const q = { ...p, v: [vo, n], i: [io, Q.length] }; if (sets.length > 1) q.b = [mn, mx].map((e) => e.map((x) => Math.round(x / 65.535) / 1000)); vo += n; io += Q.length; vb.push(Buffer.from(W.buffer)); ib.push(Buffer.from(Q.buffer)); const b = by[p.k] || (by[p.k] = [0, 0, 0]); b[0] += Q.length / 3; b[2]++;
+    if (Q.length >= 240) { const [L] = S.simplifyWithAttributes(Q, P, 3, A, 2, p.k ? [30, 30] : [3, 3], null, 0, [0.9, 0.8, 0.8, 0.8][p.k], p.k === 3 ? ['ErrorAbsolute', 'LockBorder', 'Permissive'] : ['ErrorAbsolute', 'Prune', 'Permissive']); if (L.length < Q.length * 0.7) { q.l = [lo, L.length]; lo += L.length; lb.push(Buffer.from(L.buffer, L.byteOffset, L.byteLength)); } }
+    if (Q.length >= 120 && p.k !== 3) { const [L] = S.simplifyWithAttributes(Q, P, 3, A, 2, [0.8, 0.8], null, 0, 2.6, ['ErrorAbsolute', 'Prune', 'Permissive']), m = q.l ? q.l[1] : Q.length; if (L.length && L.length < m * 0.6) { q.f = [lo, L.length]; lo += L.length; lb.push(Buffer.from(L.buffer, L.byteOffset, L.byteLength)); } }      // (and for half a kilometre away)
+    far += (q.f || q.l || q.i)[1] / 3;
+    b[1] += (q.l ? q.l[1] : Q.length) / 3; parts.push(q);
+  }
+}
+for (const q of parts) { if (q.l) q.l[0] += io; if (q.f) q.f[0] += io; } J.parts = parts; J.verts = vo; J.near = io; J.inds = io + lo; fs.writeFileSync(D + '/geo.bin', Buffer.concat([...vb, ...ib, ...lb])); fs.writeFileSync(D + '/city.json', JSON.stringify(J)); console.log('corners', vw, by, 'very far', Math.round(far), 'parts', parts.length, 'MB', (vo * 16 + J.inds * 4) / 1e6);

@@ -1,3 +1,4 @@
+import { CHAPTER } from './chapter.js';
 import * as THREE from 'three';
 import { NOISE, ATMOS } from './glsl.js';
 
@@ -254,6 +255,8 @@ export const KITE = {
     flight: C(0.14, 0.1, 0.08), prim: C(0.06, 0.05, 0.05), tail: C(0.62, 0.3, 0.14), legs: C(0.8, 0.7, 0.2), edge: 0.55, hand: 0.55, head2: C(0.72, 0.7, 0.66), mark: 0 },
   flight: { freq: 1.6, amp: 0.7, glide: [6, 10], flap: [0.8, 1.5] },
 };
+// Hong Kong's own bird of prey is the black kite: dark brown all over, a shallow fork in the tail, a pale patch under each hand
+export const BLACK_KITE = { ...KITE, label: 'Black kite', span: 1.5, tail: { ...KITE.tail, len: 0.31, w: 0.14 }, col: { ...KITE.col, body: C(0.20, 0.135, 0.085), head: C(0.34, 0.27, 0.20), beak: C(0.06, 0.06, 0.06), covert: C(0.25, 0.17, 0.11), flight: C(0.10, 0.075, 0.06), prim: C(0.05, 0.04, 0.035), tail: C(0.19, 0.125, 0.08), head2: C(0.34, 0.27, 0.20) } };
 export const DEFAULT_SPECIES = 'eagle';
 // displayed size: about 4x life for big birds; small birds are scaled up more so they still read
 // Bird size (pause menu): 'natural' draws birds at about half the classic game size, so they sit
@@ -262,15 +265,16 @@ export const DEFAULT_SPECIES = 'eagle';
 // Settings > World > Bird size: a factor from 0.12 (about life size for big birds) to 1 (the
 // classic large size); 0.55 is the default ('natural'). Older saves stored 'natural' / 'large'.
 export const BIRD_SIZE_DEFAULT = 0.55, BIRD_SIZE_MIN = 0.12, BIRD_SIZE_MAX = 1;
-let BIRD_SIZE = BIRD_SIZE_DEFAULT;
+const CITYBIRDS = CHAPTER === 'hongkong', SIZE_KEY = CITYBIRDS ? 'gw-bsize-city' : 'gw-bsize';      // between houses birds are near their real size, and that choice is kept apart
+let BIRD_SIZE = CITYBIRDS ? 0.2 : BIRD_SIZE_DEFAULT;
 try {
-  const v = localStorage.getItem('gw-bsize');
+  const v = localStorage.getItem(SIZE_KEY);
   if (v === 'large') BIRD_SIZE = 1; else if (v && !isNaN(+v)) BIRD_SIZE = Math.min(BIRD_SIZE_MAX, Math.max(BIRD_SIZE_MIN, +v));
 } catch (e) { /* storage unavailable */ }
 export const birdSizeMode = () => (BIRD_SIZE === 1 ? 'large' : 'natural');
 export function setBirdSizeMode(m) { setBirdSize(m === 'large' ? 1 : BIRD_SIZE_DEFAULT); }
 export const birdSize = () => BIRD_SIZE;
-export function setBirdSize(v) { BIRD_SIZE = Math.min(BIRD_SIZE_MAX, Math.max(BIRD_SIZE_MIN, v)); try { localStorage.setItem('gw-bsize', String(+BIRD_SIZE.toFixed(3))); } catch (e) { /* storage unavailable */ } }
+export function setBirdSize(v) { BIRD_SIZE = Math.min(BIRD_SIZE_MAX, Math.max(BIRD_SIZE_MIN, v)); try { localStorage.setItem(SIZE_KEY, String(+BIRD_SIZE.toFixed(3))); } catch (e) { /* storage unavailable */ } }
 // how many times life size the given species is drawn at the current setting (real span: spec.span m)
 export const lifeTimes = (spec) => (2 * halfSpanOf(spec)) / Math.max(0.1, spec.span);
 export const halfSpanOf = (spec) => BIRD_SIZE * 4 * (0.62 * spec.span + 0.84);
@@ -742,7 +746,7 @@ export const WING_STYLE = {
   spirit: WS(0.5, 0, 0, 0, 0, 0, 0),
 };
 export function wingStyleOf(spec) {
-  if (spec === KITE) return WING_STYLE.kite;
+  if (spec === KITE || spec === BLACK_KITE) return WING_STYLE.kite;
   if (spec.styleKey) return WING_STYLE[spec.styleKey];
   const key = Object.keys(SPECIES).find((k) => SPECIES[k] === spec);
   return WING_STYLE[key] || WS(0.52, 0.08, 0.5, 0.22, 0.04, -0.02, 0.08);

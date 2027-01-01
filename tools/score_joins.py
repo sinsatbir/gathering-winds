@@ -14,7 +14,7 @@ def decode(P, ex, extra=None):
     return out
 db = lambda x: 10 * np.log10(x + 1e-12)
 res = {}; was = []; now = []
-for m in 'kander crater normandy wonders lapland credits'.split():
+for m in 'kander crater normandy wonders lapland hongkong credits'.split():
     S = json.load(open(M + m + '/score.json')); pre = S['pre']
     for p in S['parts']:
         L = [(q[3] if len(q) > 3 else q[0], q[1]) for q in p['phrases']] + [tuple(p['tail'])]; out = []

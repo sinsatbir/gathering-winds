@@ -76,6 +76,17 @@ MAPS = dict(
         dict(id='dark-dawn', wav='Join N1 - Dark Water to Before Dawn.wav', begin=0.9, out=39.4),
         dict(id='dawn-road', wav='Join N2 - Before Dawn to The Road Inland.wav', begin=1.0, out=37.3),
     ]),
+    # Kowloon waking up at night; over the harbour into the streets of Central; the carnival; Wan Chai and the way to the goal
+    hongkong=dict(leave=[0.22, 0.48, 0.74], pieces=[
+        dict(id='windows', wav='Ten Thousand Windows.wav', bar=4.00004, at=-0.018, first=[0, 4, 8, 13, 17, 21, 25, 29, 33, 37, 41, 45, 49, 53], end=57, enter=2.0, scale=D5, chord=[293.66, 349.23, 440.00, 587.33]),
+        dict(id='canyon', wav='Canyon of Light.wav', bar=1.99997, at=0.130, first=[0, 8, 17, 25, 33, 41, 49, 57, 65, 73, 81, 89, 97, 106], end=114, enter=0.5, scale=D5, chord=[293.66, 349.23, 440.00, 587.33]),
+        dict(id='lanterns', wav='Lanterns on the Water.wav', bar=3.00003, at=1.041, first=[0, 4, 7, 11, 15, 19, 23, 26, 30, 34, 38, 42, 46, 50, 54, 58, 62, 66, 70, 74], end=78, enter=0.7, scale=F5, chord=[261.63, 349.23, 440.00, 523.25]),
+        dict(id='harbour', wav='Above the Harbour.wav', bar=3.42853, at=1.7215, first=[0] + run(3, 64, 4), end=67, enter=0, peak=11, scale=[587.33, 659.25, 880.00, 1174.66, 1318.51], chord=[293.66, 440.00, 587.33, 880.00]),
+    ], bridges=[
+        dict(id='windows-canyon', wav='Windows to Canyon.wav', begin=0.0, out=40.0, cut=42.0),
+        dict(id='canyon-lanterns', wav='Canyon to Lanterns.wav', begin=0.0, out=41.85, cut=43.4),
+        dict(id='lanterns-harbour', wav='Lanterns to Harbour.wav', begin=0.3, out=41.0, cut=42.4),
+    ]),
     # the end titles, after Lapland (played straight through by src/ending.js)
     credits=dict(leave=[], bridges=[], pieces=[dict(id='homeward', wav='Homeward - End Credits.wav', bar=2.8235, at=0.021, first=run(0, 40, 4) + run(41, 73, 4), end=73, enter=0, scale=OPEN)]),
 )

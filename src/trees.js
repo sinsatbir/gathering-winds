@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { NOISE_TEX as NOISE, ATMOS, WIND, BOUNCE, BNC } from './glsl.js';
 import { FarWood } from './farwood.js';
-import { ORIGIN, TREE_BLUE, TREE_CONIFER, BASE, CHAPTER, WATERS, waterMask } from './world.js';
+import { CITY, ORIGIN, TREE_BLUE, TREE_CONIFER, BASE, CHAPTER, WATERS, waterMask } from './world.js';
 // open sea (a water with a swell): dark patches in the photo there are not tree crowns
 const SEA_IDS = new Set((WATERS || []).filter((w) => w.look && w.look.swell).map((w) => w.id));
 
@@ -620,7 +620,7 @@ export class Trees {
     return new THREE.ShaderMaterial({
       uniforms: {
         uSunDir: u.uSunDir, uSunColor: u.uSunColor, uSkyColor: u.uSkyColor, uHaze: u.uHaze, uWallTex: u.uWallTex, uWallRect: u.uWallRect, uWallOn: u.uWallOn, uGold: u.uGold, uMistTex: u.uMistTex, uMistRect: u.uMistRect, uMistOn: u.uMistOn, uFogDensity: u.uFogDensity, uDamp: u.uDamp, uLandTex: u.uLandTex, uLandRect: u.uLandRect, uLandOn: u.uLandOn, uBncTex: u.uBncTex, uBncRect: u.uBncRect, uBncOn: u.uBncOn,
-        uNoiseTex: u.uNoiseTex, uTime: u.uTime, uCloudWind: u.uCloudWind, uCloudCover: u.uCloudCover, uPhotoLight: u.uPhotoLight,
+        uNoiseTex: u.uNoiseTex, uTime: u.uTime, uCloudWind: u.uCloudWind, uCloudCover: u.uCloudCover, uPhotoLight: u.uPhotoLight, uNight: u.uNight,
         uSeason: u.uSeason, uWet: u.uWet, uSnowLine: u.uSnowLine, uFlash: u.uFlash, uDraw: this.uDraw, uAtlas: { value: this.atlas },
       },
       side: THREE.DoubleSide,
@@ -661,7 +661,7 @@ export class Trees {
       fragmentShader: /* glsl */`
         ${NOISE}
         ${ATMOS}
-        uniform vec3 uPhotoLight; uniform vec4 uSeason; uniform float uWet; uniform float uSnowLine; uniform float uFlash; uniform sampler2D uAtlas;
+        uniform vec3 uPhotoLight; uniform vec4 uSeason; uniform float uWet, uNight; uniform float uSnowLine; uniform float uFlash; uniform sampler2D uAtlas;
         varying vec3 vW; varying vec3 vN; varying vec4 vCol; varying float vTrunk; varying float vY; varying vec2 vUv; varying float vFade; varying float vCs; varying float vLs;
         varying vec4 vB;
         ${BNC}
@@ -711,7 +711,7 @@ export class Trees {
           float sun = max(dot(n, uSunDir), 0.0);
           float cs = vCs;
           vec3 light = uPhotoLight * ((0.32 + 0.12 * n.y) * bncSky(vB, n) + 0.6 * sun * vLs * (1.0 - 0.6 * cs)) * (1.0 - 0.15 * cs) * mix(vec3(0.72, 0.8, 0.95), vec3(1.0), vLs) + uPhotoLight * bncLight(vB, n);
-          light += vec3(1.5, 1.6, 2.0) * uFlash;
+          light += vec3(1.5, 1.6, 2.0) * uFlash;${CITY ? ` light = light * 1.2 + vec3(1.5, 1.05, 0.60) * uNight * (0.35 + 0.65 * smoothstep(0.6, -0.8, n.y));` : ''}
           vec3 c = applyHaze(col * light, vW);
           gl_FragColor = vec4(c, 1.0);
           #include <tonemapping_fragment>

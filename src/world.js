@@ -3,7 +3,7 @@
 import { CHAPTER, DATA_CHAPTER } from './chapter.js';
 export { CHAPTER };
 if (globalThis.__gwProgress) globalThis.__gwProgress(0.3);
-const W = await (await import('./world-real.js')).load(['crater', 'normandy', 'wonders', 'lapland'].includes(CHAPTER) ? CHAPTER : 'kander', CHAPTER === 'school' ? { title: 'First Flight', goalName: 'Spiez Castle', route: [[1500, -10900], [2100, -10560], [2700, -10180], [3250, -9760], [3700, -9270], [3950, -8760], [3850, -8260], [3400, -7980], [2850, -8020], [2400, -8250], [2080, -7680], [1700, -7100], [1180, -6620], [560, -6380], [-120, -6470], [-680, -6900], [-980, -7500], [-980, -8150], [-740, -8780], [-430, -9400], [-220, -10050], [-250, -10700], [-377, -11300]], warm: [4100, 4700, 5500, 6300, 7100, 7900, 8700] } : null);
+const W = await (await import('./world-real.js')).load(['crater', 'normandy', 'wonders', 'lapland', 'hongkong'].includes(CHAPTER) ? CHAPTER : 'kander', CHAPTER === 'school' ? { title: 'First Flight', goalName: 'Spiez Castle', route: [[1500, -10900], [2100, -10560], [2700, -10180], [3250, -9760], [3700, -9270], [3950, -8760], [3850, -8260], [3400, -7980], [2850, -8020], [2400, -8250], [2080, -7680], [1700, -7100], [1180, -6620], [560, -6380], [-120, -6470], [-680, -6900], [-980, -7500], [-980, -8150], [-740, -8780], [-430, -9400], [-220, -10050], [-250, -10700], [-377, -11300]], warm: [4100, 4700, 5500, 6300, 7100, 7900, 8700] } : null);
 
 export const {
   NAME, CREDIT, WATER_Y, MAP, START, LAKE, FALL, height, waterMask, valleyDir, headingOf, cx,
@@ -26,7 +26,7 @@ export const ORIGIN = W.ORIGIN || [2619500, 1159500];
 export const TREE_BLUE = W.TREE_BLUE || 1.02;
 export const TREE_CONIFER = !!W.TREE_CONIFER;     // Crater Lake: hemlock, fir and pine forest, no broadleaf trees
 export const BASE = W.BASE !== undefined ? W.BASE : 440;
-export const AT = W.AT || null;
+export const AT = W.AT || null, LINE = W.LINE || null, SIGHTS = W.SIGHTS || null, WINDS = W.WINDS || null;
 // canyon drafts (city maps): 3D streams that carry the flock through a street canyon and lift it out
 export const DRAFTS = W.DRAFTS || [];
 export function draftAt(D, s) {
@@ -48,6 +48,8 @@ export const groundAt = (x, z) => Math.max(height(x, z), waterLevelAt(x, z));
 // a city map: buildings are solid. The city sets buildingH (metres above the ground at x, z, 0 where
 // there is no building) once its obstacle map has loaded; solidAt is the ground or the roof, whichever
 // is higher, for whatever must not fly through buildings (the flock, the camera, aircraft).
+export const OWN_LAND = W.OWN_LAND || [];      // and round them, where the city draws the land itself (city.js); only the sea bed is left to terrain.js
+export const CORE = W.CORE || [];      // the photographed parts of a city, which bring their own ground: [x0, z0, x1, z1] each
 export const CITY = !!(W.FEATURES && W.FEATURES.city);
 let _bh = () => 0;
 export function setBuildingHeight(fn) { _bh = fn; }
@@ -65,7 +67,11 @@ let _rc = null;
 export function setRockCollide(fn) { _rc = fn; }
 export const rockCollide = (p) => { if (_rc) _rc(p); };
 export const ROCKS = !!(W.FEATURES && W.FEATURES.rocks);
-export const solidFor = (x, z, y) => { const u = _uh(x, z); if (u > 0 && y < groundAt(x, z) + u - 2) return groundAt(x, z) + 2; return groundAt(x, z) + _bh(x, z); };
+// ships (Hong Kong): how high a ship stands at this place, and a push out of its hull
+let _st = null, _sp = null;
+export function setShips(top, push) { _st = top; _sp = push; }
+export const shipPush = (p, r) => (_sp ? _sp(p, r) : false);
+export const solidFor = (x, z, y) => { const g = groundAt(x, z), u = _uh(x, z); if (u > 0 && y < g + u - (CITY ? 1.2 : 2)) return g + (CITY ? 0 : 2); const h = g + _bh(x, z); return _st && g < 12.2 ? Math.max(h, _st(x, z)) : h; };      // (ships: only where there is water)
 
 // Local ground under a small footprint (no look-ahead: the flock may fly low between ridges).
 export function flightFloor(x, z) {

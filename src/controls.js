@@ -14,7 +14,7 @@ const DEFAULT_KEYS = {
 // preset: the ready-made layout (layout.js, PRESETS); mine: the player's own arrangement, kept while a ready-made one is in use
 const DEFAULT_TOUCH = { v: 2, show: 'auto', preset: 'console', mine: null, layout: 'pad', side: 'right', pos: null, size: 100, order: 'up', places: null };   // pos null: the layout's own spot; places: what the player has moved (layout.js)
 // other hotkeys that stay fixed (a key bound to an action stops doing these)
-export const FIXED_KEYS = { KeyF: 'stats', KeyV: 'sound', KeyT: 'tone mapping', KeyB: 'bird', KeyR: 'weather', KeyN: 'time of day', KeyZ: 'zoom in', KeyX: 'zoom out', KeyO: 'settings', KeyC: 'camera view', KeyQ: 'call something', KeyH: 'help (paused)' };
+export const FIXED_KEYS = { KeyF: 'stats', KeyV: 'sound', KeyT: 'tone mapping', KeyB: 'bird', KeyR: 'weather', KeyN: 'time of day', KeyZ: 'zoom in', KeyX: 'zoom out', KeyO: 'settings', KeyC: 'camera view', KeyQ: 'call something', KeyL: 'stuck? reset to the route', KeyY: 'HDR look', KeyI: 'photo mode', KeyH: 'help (paused)' };
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 let keys = clone(DEFAULT_KEYS), touch = { ...DEFAULT_TOUCH };

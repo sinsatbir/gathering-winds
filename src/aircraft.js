@@ -5,7 +5,9 @@
 // the air is rough for a moment (wake turbulence).
 import { bearing } from './space.js';
 import * as THREE from 'three';
-import { groundAt } from './world.js';
+import { CITY, groundAt as land, solidAt } from './world.js';
+// (in the city the ground an aircraft keeps clear of includes the towers: with a little less room over a roof than over a hill)
+const groundAt = CITY ? (x, z) => Math.max(land(x, z), solidAt(x, z) - 45, solidAt(x + 28, z) - 45, solidAt(x - 28, z) - 45, solidAt(x, z + 28) - 45, solidAt(x, z - 28) - 45) : land;
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const K = 2.4;   // drawn bigger than life, like the birds
@@ -193,6 +195,35 @@ function fighter() {
   }
   return G(...P);
 }
+// ---- the two fighters seen over Hong Kong (no markings): a big twin-engine stealth type, and a light single-engine delta; both with canards.
+const burn = (r, l) => { const g = new THREE.CylinderGeometry(r * 0.25, r, l, 20, 6, true); g.rotateX(Math.PI / 2); g.translate(0, 0, l / 2); const P = g.attributes.position, c = new Float32Array(P.count * 3); for (let i = 0; i < P.count; i++) { const k = P.getZ(i) / l, d = 0.75 + 0.25 * Math.cos(k * 19), a = Math.pow(1 - k, 1.15) * d; c.set([1.0 * a, (0.46 + 0.1 * k) * a, (0.42 * (1 - k)) * a + 0.10 * a], i * 3); } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; };
+let KIT = null; const kit = () => { if (KIT) return KIT; const m = mats(), s = (a, col) => { const q = a.clone(); q.color = new THREE.Color(col).multiplyScalar(1.35); return q; }; return (KIT = { dark: s(m.jetSkin, 0xaab2ba), darkWing: s(m.jetWing, 0xa2aab3), pale: s(m.jetSkin, 0xe2ecf4), paleWing: s(m.jetWing, 0xe0eaf2), gold: new THREE.MeshPhysicalMaterial({ color: 0x3a2c12, roughness: 0.05, metalness: 0.55, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.5 }), burn: new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.4, 2.6), vertexColors: true, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }) }); };
+const slab = (P, q, mat) => { const pos = [], idx = []; for (const p of q) pos.push(...p); idx.push(0, 1, 2, 0, 2, 3); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); g.setIndex(idx.concat([0, 2, 1, 0, 3, 2])); const N = new THREE.Vector3(...q[1]).sub(new THREE.Vector3(...q[0])).cross(new THREE.Vector3(...q[2]).sub(new THREE.Vector3(...q[0]))).normalize(); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 2, 3].flatMap(() => [N.x, N.y, N.z]), 3)); P.push([g, mat]); };
+function stealth() {
+  const m = mats(), k = kit(), P = [], both = (g, mat) => P.push([g, mat], [mirror(g), mat]);
+  // long chined nose, flat broad body, two engines side by side
+  P.push([loft([[-10.6, 0.03, 0.03, 0.0, 2], [-9.8, 0.36, 0.24, 0.02, 1.7], [-8.4, 0.80, 0.55, 0.08, 1.5], [-6.8, 1.10, 0.84, 0.14, 1.5], [-5.2, 1.34, 0.98, 0.17, 1.7], [-3.6, 1.72, 0.96, 0.14, 2.1], [-1.6, 2.20, 0.92, 0.08, 2.8], [1.4, 2.30, 0.90, 0.04, 3.0], [4.6, 2.10, 0.82, 0.02, 2.8], [7.2, 1.66, 0.66, 0.02, 2.6], [8.7, 1.42, 0.52, 0.02, 2.6]], 48, 6), k.dark]);
+  { const c = new THREE.SphereGeometry(0.5, 28, 14, 0, TAU2, 0, Math.PI / 2); c.scale(1.12, 1.24, 4.4); c.translate(0, 0.66, -6.2); P.push([c, k.gold]); }
+  // intakes: a cheek either side with a bump before a slanted mouth
+  for (const e of [1, -1]) { const c = loft([[-4.7, 0.46, 0.56, 0.0, 3.4], [-3.6, 0.52, 0.64, 0.0, 3.6], [-1.6, 0.48, 0.64, 0.0, 3.6], [1.2, 0.30, 0.50, 0.02, 3.2]], 28, 5); c.translate(e * 1.62, -0.10, 0); P.push([c, k.dark]); slab(P, [[e * 1.20, 0.36, -4.86], [e * 2.02, 0.28, -4.70], [e * 1.98, -0.52, -4.72], [e * 1.26, -0.58, -4.80]], m.dark); }
+  const w = wing(4.5, 7.6, 1.5, 5.6, 0.20, -0.03); w.translate(1.95, 0.02, -1.9); both(w, k.darkWing); const lx = wing(0.9, 4.2, 1.2, 2.7, 0.12, 0); lx.translate(1.55, 0.18, -3.4); both(lx, k.darkWing);
+  const cn = wing(2.3, 2.3, 0.75, 1.8, 0.10, 0.12); cn.translate(1.55, 0.36, -4.4); both(cn, k.darkWing); const fin = wing(2.35, 2.7, 1.25, 1.75, 0.12); fin.rotateZ(Math.PI / 2 - 0.44); fin.translate(1.72, 0.50, 5.2); both(fin, k.darkWing); const vf = wing(0.95, 1.9, 0.9, 0.95, 0.10); vf.rotateZ(-(Math.PI / 2 - 0.40)); vf.translate(1.62, -0.42, 5.9); both(vf, k.darkWing);
+  for (const e of [1, -1]) { const boom = new THREE.BoxGeometry(0.34, 0.42, 4.2); boom.translate(e * 1.86, 0.10, 6.4); P.push([boom, k.dark]); const nz = new THREE.CylinderGeometry(0.58, 0.47, 1.25, 26, 1, true); nz.rotateX(-Math.PI / 2); nz.translate(e * 0.70, 0.03, 9.1); P.push([nz, m.nozzle]); const th = new THREE.CircleGeometry(0.46, 24); th.translate(e * 0.70, 0.03, 9.0); P.push([th, m.dark]); const f = burn(0.42, 5.2); f.translate(e * 0.70, 0.03, 9.3); P.push([f, k.burn]); }
+  return G(...P);
+}
+function delta() {
+  const m = mats(), k = kit(), P = [], both = (g, mat) => P.push([g, mat], [mirror(g), mat]);
+  P.push([loft([[-8.4, 0.03, 0.03, -0.02, 2], [-7.7, 0.26, 0.26, 0.0, 2], [-6.4, 0.60, 0.62, 0.08, 2], [-5.0, 0.80, 0.90, 0.18, 2.1], [-3.4, 0.94, 1.04, 0.22, 2.2], [-1.2, 1.12, 1.02, 0.14, 2.4], [2.0, 1.12, 0.98, 0.08, 2.4], [4.8, 0.92, 0.90, 0.04, 2.1], [6.6, 0.74, 0.74, 0.03, 2]], 40, 6), k.pale]);
+  { const pt = new THREE.CylinderGeometry(0.025, 0.04, 1.3, 8); pt.rotateX(Math.PI / 2); pt.translate(0, -0.02, -8.9); P.push([pt, m.steel]); const c = new THREE.SphereGeometry(0.5, 26, 14, 0, TAU2, 0, Math.PI / 2); c.scale(1.02, 1.22, 3.9); c.translate(0, 0.74, -4.4); P.push([c, m.glass]); const fr = new THREE.TorusGeometry(0.54, 0.035, 6, 20, Math.PI); fr.translate(0, 0.74, -4.9); P.push([fr, m.dark]); }
+  // the intake under the chin
+  { const c = loft([[-4.5, 0.66, 0.42, 0.0, 3.6], [-3.2, 0.72, 0.48, 0.02, 3.6], [0.0, 0.70, 0.44, 0.10, 3.4], [3.0, 0.46, 0.30, 0.30, 3.0]], 32, 5); c.translate(0, -1.02, 0); P.push([c, k.pale]); slab(P, [[-0.58, -0.70, -4.72], [0.58, -0.70, -4.72], [0.56, -1.36, -4.54], [-0.56, -1.36, -4.54]], m.dark); }
+  const w = wing(4.1, 6.6, 0.9, 5.2, 0.20, -0.04); w.translate(0.82, -0.18, -1.5); both(w, k.paleWing); const cn = wing(1.95, 2.1, 0.5, 1.75, 0.10, 0.14); cn.translate(0.80, 0.34, -4.2); both(cn, k.paleWing); const fin = wing(2.95, 3.9, 1.25, 2.7, 0.15); fin.rotateZ(Math.PI / 2); fin.translate(0, 0.72, 2.9); P.push([fin, k.paleWing]); const vf = wing(0.85, 1.6, 0.9, 0.7, 0.08); vf.rotateZ(-(Math.PI / 2 - 0.55)); vf.translate(0.62, -0.55, 4.6); both(vf, k.paleWing);
+  const nz = new THREE.CylinderGeometry(0.62, 0.52, 1.2, 28, 1, true); nz.rotateX(-Math.PI / 2); nz.translate(0, 0.03, 7.1); P.push([nz, m.nozzle]); const th = new THREE.CircleGeometry(0.5, 24); th.translate(0, 0.03, 7.0); P.push([th, m.dark]); const f = burn(0.46, 4.6); f.translate(0, 0.03, 7.4); P.push([f, k.burn]);
+  { const tank = loft([[-2.9, 0.03, 0.03, 0, 2], [-2.0, 0.26, 0.26, 0, 2], [0.6, 0.31, 0.31, 0, 2], [2.4, 0.14, 0.14, 0, 2], [2.9, 0.03, 0.03, 0, 2]], 18, 4); tank.translate(0, -1.75, 0.6); P.push([tank, k.pale]); }
+  for (const x of [3.3, -3.3]) { const ms = new THREE.CylinderGeometry(0.075, 0.075, 2.7, 10); ms.rotateX(Math.PI / 2); ms.translate(x, -0.52, 2.9); P.push([ms, m.white]); const ns = new THREE.ConeGeometry(0.075, 0.3, 10); ns.rotateX(-Math.PI / 2); ns.translate(x, -0.52, 1.4); P.push([ns, m.dark]); const py = new THREE.BoxGeometry(0.06, 0.30, 1.1); py.translate(x, -0.34, 2.9); P.push([py, k.paleWing]); }
+  return G(...P);
+}
+const TAU2 = Math.PI * 2, OWN = { stealth, delta }, OWNK = { stealth: 0.78, delta: 0.88 };
 // a twin-engine air-rescue helicopter (fictional livery): cabin pod, tail boom, ducted tail rotor
 function helicopter() {
   const m = mats(), P = [];
@@ -247,6 +278,8 @@ const LIGHTS = {
   heli: [['nav', -1.36, 1.02, 5.85, 'red'], ['nav', 1.36, 1.02, 5.85, 'green'], ['nav', 0, 1.2, 7.55, 'white'],
     ['beacon', 0, 2.15, 1.4, 0], ['beacon', 0, -0.62, -0.5, 0.5]],
   glider: [],
+  stealth: [['nav', -6.4, 0.0, 4.4, 'red'], ['nav', 6.4, 0.0, 4.4, 'green'], ['nav', 0, 0.25, 8.6, 'white'], ['strobe', 0, 0.95, 2.6], ['beacon', 0, -0.90, 0.5, 0.3]],
+  delta: [['nav', -4.9, -0.30, 4.0, 'red'], ['nav', 4.9, -0.30, 4.0, 'green'], ['nav', 0, 3.5, 6.6, 'white'], ['strobe', 0, 1.1, 1.2], ['beacon', 0, -1.5, 0.5, 0.3]],
 };
 const NAVCOL = { red: 0xff2a1a, green: 0x2aff6a, white: 0xffffff };
 const NAVDIR = { red: [-1, 0, -0.25], green: [1, 0, -0.25], white: [0, 0, 1] };   // facing outward; -z is ahead
@@ -275,6 +308,7 @@ function addLights(m, type) {
   }
   m.userData.lights = out;
 }
+const CITY_LOOK = Array.from({ length: 19 }, (_, i) => i * 50);
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 // what a bird can hit, in model units: half-width (wingspan), half-height and half-length
 const HIT = { airliner: [19, 2.6, 20], jets: [4.6, 1.6, 7.6], heli: [5.4, 2.2, 7.6], glider: [9, 1, 4] };
@@ -296,6 +330,8 @@ const TYPES = {
 
 // seen from low behind the birds: how far ahead of them it crosses, and how much higher (m)
 const LOW = { airliner: [520, 150], jets: [330, 55], heli: [190, 38], glider: [170, 34] };
+// one of Hong Kong's two fighters by itself, lights and all, nose to -z (flypast.js)
+export const hkJet = (kind = 'delta') => { const g = new THREE.Group(), m = OWN[kind](); m.scale.setScalar(K * (OWNK[kind] || 1)); addLights(m, kind); g.add(m); g.traverse((o) => { o.frustumCulled = false; }); return g; };
 export class Aircraft {
   constructor(scene, rng) {
     this.scene = scene; this.rng = rng; this.enabled = true;
@@ -314,14 +350,16 @@ export class Aircraft {
 
   _make(type) {
     const T = TYPES[type];
-    if (!this.geos[type]) this.geos[type] = T.geo();
+    // Hong Kong's jets are its own two types, turn about
+    let kind = type; if (type === 'jets' && CITY) { this.nj = !this.nj; kind = this.jet || (this.nj ? 'stealth' : 'delta'); this.jet = null; }
+    if (!this.geos[kind]) this.geos[kind] = (OWN[kind] || T.geo)();
     const grp = new THREE.Group();
     const n = T.pair ? 2 : 1, craft = [];
     for (let i = 0; i < n; i++) {
-      const m = this.geos[type].clone(); m.scale.setScalar(K);
+      const m = this.geos[kind].clone(); m.scale.setScalar(K * (OWNK[kind] || 1));
       if (T.pair) m.position.set(i ? 34 * K : 0, i ? -6 : 0, i ? 26 * K : 0);
       if (type === 'heli') { const r = new THREE.Mesh(this.rotorGeo, this.rotorMat); r.position.set(0, 2.24, -0.6); r.userData.rotor = true; r.add(new THREE.Mesh(this.bladeGeo, this.bladeMat)); m.add(r); }
-      addLights(m, type);
+      addLights(m, kind);
       grp.add(m); craft.push(m);
     }
     grp.traverse((o) => { o.frustumCulled = false; });
@@ -362,7 +400,7 @@ export class Aircraft {
     // over in time (it climbs to clear ground ahead, but it does not fly through mountains)
     {
       const clr = CLEAR[type], climb = CLIMB[type];
-      for (let s = 0; s <= 2 * L + 600; s += 120) {
+      for (let s = 0; s <= 2 * L + 600; s += CITY ? 60 : 120) {
         const gx = x0 + dx * s, gz = z0 + dz * s, need = groundAt(gx, gz) + clr;
         if (need > y + climb * (s / sp) * 0.7) return null;
       }
@@ -402,12 +440,12 @@ export class Aircraft {
       if (!c.commit) P.y += (ty - P.y) * Math.min(1, dt * 0.6);
       // terrain clearance always wins: look ahead along the line and climb (at this aircraft's
       // real rate) to stay clear of the ground; the nose pitches up while it climbs
-      const clr = CLEAR[c.type], look = [0, 150, 350, 600, 900];
+      const clr = CLEAR[c.type], look = CITY ? CITY_LOOK : [0, 150, 350, 600, 900];
       let need = -1e9;
       for (const a of look) { const gx = P.x + c.dx * a, gz = P.z + c.dz * a; need = Math.max(need, groundAt(gx, gz) + clr * (a ? 1 : 0.8)); }
       const vy = P.y < need ? Math.min(CLIMB[c.type], (need - P.y) * 0.8 + 2) : 0;
       P.y += vy * dt;
-      if (P.y < groundAt(P.x, P.z) + clr * 0.5) P.y = groundAt(P.x, P.z) + clr * 0.5;   // never into the ground
+      { const lo = groundAt(P.x, P.z) + clr * 0.5; if (P.y < lo) P.y = CITY ? Math.min(lo, P.y + 130 * dt) : lo; }   // never into the ground
       c.pitch = (c.pitch || 0) + (Math.min(0.25, vy / Math.max(1, c.sp) * 1.2) - (c.pitch || 0)) * Math.min(1, dt * 1.5);
       c.grp.rotation.x = c.pitch;
       // and keep its line crossing the camera's view of the flock (the camera moves with the flock)
@@ -457,7 +495,7 @@ export class Aircraft {
     if (!c.jolted && flock && c.type !== 'glider') {
       const ax = A.pos.x - p.x, az = A.pos.z - p.z;
       const along = ax * c.dx + az * c.dz, across = Math.abs(ax * c.dz - az * c.dx), vy = Math.abs(A.pos.y - p.y);
-      if (along < 0 && along > -500 && across < c.T.span * K * 1.5 && vy < 160) { c.jolted = true; flock.jolt && flock.jolt(c.type === 'jets' ? 1 : 0.6); this.onWake && this.onWake(); }
+      if (along < 0 && along > -500 && across < c.T.span * K * 1.5 && vy < 160 && !(CITY && flock.anchor && (flock.anchor.agl || 0) < 60)) { c.jolted = true; flock.jolt && flock.jolt(c.type === 'jets' ? 1 : 0.6); this.onWake && this.onWake(); }
     }
     if (c.t > c.life) this._end();
   }

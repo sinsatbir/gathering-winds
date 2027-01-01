@@ -21,6 +21,7 @@ const STAGE = {
   normandy: { line: 'The storm passes. In remembrance of everyone who was there.', focus: () => GOAL, up: 45, tod: 1.013, secs: 26, weather: 'clouds', back: true, card: 18, shots: ['glide', 'crane', 'sun', 'reveal', 'top', 'orbit'] },
   wonders: { line: 'They have all come', card: 24, shots: null },
   lapland: { line: 'Home for Christmas', card: 0, shots: null },
+  hongkong: { line: 'The harbour lights up for you', focus: () => ({ x: 700, z: -1235 }), up: 105, card: 0, shots: null },
 };
 // the end titles' camera: [shot, seconds]
 const TITLES = [['crane', 17], ['sky', 15], ['orbit', 15], ['village', 17], ['flyby', 9], ['reveal', 16], ['top', 14], ['low', 15], ['sun', 13], ['crane', 18], ['orbit', 14], ['village', 16], ['sky', 16]];
