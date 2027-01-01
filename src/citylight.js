@@ -1,7 +1,7 @@
 // Light of the city at night: shared shader pieces.
 
 export const LIGHT = `
-  uniform vec3 uPhotoLight; uniform float uNight, uWet, uFlash, uLow, uEnvK; uniform sampler2D uCityEnv;
+  uniform vec3 uPhotoLight; uniform float uNight, uWet, uWetK, uFlash, uLow, uEnvK; uniform sampler2D uCityEnv;
   // haze, but a house that stands against the sky stays a shade darker than the sky, with a trace of itself
   // low cloud in wet weather: the tops of the towers stand in it, lit from the streets and by their own lamps
   vec3 inCloud(vec3 c, vec3 w) { float y = w.y + 46.0 * (vnoise(w.xz * 0.006 + uTime * vec2(0.020, 0.013)) - 0.5) + 26.0 * (vnoise(vec2(w.x + w.z, w.y * 1.6) * 0.022 - uTime * 0.035) - 0.5), k = uLow * smoothstep(185.0, 330.0, y); if (k < 0.003) return c; vec3 m = uHaze * 1.05 + vec3(0.060, 0.050, 0.062) * uNight * smoothstep(430.0, 180.0, w.y); return mix(c, m + c * 0.10 * (1.0 - k), k * 0.97); }
@@ -12,6 +12,8 @@ export const LIGHT = `
     vec3 low = mix(uHaze * 0.42, uSkyColor * 0.22, smoothstep(0.0, -0.4, up)); return mix(low, s, smoothstep(-0.10, 0.10, up)); }
   // what stands all round, from the small picture of envmap.js: sharp (0) for glass and lacquer, soft (4, 5) for brushed metal and satin paint
   vec3 envIn(vec3 r, float lod) { return uEnvK > 0.5 ? textureLod(uCityEnv, vec2(atan(r.z, r.x) * 0.15915494 + 0.5, 0.5 + 0.5 * sign(r.y) * sqrt(abs(r.y))), lod).rgb : skyOnly(r); }
+  // what the panes of a house mirror: the sky as it is, but at night only a faint, soft trace of the lights opposite, without glare and with less colour
+  vec3 paneIn(vec3 r) { vec3 s = skyOnly(r), e = envIn(r, 0.5 + 1.3 * uNight), x = max(e - s, 0.0); float m = max(x.r, max(x.g, x.b)), l = dot(x, vec3(0.3, 0.59, 0.11)); x = mix(x, vec3(l), 0.35) * 0.26 / (1.0 + 1.1 * m); return mix(e, min(e, s) + x, uNight); }
   vec3 skyIn(vec3 r) { return envIn(r, 0.0); }
   // one surface lit by all of that. metal: 0 paint, 1 bare metal (it mirrors in its own colour); rough: 0 polished .. 1 dull; coat: a clear lacquer over it
   vec3 shine(vec3 c, vec3 base, vec3 n, vec3 V, float metal, float rough, float coat, float ao) { vec3 R = reflect(-V, n); float f = pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 5.0); vec3 F = mix(vec3(0.035), base * 1.15 + 0.03, metal); F += (1.0 - F) * f * (1.0 - 0.75 * rough); c = mix(c * (1.0 - 0.72 * metal), envIn(R, 0.6 + rough * 4.6), F * ao); return mix(c, envIn(R, 0.35), clamp(coat * (0.085 + 0.88 * f) * ao, 0.0, 0.92)); }
@@ -52,7 +54,7 @@ export const SURFACE = `
     return c * uNight; }`;
 export const shared = (e) => {
   let t = {};
-  for (let n of `uSunDir.uSunColor.uSkyColor.uHaze.uWallTex.uWallRect.uWallOn.uGold.uRose.uRoseD.uMistTex.uMistRect.uMistOn.uFogDensity.uDamp.uLandTex.uLandRect.uLandOn.uTime.uNoiseTex.uCloudWind.uCloudCover.uPhotoLight.uNight.uWet.uFlash.uLow.uCityEnv.uEnvK.uShadowMap.uShadowMat.uShadowOn.uShadowTexel`.split(
+  for (let n of `uSunDir.uSunColor.uSkyColor.uHaze.uWallTex.uWallRect.uWallOn.uGold.uRose.uRoseD.uMistTex.uMistRect.uMistOn.uFogDensity.uDamp.uLandTex.uLandRect.uLandOn.uTime.uNoiseTex.uCloudWind.uCloudCover.uPhotoLight.uNight.uWet.uWetK.uFlash.uLow.uCityEnv.uEnvK.uShadowMap.uShadowMat.uShadowOn.uShadowTexel`.split(
     `.`,
   ))
     e[n] && (t[n] = e[n]);

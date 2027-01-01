@@ -3,6 +3,8 @@
 // takes you on to the next stage when you are ready. After the last stage: the end titles, over the village, with their own music.
 import * as THREE from 'three';
 import { CHAPTER, GOAL, groundAt, height } from './world.js';
+import { BIG_OK, placed } from './chapter.js';
+import { festival, christmas } from './festival.js';
 import { LANDMARKS } from './places.js';
 import { halfSpanOf } from './birds.js';
 import { ScoreFiles } from './score-files.js';
@@ -11,7 +13,7 @@ import { TIMES } from './sky.js';
 const V3 = THREE.Vector3, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const mark = (n) => LANDMARKS.find((l) => l.name === n) || GOAL;
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
-export const ORDER = ['school', 'kander', 'crater', 'normandy', 'wonders', 'lapland'];
+export const ORDER = ['school', 'kander', 'crater', 'normandy', 'wonders', 'lapland', ...(BIG_OK ? ['hongkong'] : [])];
 
 // per stage: the line under the name, what the camera shows with the birds, the hour and weather it turns to, when the card comes, the shots
 const STAGE = {
@@ -20,8 +22,8 @@ const STAGE = {
   crater: { line: 'From here you can see all the way back', focus: () => mark('Crater Lake'), up: 120, tod: 0.545, secs: 14, then: 0.578, thenSecs: 45, weather: 'clear', stars: true, card: 16, shots: ['glide', 'reveal', 'sun', 'flyby', 'sky', 'orbit'] },
   normandy: { line: 'The storm passes. In remembrance of everyone who was there.', focus: () => GOAL, up: 45, tod: 1.013, secs: 26, weather: 'clouds', back: true, card: 18, shots: ['glide', 'crane', 'sun', 'reveal', 'top', 'orbit'] },
   wonders: { line: 'They have all come', card: 24, shots: null },
-  lapland: { line: 'Home for Christmas', card: 0, shots: null },
-  hongkong: { line: 'The harbour lights up for you', focus: () => ({ x: 700, z: -1235 }), up: 105, card: 0, shots: null },
+  lapland: { line: christmas() ? 'Home for Christmas' : 'Home, under the northern lights', card: BIG_OK ? 46 : 0, shots: null },
+  hongkong: { line: festival() === 'newyear' ? 'Happy New Year! The harbour lights up for you' : festival() === 'lunar' ? 'Happy Lunar New Year! The harbour lights up for you' : 'The harbour lights up for you', focus: () => ({ x: 700, z: -1235 }), up: 105, card: 0, shots: null },
 };
 // the end titles' camera: [shot, seconds]
 const TITLES = [['crane', 17], ['sky', 15], ['orbit', 15], ['village', 17], ['flyby', 9], ['reveal', 16], ['top', 14], ['low', 15], ['sun', 13], ['crane', 18], ['orbit', 14], ['village', 16], ['sky', 16]];
@@ -92,7 +94,7 @@ export class Ending {
       camera.position.lerp(this.cam, k); this._m.lookAt(camera.position, this.look, UP); this._q.setFromRotationMatrix(this._m); camera.quaternion.slerp(this._q, k); camera.updateMatrixWorld();
     }
     if (S.card && t > S.card && !this.card && !this.credits) this._card();
-    // Lapland: when the last piece has died away, the end titles
+    // the last stage: when its music has died away, the end titles
     if (!S.card && !this.credits && !this.done) { const m = g.audio.music, quiet = !g.audio.ctx || g.audio.muted || !m || m.alt || m.done; if (this.straight || (t > 42 && quiet) || t > 95) this._titles(); }
     if (this.credits) this._scroll(dt);
   }
@@ -107,7 +109,7 @@ export class Ending {
   async _warm() {
     if (this.warmed) return; this.warmed = true;
     if (!this.next) { this.music = this.music || new TitleMusic(this.g.audio); this.music.fetchAll(); for (const id of ORDER) { const p = new Image(); p.src = `ui/still-${id}.webp`; p.decode().catch(() => {}); (this.stills || (this.stills = [])).push(p); } return; }
-    const base = `data/${this.next}/`, get = (u) => fetch(new URL(u, document.baseURI), { priority: 'low' }).then((r) => (r.ok ? r : null)).catch(() => null);
+    const base = placed(`data/${this.next}/`), get = (u) => fetch(new URL(u, document.baseURI), { priority: 'low' }).then((r) => (r.ok ? r : null)).catch(() => null);
     const drain = async (u) => { const r = await get(u); if (r) await r.arrayBuffer().catch(() => 0); };
     try {
       const F = new ScoreFiles(`data/music/${this.next}/`), s = await F.load().catch(() => null); if (s) for (const p of s.parts[0].phrases.slice(0, 2)) await drain(p[0][0] === '/' ? p[0] : F.dir + p[0]);

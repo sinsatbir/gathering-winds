@@ -176,7 +176,7 @@ export class Radar {
       if (d < RANGE * 0.97) fallIcon(g, x, y, 5.5 * dpr);
     }
     for (const L of LANDMARKS) {
-      if (L.type === 'village' || L.type === 'lake') continue;
+      if (['village', 'lake', 'area', 'water', 'street'].includes(L.type) || L.from) continue;
       const [x, y, d] = P(L.x, L.z);
       if (d < RANGE * 0.97) placeIcon(g, x, y, L.type, 4.5 * dpr);
     }
@@ -280,7 +280,7 @@ export function fallIcon(g, x, y, s) {
 }
 export function placeIcon(g, x, y, type, s) {
   g.save();
-  g.fillStyle = { castle: '#e8c9a0', peak: '#f2f2f2', lake: '#7fd3ff', village: '#ffe2a8', rock: '#c9b49a', tower: '#cfe3f2', park: '#9fe0a0', landmark: '#ffd59a', river: '#7fd3ff', whale: '#bfe8ff' }[type] || '#fff';
+  g.fillStyle = { castle: '#e8c9a0', peak: '#f2f2f2', lake: '#7fd3ff', village: '#ffe2a8', rock: '#c9b49a', tower: '#cfe3f2', park: '#9fe0a0', landmark: '#ffd59a', river: '#7fd3ff', whale: '#bfe8ff', rail: '#ffb08f' }[type] || '#fff';
   g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 1;
   g.beginPath();
   if (type === 'peak') { g.moveTo(x, y - s); g.lineTo(x + s, y + s * 0.7); g.lineTo(x - s, y + s * 0.7); }

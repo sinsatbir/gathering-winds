@@ -2,6 +2,8 @@
 // and licences, are in Settings > Credits.
 import { SPECIES, GROUPS } from './birds.js';
 import { loadSoundManifest } from './calls.js';
+import { festival, christmas } from './festival.js';
+import { CHAPTER } from './chapter.js';
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const role = (what, who) => `<div class="role"><span>${what}</span><b>${who}</b></div>`, head = (t) => `<h3>${t}</h3>`, small = (t) => `<p class="sm">${t}</p>`;
@@ -13,11 +15,13 @@ const JOURNEY = [
   ['normandy', 'Utah Beach to Carentan', 'Dark Water · Before Dawn · The Road Inland', 'Terrain and 1950s photographs IGN Géoplateforme'],
   ['wonders', 'Canyon of Wonders', 'Red Stone · River Below · Two Moons · Gate of Light', 'Grand Canyon, Bryce Canyon and Sequoia, USGS and USDA · Verdon Gorge, IGN'],
   ['lapland', 'Lapland, Christmas Eve', 'Alone · Wings · Northern Lights · Home', 'Ounas-Pallastunturi fells, National Land Survey of Finland'],
+  ['hongkong', 'Hong Kong', 'Ten Thousand Windows · Canyon of Light · Lanterns on the Water · Above the Harbour', 'Buildings, terrain and photographs © The Government of the Hong Kong SAR, Lands Department'],
 ];
 // the pieces of the score in the order of the journey, for the music player (player.js): [file name, length in seconds] (tools/score_build.py), named as above
 const PIECES = { kander: [['light', 236.3], ['falling', 238.1], ['valley', 234.4], ['wide', 239.1]], crater: [['still', 240.2], ['wind', 239.3], ['fire', 239.9], ['summit', 238.8]], normandy: [['dark', 235.0], ['dawn', 238.6], ['road', 237.3]], wonders: [['stone', 239.2], ['river', 236.9], ['moons', 236.9], ['gate', 237.4]], lapland: [['alone', 234.0], ['wings', 238.2], ['northern', 237.7], ['home', 253.8]], hongkong: [['windows', 240.0], ['canyon', 238.7], ['lanterns', 237.8], ['harbour', 238.3]] };
-const TESTING = [['hongkong', 'Hong Kong', 'Ten Thousand Windows · Canyon of Light · Lanterns on the Water · Above the Harbour', '']];      // (in the music player; not yet in the end titles)
-export const TRACKS = [...JOURNEY, ...TESTING].flatMap(([dir, place, names]) => names.split(' · ').map((name, i) => ({ id: PIECES[dir][i][0], length: PIECES[dir][i][1], name, place, dir, still: dir }))).concat({ id: 'homeward', length: 237.5, name: 'Homeward', place: 'End titles', dir: 'credits', still: 'lapland' });
+export const TRACKS = JOURNEY.flatMap(([dir, place, names]) => names.split(' · ').map((name, i) => ({ id: PIECES[dir][i][0], length: PIECES[dir][i][1], name, place, dir, still: dir }))).concat({ id: 'homeward', length: 237.5, name: 'Homeward', place: 'End titles', dir: 'credits', still: 'lapland' });
+// (Christmas is wished round Christmas only, a New Year round New Year)
+const wish = () => { const f = festival(); return christmas() && (CHAPTER !== 'hongkong' || !f) ? 'Merry Christmas' : f === 'newyear' ? 'Happy New Year' : f === 'lunar' ? 'Happy Lunar New Year' : 'Until the wind calls again'; };
 const LOGO = '<svg viewBox="40 20 110 44" aria-hidden="true"><path d="M93 28 q4 -3 7 1 q3 -4 7 -1M77 36 q4 -3 7 1 q3 -4 7 -1M109 36 q4 -3 7 1 q3 -4 7 -1M61 44 q4 -3 7 1 q3 -4 7 -1M125 44 q4 -3 7 1 q3 -4 7 -1M45 52 q4 -3 7 1 q3 -4 7 -1"/></svg>';
 
 export function titlesHTML(r) {
@@ -47,5 +51,5 @@ export function titlesHTML(r) {
   ${r.flown === false ? '' : `${head('Your flight home')}
   <p class="you">${esc(r.birds)} birds · ${esc(r.time)} in the air</p>`}
   ${small('No birds were harmed in the making of this game.')}
-  <div class="fin">${LOGO}<p>Thank you for flying</p><h2>Merry Christmas</h2></div>`;
+  <div class="fin">${LOGO}<p>Thank you for flying</p><h2>${wish()}</h2></div>`;
 }

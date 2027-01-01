@@ -1,4 +1,4 @@
-import { festival } from './festival.js';
+import { festival, newYear } from './festival.js';
 // Drone show, sky lanterns, candles on the water.
 import * as THREE from 'three';
 import { shared } from './citylight.js';
@@ -45,7 +45,7 @@ export const greet = () => festival() === 'newyear', luck = () => festival() ===
 function hail(n, e) {
   const line = (rows, W, H, k, col) => n((t) => { for (const [x, y] of V8((g) => { g.textAlign = 'center'; g.textBaseline = 'middle'; for (const [s, px, yy, sp] of rows) { g.font = `900 ${px}px Arial, Helvetica, sans-serif`; g.letterSpacing = `${sp || 0}px`; const w = g.measureText(s).width; g.save(); g.translate(W / 2, yy); if (w > W - 16) g.scale((W - 16) / w, 1); g.fillText(s, 0, 0); g.restore(); } }, W, H, e, k)) t.push([x, y + 6, 0, ...col(x, y), 0]); });
   line([['HAPPY', 112, 66, 6], ['NEW YEAR', 112, 184, 4]], 620, 250, 0.44, (x, y) => (y > 0 ? [1, 0.66, 0.16] : H8(0.93 + x / 1500, 0.95, 0.60)));
-  line([['2027', 230, 124, 8]], 640, 240, 0.44, (x, y) => H8(0.045 + (y + 50) / 1500, 1, 0.57));
+  line([[String(newYear()), 230, 124, 8]], 640, 240, 0.44, (x, y) => H8(0.045 + (y + 50) / 1500, 1, 0.57));
 }
 function fatchoy(n, e) {
   const F = '"Microsoft JhengHei","PingFang HK","Noto Sans CJK TC","Noto Sans TC","WenQuanYi Zen Hei",sans-serif', line = (rows, W, H, k, col) => n((t) => { for (const [x, y] of V8((g) => { g.textAlign = 'center'; g.textBaseline = 'middle'; for (const [s, px, yy, f] of rows) { g.font = `900 ${px}px ${f ? F : 'Arial, Helvetica, sans-serif'}`; const w = g.measureText(s).width; g.save(); g.translate(W / 2, yy); if (w > W - 16) g.scale((W - 16) / w, 1); g.fillText(s, 0, 0); g.restore(); } }, W, H, e, k)) t.push([x, y + 6, 0, ...col(x, y), 0]); });

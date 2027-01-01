@@ -288,7 +288,7 @@ export const City = class {
         // lamps and headlights between the houses: long bright streaks under where they stand
         float a = atan(D.y, D.x) * 46.0 + dot(floor(w.xz / 90.0), vec2(3.1, 7.7)), s = pow(vnoise(vec2(a, 3.0)) * 0.6 + vnoise(vec2(a * 2.7, 9.0)) * 0.4, 4.0) * 5.0; float G = textureLod(uShore, (w.xz + D * 14.0 + 3000.0) / 6000.0, 0.0).b; g += mix(vec3(1.0, 0.76, 0.44), vec3(1.0, 0.16, 0.10), step(0.78, hash12(vec2(floor(a), 2.0)))) * s * G * smoothstep(0.02, 0.10, up) * exp(-up * 2.2) * 2.0;
         float f = 0.06 + 0.94 * pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 2.6), k = uWet * mix(0.42, 1.0, pud) * f * (1.0 - smoothstep(260.0, 420.0, dist)) * (1.0 - smoothstep(6.0, 12.0, h)); c *= 1.0 - uWet * uNight * mix(0.70, 0.84, pud);
-        return c + g * k * uNight * 1.5 + skyOnly(R) * k * 0.35 * (1.0 - hit); }
+        { float gm = max(g.r, max(g.g, g.b)); g = mix(g, vec3(dot(g, vec3(0.3, 0.59, 0.11))), 0.30) * 0.62 / (1.0 + 0.35 * gm); } return c + g * k * uNight + skyOnly(R) * k * 0.35 * (1.0 - hit); }
       #endif
       vec3 calm(vec3 t) { float mx = max(t.r, max(t.g, t.b)), mn = min(t.r, min(t.g, t.b)); t = mix(t, vec3(dot(t, vec3(0.3, 0.59, 0.11))) * vec3(1.02, 1.0, 0.96), smoothstep(-0.004, 0.030, min(t.r, t.b) - t.g + 0.012 * step(t.g, t.b)) * smoothstep(0.34, 0.18, mx - mn)); float b = t.b - max(t.r, t.g); return t - vec3(0.0, 0.0, 0.75) * max(b, 0.0) * smoothstep(0.22, 0.10, mx - mn); }
       #ifdef ALL
@@ -374,16 +374,16 @@ export const City = class {
         // (a photo already holds some light and shade: less is laid over it than over plain paint)
         vec3 light = uPhotoLight * ((0.40 + 0.16 * sky) * mix(KIND == 3 ? 0.88 : 0.72, 1.0, smoothstep(0.0, 26.0, h)) + 0.62 * nl * sh * (1.0 - 0.6 * cs)) * mix(vec3(0.90, 0.95, 1.0), vec3(1.0), clamp(sh * nl * 2.0 + 0.25, 0.0, 1.0));
         light += vec3(1.5, 1.6, 2.0) * uFlash; vec3 c = col * light * (1.0 - 0.45 * glass) + (col * 0.9 + 0.012) * street(h, n, vW.xz) * STREETK; if (uNight > 0.02) c += (col * 1.25 + 0.014) * roadGlow(vW.xz + n.xz * 5.0, KIND == 0 ? h : 0.0) * (KIND == 3 ? 1.65 : KIND == 1 ? 1.4 : 1.0);
-        vec3 R = reflect(-V, n); float fr = 0.05 + 0.95 * pow(1.0 - max(dot(n, V), 0.0), 5.0), wetUp = uWet * smoothstep(0.7, 0.95, n.y) * 0.75, k = max(glass * (0.10 + 0.90 * fr), wetUp * (0.04 + 0.75 * fr));
+        vec3 R = reflect(-V, n); float fr = 0.05 + 0.95 * pow(1.0 - max(dot(n, V), 0.0), 5.0), wetUp = uWet * uWetK * smoothstep(0.7, 0.95, n.y) * 0.75, k = max(glass * (0.10 + 0.90 * fr), wetUp * (0.04 + 0.75 * fr));
         #if KIND == 0
-          c = mix(c, dist < 320.0 ? mix(envIn(R, 0.5), skyOnly(R), max(smoothstep(120.0, 320.0, dist), 0.35)) : skyOnly(R), clamp(k, 0.0, 0.92));
+          c = mix(c, dist < 320.0 ? mix(paneIn(R), skyOnly(R), max(smoothstep(120.0, 320.0, dist), 0.35)) : skyOnly(R), clamp(k, 0.0, 0.92));
         #else
           c = mix(c, skyOnly(R), clamp(k, 0.0, 0.92));      // (the graphics chip reads at most sixteen pictures in one go, and the ground needs them all)
         #endif
          float g = max(dot(R, uSunDir), 0.0); c += uSunColor * (glass * (5.0 * pow(g, 900.0) + 0.55 * pow(g, 60.0)) + wetUp * 0.8 * pow(g, 90.0)) * sh * (1.0 - cs);
         c += warm * glow * uNight * uNight * 1.5;
         #if KIND == 3 || KIND == 1
-          if (uWet > 0.04 && uNight > 0.04 && n.y > 0.72 && dist < 420.0) c = wetNeon(c, vW, n, V, dist, h);
+          if (uWet * uWetK > 0.04 && uNight > 0.04 && n.y > 0.72 && dist < 420.0) c = wetNeon(c, vW, n, V, dist, h);
         #endif
         #if KIND == 0
           if (vP.x > 0.5 && uNight > 0.05) c += towerShow(vP.x, vec2(dot(vW, t), vW.y - 12.0), vP.y, vP.z) * (1.0 - smoothstep(0.25, 0.5, abs(n.y)));

@@ -5,6 +5,8 @@ export const RELEASES = [
     ['Map', 'Hong Kong: 12.6 km over Kowloon, across Victoria Harbour and through the streets of Central, between the city’s real towers. Choose it in Settings › Map.'],
     ['City', 'Lit windows and signs, a drone show and fireworks, ferries, junks and container ships, trams, taxis and buses, hot-air balloons and the Peak tram.'],
     ['Phones', 'A lighter copy of Hong Kong for phones. The first start downloads about 100 MB, so Wi-Fi is best.'],
+    ['Streets', 'Cars, buses and trams give way, wait and queue, and no longer drive through each other. Walls, windows and wet roads mirror the lights more softly, and Graphics › Light has a switch for reflections on wet roads.'],
+    ['Maps', 'The map (M) has a compass and buttons to go to the end or change the map. Hong Kong and Lapland have their place names, and Lapland its winter picture. After Lapland the journey goes on to Hong Kong. Christmas and New Year greetings show only around those days.'],
     ['Music', 'A film score of its own for Hong Kong.'],
     ['Picture', 'A photo mode, and Back to the route in the pause menu for when you get stuck.'],
   ]],

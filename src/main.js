@@ -443,7 +443,7 @@ const uniforms = {
   uPhotoLight: { value: new THREE.Vector3(2.05, 2.05, 2.05) },
   uNight: { value: 0 },
   uSeason: { value: new THREE.Vector4(0, 0, 0, 0) },
-  uWet: { value: 0 }, uLow: { value: 0 },
+  uWet: { value: 0 }, uWetK: { value: 1 }, uLow: { value: 0 },      // (uWetK: reflections on wet roads, Settings > Graphics)
   uSnowLine: { value: -1e5 },   // fresh snow only settles above this height (sky.js sets it per season)
   uFlash: { value: 0 },
   uCgRoad: { value: null }, uCgDet: { value: null }, uCgShore: { value: null },      // (Hong Kong: roads, grain and lamp light for the land outside the surveyed part, terrain.js)
@@ -870,7 +870,7 @@ const CALLS = lapland ? [['The sleigh', () => lapland.life.call(1, flock.anchor,
     ['Snowfall, on and off', () => { const on = sky.to === 'snow'; sky.setWeatherMode(on ? 'clear' : 'snow'); return on ? 'The snow is stopping' : 'Snow is on its way'; }], ['Helicopter', () => lapland.life.call(6, flock.anchor, uniforms.uTime.value), 'heli'], ['Shooting stars', () => { sky.meteorShower(camera); return 'Shooting stars'; }]]
   : visitors ? [['Scout ships', 'scouts'], ['Cruiser', 'cruiser'], ['The Ark', 'ark'], ['Archaeopteryx', 'archaeopteryx'], ['Pterodactyls', 'pterosaurs'], ['Fly through the Ark', 'hangar']].map(([n, id]) => [n, () => { if (!visitors.enabled) return 'Visitors are off (Settings › World)'; visitors.summon(id); return null; }, id]).concat([['Lightning storm', () => { marvels.storm(); return null; }], ['Meteor shower', () => { sky.meteorShower(camera); return 'Meteor shower'; }]])
   : air44 ? [['C-47s towing gliders', 'glider'], ['Paratroopers', 'para'], ['Fighters', 'fighters'], ['Marauder bombers', 'bombers'], ['German jet', 'secret']].map(([n, id]) => [n, () => { const q = air44.call(id); return q && id !== 'secret' ? `${n} on the way` : null; }])
-  : (CITY ? [['Stealth fighters', 'jets', 'stealth'], ['Passenger aircraft', 'airliner'], ['Delta fighters', 'jets', 'delta'], ['Helicopter', 'heli']] : [['Glider', 'glider'], ['Passenger aircraft', 'airliner'], ['Military jets', 'jets'], ['Helicopter', 'heli']]).map(([n, id, jet]) => [n, () => { if (!aircraft.enabled) return 'Air traffic is off (Settings › World)'; if (jet) aircraft.jet = jet; aircraft.summon(id); return `${n} on the way`; }, id]).concat(CITY ? [['Up to the Peak', () => toPeak()], ['Flypast with smoke', () => { if (!aircraft.enabled) return 'Air traffic is off (Settings › World)'; return flypast && flypast.start(camera.position) ? 'Look up: the flypast is coming' : 'The flypast is already on its way'; }], ['Rain, on and off', () => { const on = sky.to === 'rain' || sky.to === 'storm'; chooseWeather(on ? 'clear' : 'rain'); return on ? 'The rain is moving off' : 'Rain is moving in over the harbour'; }]] : []).concat([['Meteor shower', () => { sky.meteorShower(camera); return sky.night > 0.3 ? 'Meteor shower' : 'Meteor shower (you need a dark sky to see it)'; }]]);
+  : (CITY ? [['Stealth fighters', 'jets', 'stealth'], ['Passenger aircraft', 'airliner'], ['Delta fighters', 'jets', 'delta'], ['Helicopter', 'heli']] : [['Glider', 'glider'], ['Passenger aircraft', 'airliner'], ['Military jets', 'jets'], ['Helicopter', 'heli']]).map(([n, id, jet]) => [n, () => { if (!aircraft.enabled) return 'Air traffic is off (Settings › World)'; if (jet) aircraft.jet = jet; aircraft.summon(id); return `${n} on the way`; }, id]).concat(CITY ? [['Up to the Peak', () => toPeak()], ['Flypast with smoke', () => { if (!aircraft.enabled) return 'Air traffic is off (Settings › World)'; return flypast && flypast.start(camera.position) ? 'Look up: the flypast is coming' : 'The flypast is already on its way'; }]] : []).concat([['Meteor shower', () => { sky.meteorShower(camera); return sky.night > 0.3 ? 'Meteor shower' : 'Meteor shower (you need a dark sky to see it)'; }]]);
 const callsEl = document.getElementById('calls'), callBtn = document.getElementById('call-btn'); let callSel = 0;
 CALLS.forEach(([n], i) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.innerHTML = `<kbd>${i + 1}</kbd><span>${n}</span>`; b.addEventListener('click', () => callUp(i)); callsEl.appendChild(b); });
 const callsOpen = () => !callsEl.classList.contains('hidden');
@@ -1451,6 +1451,10 @@ function toggleMap() {
 }
 document.getElementById('open-map').addEventListener('click', () => toggleMap());
 document.getElementById('map-close').addEventListener('click', () => toggleMap());
+// from the map: on to the end of this map (asked twice: the birds left on the way stay behind), or to the choice of maps
+{ const end = document.getElementById('map-end'), word = end.textContent; let sure = 0; const calm = () => { clearTimeout(sure); sure = 0; end.textContent = word; end.classList.remove('sure'); };
+  end.addEventListener('click', () => { if (!sure) { end.textContent = 'Sure? Tap again to go'; end.classList.add('sure'); sure = setTimeout(calm, 4000); return; } calm(); bigMap.hide(); setPaused(false); if (!veilT) { veil.style.opacity = 1; veilT = setTimeout(() => { jumpNearEnd(); veil.style.opacity = 0; veilT = 0; }, 300); } });
+  document.getElementById('map-stage').addEventListener('click', () => { calm(); bigMap.hide(); pauseEl.classList.remove('hidden'); settings.open('map'); }); if (!AT || CHAPTER === 'school') end.remove(); }
 document.addEventListener('visibilitychange', () => { if (document.hidden && game.mode === 'fly' && !game.paused) setPaused(true); }); // switching away pauses
 document.getElementById('resume').addEventListener('click', () => setPaused(false));
 document.getElementById('restart').addEventListener('click', () => {
@@ -1621,7 +1625,7 @@ const show3D = { trees: true, bldg: true, river: true, traffic: true, boats: tru
 for (const k of ['trees', 'bldg', 'river', 'traffic', 'boats']) try { show3D[k] = localStorage.getItem('gw-' + k) !== 'off'; } catch (e) { /* storage unavailable */ }
 // light (lightfx.js): what this device starts with, until the player says otherwise
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const LIGHT = { blur: !isMobile && !FAST && !FILM && !CALM, soft: false, close: false, film: true, rays: !isMobile, mirror: true, shade: !isMobile, bounce: true, deep: !isMobile && !FAST && !INTEGRATED && !SOFTWARE_GPU, ao: !isMobile && (!FAST || ['kander', 'crater', 'school'].includes(CHAPTER)) }, ownLight = {};
+const LIGHT = { blur: !isMobile && !FAST && !FILM && !CALM, soft: false, close: false, film: true, rays: !isMobile, mirror: true, shade: !isMobile, bounce: true, wet: true, deep: !isMobile && !FAST && !INTEGRATED && !SOFTWARE_GPU, ao: !isMobile && (!FAST || ['kander', 'crater', 'school'].includes(CHAPTER)) }, ownLight = {};
 for (const k in LIGHT) { let v = null; try { v = localStorage.getItem('gw-' + k); } catch (e) { /* storage unavailable */ } ownLight[k] = !!v; show3D[k] = v ? v !== 'off' : LIGHT[k]; }
 // a computer that stays below 25 fps even with the picture at its softest: the light it started with goes, one part at a time (never what the
 // player chose). A part whose going makes no difference comes back: then something else is the brake, a 30 fps power saver for one
@@ -1635,6 +1639,7 @@ let strainSecs = 0, easing = null; const easeTried = new Set(); function easeLig
 const COVERS = [['off', 'Off'], ['light', 'Light'], ['full', 'Full']]; let coverSize = isMobile && !PHONE_PLUS ? 'off' : FAST || INTEGRATED || isMobile ? 'light' : 'full'; try { const v = localStorage.getItem('gw-cover'); if (COVERS.some((c) => c[0] === v)) coverSize = v; } catch (e) { /* storage unavailable */ }
 const cover = Cover.has(CHAPTER) && built.chunksIn && HALF_OK ? new Cover(scene, uniforms, built, CHAPTER, coverSize) : null; markLayer('cover');
 const apply3D = () => {
+  uniforms.uWetK.value = show3D.wet ? 1 : 0;
   uniforms.uMirror.value = show3D.mirror ? (FAST || isMobile ? 14 : 22) : 0;
   if (trees) trees.group.visible = show3D.trees;
   if (buildings) buildings.group.visible = show3D.bldg;
@@ -1699,7 +1704,7 @@ settings = buildSettings({
   show3D, set3D: (k, v) => { show3D[k] = v; if (k in ownLight) ownLight[k] = true; store('gw-' + k, v ? 'on' : 'off'); apply3D(); if (game.paused) present(); },
   toggles: [
     { key: 'trees', label: '3D trees' }, { key: 'bldg', label: '3D buildings' }, { key: 'river', label: '3D river', hint: 'Moving water surface' },
-    { key: 'film', label: 'Film colours', hint: 'Each map has its own mood' }, { key: 'rays', label: 'Rays of sun', hint: 'When the sun is low and ahead of you' }, ...(landShade ? [{ key: 'mirror', label: 'Mountains mirrored in the lakes' }] : []), { key: 'shade', label: 'Shadows', hint: 'Of mountains, trees and houses' }, ...(deep ? [{ key: 'deep', label: 'Clouds with depth', hint: 'Best on a strong computer; costs some frame rate' }] : []), { key: 'bounce', label: 'Bounced light', hint: 'The land lights what stands on it' }, { key: 'ao', label: 'Soft shade in corners', hint: 'Under trees, between houses, in cracks' },
+    { key: 'film', label: 'Film colours', hint: 'Each map has its own mood' }, { key: 'rays', label: 'Rays of sun', hint: 'When the sun is low and ahead of you' }, ...(landShade ? [{ key: 'mirror', label: 'Mountains mirrored in the lakes' }] : []), { key: 'shade', label: 'Shadows', hint: 'Of mountains, trees and houses' }, ...(deep ? [{ key: 'deep', label: 'Clouds with depth', hint: 'Best on a strong computer; costs some frame rate' }] : []), { key: 'wet', label: 'Reflections on wet roads', hint: 'Lights and sky mirrored in streets and puddles after rain' }, { key: 'bounce', label: 'Bounced light', hint: 'The land lights what stands on it' }, { key: 'ao', label: 'Soft shade in corners', hint: 'Under trees, between houses, in cracks' },
     ...(lens ? [{ key: 'blur', label: 'Flight motion blur', hint: 'The land streaks past you' }, { key: 'soft', label: 'Soft background', hint: 'Far land out of focus' }] : []), { key: 'close', label: 'Closer camera', hint: 'Right behind your bird' },
     { key: 'traffic', label: 'Road and rail traffic' }, { key: 'boats', label: 'Boats on the lakes' },
   ],
@@ -2258,6 +2263,7 @@ function cutLand(m) {
 }
 function jumpNearEnd(back = 1500) {
   if (!AT) return;
+  if (CITY && LINE) { const D = DRAFTS[0], q = draftAt(D, Math.max(0, D.cum[D.cum.length - 1] - back)); placeOnRoute(q); game.testGate = true; game.arrived = false; game.appr = 0; longToast('The last part of the way', 3000); return; }
   const p = AT(Math.max(0, ROUTE_LENGTH - back)), A = flock.anchor;
   const h = headingOf(p.tx, p.tz), vx = Math.sin(h), vz = -Math.cos(h);
   A.pos.set(p.x, groundAt(p.x, p.z) + 220, p.z); A.heading = h; A.vel.set(vx * 28, 0, vz * 28); A.speed = 28;
@@ -2266,7 +2272,7 @@ function jumpNearEnd(back = 1500) {
     b.vel.copy(A.vel); b.heading = h; flock._resetTrail(b);
   }
   game.testGate = true; game.arrived = false; game.appr = 0; rig.init = false;
-  toast('Test: 1.5 km before the end of the map');
+  toast('1.5 km before the end of the map');
 }
 
 // exposed for automated tests

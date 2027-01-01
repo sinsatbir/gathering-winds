@@ -55,31 +55,7 @@ const gb = [
   [0.02, 0.18, 0.1],
   [0.5, 0.25, 0.02],
 ];
-const MIX = (() => {
-  let e = 0;
-  return [
-    [`taxi`, 0.12],
-    [`saloon`, 0.15],
-    [`mpv`, 0.13],
-    [`suv`, 0.12],
-    [`hatch`, 0.1],
-    [`van`, 0.06],
-    [`van2`, 0.045],
-    [`estate`, 0.05],
-    [`moto`, 0.06],
-    [`sport`, 0.025],
-    [`mini`, 0.045],
-    [`lorry`, 0.05],
-    [`coach`, 0.024],
-    [`tipper`, 0.015],
-    [`mixer`, 0.012],
-    [`police`, 0.01],
-    [`ambulance`, 0.006],
-    [`fire`, 0.004],
-  ]
-    .map(([t, n]) => [t, (e += n)])
-    .map(([t, n]) => [t, n / e]);
-})();
+const MIXES = [[[`taxi`, 0.12], [`saloon`, 0.15], [`mpv`, 0.13], [`suv`, 0.12], [`hatch`, 0.1], [`van`, 0.06], [`van2`, 0.045], [`estate`, 0.05], [`moto`, 0.06], [`sport`, 0.025], [`police`, 0.01]], [[`mini`, 0.045], [`lorry`, 0.05], [`tipper`, 0.015], [`mixer`, 0.012], [`ambulance`, 0.006], [`fire`, 0.004]]].map((L) => { let e = 0; const all = L.reduce((a, b) => a + b[1], 0); return L.map(([t, n]) => [t, (e += n) / all]); });
 const vb = [
   [0.5, 0.5, 0.48],
   [0.02, 0.16, 0.22],
@@ -204,7 +180,7 @@ export const Streets = class {
   }
   async _load() {
     let e = (e) => fetchBlob(new URL(this.base + e, document.baseURI).href, 5),
-      [t, n, r, i, a] = await Promise.all([
+      [t, n, r, i, a, tt] = await Promise.all([
         e(`street.json`)
           .then((e) => e.text())
           .then(JSON.parse),
@@ -214,6 +190,9 @@ export const Streets = class {
           .then(JSON.parse),
         e(`vehicles.bin`).then((e) => e.arrayBuffer()),
         e(`atlas.webp`).then((e) => createImageBitmap(e, { premultiplyAlpha: `none`, colorSpaceConversion: `none`, imageOrientation: `none` })),
+        e(`traffic.json`)
+          .then((e) => e.text())
+          .then(JSON.parse),
       ]);
     (e(`buses.webp`)
       .then((e) => createImageBitmap(e, { premultiplyAlpha: `none`, colorSpaceConversion: `none`, imageOrientation: `none`, ...(this.phone ? { resizeWidth: 1024, resizeHeight: 2048 } : {}) }))
@@ -224,7 +203,7 @@ export const Streets = class {
       .catch((e) => console.warn(`buses`, e)),
       (this.J = t));
     let o = new Float32Array(n);
-    (this._lanes(t, o), this._models(r, i, a), this._people(o, t), this._lamps(t, o), this._sparks(), this._portals(t.portals || []));
+    ((this.tt = tt), this._lanes(t, o), this._models(r, i, a), this._people(o, t), this._lamps(t, o), this._sparks(), this._portals(t.portals || []));
     {
       let e = t.spots,
         n = e ? o.slice(e[0], e[0] + e[1] * 3) : null;
@@ -263,26 +242,37 @@ export const Streets = class {
         tram: r & 1,
         main: r & 2,
         left: r & 16,
-        gap: r & 1 ? 6.2 : r & 2 ? 5.2 : 7.5,
+        go: this._plan(this.tt.l[i]),
         c: [(u + d) / 2, (f + p) / 2],
         h: [(d - u) / 2, (p - f) / 2],
       };
     });
     let [n, r] = e.cars;
     this.stand = [];
+    const out = new Set(this.tt.s || []);
     for (let e = 0; e < r; e++) {
       let r = t.subarray(n + e * 9, n + e * 9 + 9);
-      this.stand.push({ x: r[0], y: r[1], z: r[2], a: r[3], k: r[4], s: r[5], c: [r[6], r[7], r[8]] });
+      out.has(e) || this.stand.push({ x: r[0], y: r[1], z: r[2], a: r[3], k: r[4], s: r[5], c: [r[6], r[7], r[8]] });
     }
   }
-  _kind(e, t) {
-    let n = hash(e.id, t);
-    if (e.tram) return n < 0.62 ? `tram` : n < 0.68 ? `taxi` : n < 0.76 ? `saloon` : n < 0.82 ? `mpv` : n < 0.9 ? null : `bus`;
-    if (n > (e.main ? 0.92 : 0.8)) return null;
-    let r = hash(e.id + 911, t);
-    if (e.main && e.left && r < 0.16) return r < 0.13 ? `bus` : `coach`;
-    for (let [e, t] of MIX) if (r < t) return e;
-    return `saloon`;
+  // the timetable of a lane (tools/hongkong_traffic.c, made so that no two vehicles ever need the same spot): when each one sets off, its class, its
+  // number, and how it gets on: a-z on its way, A-Z slowly, 0-9 standing, for so many times 0.8 s
+  _plan(l) {
+    const R = [];
+    for (let i = 0; l && i < l.length; i += 4) {
+      const way = [0];
+      for (const ch of l[i + 3]) { const c = ch.charCodeAt(0), v = c > 96 ? 0.8 : c > 64 ? 0.4 : 0; for (let n = c - (c > 96 ? 96 : c > 64 ? 64 : 47); n > 0; n--) way.push(way[way.length - 1] + v); }
+      R.push({ t: l[i], c: l[i + 1], id: l[i + 2], way: Float32Array.from(way) });
+    }
+    return R;
+  }
+  // what kind a vehicle is: c 0 a car, 1 something longer, 2 a bus, 3 a tram
+  _kind(c, seed) {
+    if (c === 3) return `tram`;
+    let n = hash(seed + 911, 5);
+    if (c === 2) return n < 0.8 ? `bus` : `coach`;
+    for (let [e, t] of MIXES[c]) if (n < t) return e;
+    return c ? `lorry` : `saloon`;
   }
   _tint(e, t) {
     let n = (e) => e[Math.floor(hash(t, 77) * e.length)];
@@ -877,15 +867,17 @@ export const Streets = class {
           a > 0.05 && t < i * 0.5 && this._quad(this.beam, e[0] + Math.sin(e[3]) * 2, e[1], e[2] + Math.cos(e[3]) * 2, e[3], 1, 1, 0, 0)));
     }
     if (a > 0.05) for (let e of this.warm) Math.hypot(e[0] - o, e[1] - s, e[2] - c) < i * 0.7 && this._quad(this.beam, e[0], e[1] + 0.05, e[2], 0, 1, 1.3, 0, 0);
-    const occ = new Map();
+    const d0 = this.t;
     for (let e of this.lanes) {
       let n = Math.max(0, Math.abs(o - e.c[0]) - e.h[0]),
         l = Math.max(0, Math.abs(c - e.c[1]) - e.h[1]);
       if (n * n + l * l > i * i) continue;
-      let u = e.gap,
-        d = r + hash(e.id, 1) * u;
-      for (let n = Math.ceil((d - e.T) / u) - 1, r = Math.floor(d / u) + 1; n <= r; n++) {
-        let r = d - n * u - (hash(e.id, n + 3) - 0.5) * u * 0.42;
+      const round = this.tt.c;
+      for (const go of e.go)
+      for (let w0 = (((d0 - go.t) % round) + round) % round, W = go.way, E0 = (W.length - 1) * 0.8; w0 < E0; w0 += round) {
+        // (between the steps of the timetable it gathers speed and slows down softly)
+        const st = w0 / 0.8, sk = Math.min(W.length - 2, Math.floor(st)), sf = st - sk, lim = W.length - 1, v0 = W[sk + 1] - W[sk], vb = sk > 0 ? W[sk] - W[sk - 1] : v0, vn = sk < lim - 1 ? W[sk + 2] - W[sk + 1] : v0, ga = (vb + v0) / 2, gb = (v0 + vn) / 2;
+        const r = W[sk] + ga * sf + (gb - ga) * sf * sf / 2 + (v0 - (ga + gb) / 2) * sf * sf * (3 - 2 * sf), pace = (ga + (gb - ga) * sf + (v0 - (ga + gb) / 2) * 6 * sf * (1 - sf)) / 0.8;
         if (r < 0 || r >= e.T) continue;
         let l = (r / e.T) * (e.m - 1),
           p = Math.min(e.m - 2, Math.floor(l)),
@@ -900,9 +892,8 @@ export const Streets = class {
           S = h[g + 2] + y * m,
           C = Math.hypot(b - o, x - s, S - c);
         if (C > i || !f(b, x, S, C) || (C > 45 && outOfSight(b, x, S, 5, 4.5))) continue;
-        let w = this._kind(e, n);
-        if (!w) continue;
-        let T = e.id * 4096 + (n & 4095),
+        let T = go.id + 99991 * Math.round((d0 - go.t - w0) / round),
+          w = this._kind(go.c, T),
           E = Math.min(e.m - 1, p + 2) * 3,
           D = Math.max(0, p - 1) * 3,
           O = h[E] - h[D],
@@ -911,34 +902,6 @@ export const Streets = class {
           j = Math.hypot(_, y),
           M = Math.hypot(h[E] - h[Math.min(e.m - 1, p + 1) * 3], h[E + 2] - h[Math.min(e.m - 1, p + 1) * 3 + 2]),
           ee = Math.min(1, r * 0.9, (e.T - r) * 0.9);      // (where a lane begins or ends they dissolve; most run on into the next one or into a tunnel)
-        // two cars in one place (where lanes cross): the second one dissolves until there is room
-        if (C < 260) {
-          let L = LONG[w] / 2,
-            e = O / A,
-            t = k / A,
-            c = L > 3 ? [-L * 0.68, 0, L * 0.68] : [-L * 0.45, L * 0.45],
-            gap = 9;
-          for (let d of c) {
-            let X = b + e * d,
-              Z = S + t * d,
-              gx = Math.floor(X / 8),
-              gz = Math.floor(Z / 8);
-            for (let i = -1; i < 2; i++)
-              for (let j = -1; j < 2; j++) {
-                let q = occ.get((gx + i) * 4096 + gz + j);
-                if (q) for (let u of q) u[3] !== T && Math.abs(u[2] - x) < 2.5 && (gap = Math.min(gap, Math.hypot(u[0] - X, u[1] - Z)));
-              }
-          }
-          ee = Math.min(ee, Math.max(0, (gap - 1.9) / 1.5));
-          if (ee > 0.3)
-            for (let d of c) {
-              let X = b + e * d,
-                Z = S + t * d,
-                g = Math.floor(X / 8) * 4096 + Math.floor(Z / 8);
-              occ.has(g) ? occ.get(g).push([X, Z, x, T]) : occ.set(g, [[X, Z, x, T]]);
-            }
-          if (ee <= 0.02) continue;
-        }
         if (a > 0.05 && C > 25) {
           let e = O / A,
             t = k / A,
@@ -946,10 +909,10 @@ export const Streets = class {
             r = e * (o - b) + t * (c - S) > 0 ? 1 : -1;
           for (let i of [0.7, -0.7]) this._spark(b + e * n * r - t * i, x + 0.75, S + t * n * r + e * i, r > 0 ? 1 : 2);
         }
-        (this._put(w, b, x, S, Math.atan2(O, k), this._tint(w, T), Math.atan2(h[E + 1] - h[D + 1], A), 1, +(M < j * 0.93), ee, C, a),
+        (this._put(w, b, x, S, Math.atan2(O, k), this._tint(w, T), Math.atan2(h[E + 1] - h[D + 1], A), 1, +(M < j * 0.93 || pace < 0.8), ee, C, a),
           C < 160 &&
             this.moved.length < 90 &&
-            this.moved.push([b, x + 1, S, LONG[w] * 0.55, (_ / e.T) * (e.m - 1) * t, (v / e.T) * (e.m - 1) * t, (y / e.T) * (e.m - 1) * t]));
+            this.moved.push([b, x + 1, S, LONG[w] * 0.55, (_ / e.T) * (e.m - 1) * t * pace, (v / e.T) * (e.m - 1) * t * pace, (y / e.T) * (e.m - 1) * t * pace]));
       }
     }
     for (let e of this.stand) {

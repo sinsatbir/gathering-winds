@@ -1,7 +1,7 @@
 // Full map (M, or from the pause menu): the whole stage on the aerial photo with the route,
 // the flock, birds waiting to join, thermals, real waterfalls and landmarks. Scroll or pinch to
 // zoom, drag to pan, tap a place for its name and a note.
-import { MAP, ROUTE, GOAL, THERMALS, PHOTO } from './world.js';
+import { CHAPTER, MAP, ROUTE, GOAL, THERMALS, PHOTO } from './world.js';
 import { FALLS, LANDMARKS } from './places.js';
 import { fallIcon, placeIcon } from './hud.js';
 import { steadyPicture } from './picture.js';
@@ -9,8 +9,10 @@ import { steadyPicture } from './picture.js';
 export class BigMap {
   constructor(el, canvas, infoEl) {
     Object.assign(this, { el, cv: canvas, info: infoEl, g: canvas.getContext('2d'), open: false, zoom: 1, cx: null, cz: null, state: null });
-    this.img = null; if (PHOTO && PHOTO.overview) this.pic = steadyPicture(new URL(PHOTO.overview, document.baseURI).href, (img) => { this.img = img; if (this.open) this.draw(); });
+    this.img = null; const pic = CHAPTER === 'lapland' ? 'data/lapland/map.webp' : PHOTO && PHOTO.overview; if (pic) this.pic = steadyPicture(new URL(pic, document.baseURI).href, (img) => { this.img = img; if (this.open) this.draw(); });
     this.ptrs = new Map();
+    // the key names only what there is on this map
+    const has = (...k) => LANDMARKS.some((l) => k.includes(l.type)), key = (c, on) => { const i = el.querySelector(c); if (i && !on) i.parentElement.remove(); }; key('.lg-castle', has('castle')); key('.lg-peak', has('peak')); key('.lg-park', has('park')); key('.lg-mark', has('landmark', 'tower', 'rail', 'rock', 'beach', 'road')); key('.lg-fall', has('fall') || CHAPTER === 'kander' || CHAPTER === 'school');
     const cv = canvas;
     cv.addEventListener('wheel', (e) => { e.preventDefault(); this._zoomAt(e.offsetX, e.offsetY, e.deltaY < 0 ? 1.2 : 1 / 1.2); }, { passive: false });
     cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); this.ptrs.set(e.pointerId, { x: e.offsetX, y: e.offsetY, x0: e.offsetX, y0: e.offsetY }); });
@@ -71,7 +73,7 @@ export class BigMap {
       seen.add(f.label);
       out.push({ kind: 'fall', x: f.x, z: f.z, label, name: f.label, note: `Waterfall · about ${f.drop} m drop` });
     }
-    for (const L of LANDMARKS) out.push({ kind: L.type, x: L.x, z: L.z, label: L.name, name: L.name, note: L.note || '' });
+    for (const L of LANDMARKS) out.push({ kind: L.type, x: L.x, z: L.z, label: L.name, name: L.name, note: L.note || '', from: L.from || 0, r: L.r || 0 });
     return out;
   }
   _hint() {
@@ -90,7 +92,7 @@ export class BigMap {
     const s = this._scale(), w = this.cv.clientWidth, h = this.cv.clientHeight;
     let best = null, bd = 22;
     for (const p of this._places()) {
-      const d = Math.hypot(w / 2 + (p.x - this.cx) * s - px, h / 2 + (p.z - this.cz) * s - py);
+      if (p.from > this.zoom * 1.001) continue; const d = Math.max(p.r ? 14 : 0, Math.hypot(w / 2 + (p.x - this.cx) * s - px, h / 2 + (p.z - this.cz) * s - py) - p.r * s);      // (a quarter or a lake: anywhere in it, unless something stands nearer)
       if (d < bd) { bd = d; best = p; }
     }
     this.info.textContent = best ? `${best.name}${best.note ? ' — ' + best.note : ''}` : this._hint();
@@ -123,29 +125,33 @@ export class BigMap {
     // below) that doesn't cover another label or an icon, so nothing stacks. A label with no free
     // spot is left out until you zoom in.
     const places = this._places().map((p) => ({ ...p, sx: X(p.x), sy: Y(p.z) }));
-    for (const p of places) { if (p.kind === 'fall') fallIcon(g, p.sx, p.sy, 6.5 * dpr); else placeIcon(g, p.sx, p.sy, p.kind, 6 * dpr); }
+    const plain = (p) => p.kind === 'area' || p.kind === 'water' || p.kind === 'street';      // (a name on the land, without a sign)
+    for (const p of places) { if (plain(p) || p.from > this.zoom * 1.001) continue; if (p.kind === 'fall') fallIcon(g, p.sx, p.sy, 6.5 * dpr); else placeIcon(g, p.sx, p.sy, p.kind, 6 * dpr); }
     const keep = [];                                     // obstacles: [x, y, radius]
-    for (const p of places) keep.push([p.sx, p.sy, 8 * dpr]);
+    for (const p of places) keep.push([p.sx, p.sy, plain(p) || p.from > this.zoom * 1.001 ? -1e6 : 8 * dpr]);
     keep.push([X(GOAL.x), Y(GOAL.z), 11 * dpr]);
     if (st) { keep.push([X(st.x), Y(st.z), 15 * dpr]); for (const b of st.lone) keep.push([X(b.x), Y(b.z), 10 * dpr]); }
     const boxes = [], lh = 14 * dpr;
     const hitsCircle = (r, c, own) => c !== own && r[0] < c[0] + c[2] && r[1] < c[1] + c[2] && r[2] > c[0] - c[2] && r[3] > c[1] - c[2];
-    const wanted = places.filter((p) => p.label && (p.kind !== 'fall' || this.zoom > 1.6 || FALLS.find((f) => f.label === p.label && f.named)));
-    const rank = (p) => (p.kind !== 'fall' ? 0 : FALLS.find((f) => f.label === p.label && f.named) ? 1 : 2);
+    const wanted = places.filter((p) => p.label && !(p.from > this.zoom * 1.001) && (p.kind !== 'fall' || this.zoom > 1.6 || FALLS.find((f) => f.label === p.label && f.named)));
+    const atGoal = (p) => !plain(p) && Math.hypot(p.x - GOAL.x, p.z - GOAL.z) < 250;      // (the place one is flying to always has its name)
+    const rank = (p) => (atGoal(p) ? -4 : p.kind === 'water' ? -3 : p.kind === 'area' ? -2 : p.kind === 'street' ? 3 : p.kind !== 'fall' ? p.from :  FALLS.find((f) => f.label === p.label && f.named) ? 1 : 2);
     wanted.sort((a, b) => rank(a) - rank(b));
     g.lineWidth = 3 * dpr; g.strokeStyle = 'rgba(0,0,0,0.55)'; g.textBaseline = 'middle';
     for (const p of wanted) {
-      const tw = g.measureText(p.label).width, own = keep[places.indexOf(p)];
-      const spots = [['left', p.sx + 10 * dpr, p.sy], ['right', p.sx - 10 * dpr, p.sy], ['center', p.sx, p.sy - 12 * dpr], ['center', p.sx, p.sy + 12 * dpr]];
+      const big = p.kind === 'area', wet = p.kind === 'water', text = big ? p.label.toUpperCase() : p.label; g.font = big ? `600 ${10.5 * dpr}px system-ui, sans-serif` : wet ? `italic ${14 * dpr}px Georgia, serif` : p.kind === 'street' ? `italic ${11 * dpr}px system-ui, sans-serif` : `${12 * dpr}px system-ui, sans-serif`; g.letterSpacing = big ? `${1.2 * dpr}px` : '0px';
+      const tw = g.measureText(text).width, own = keep[places.indexOf(p)], up = [13, -13, 26, -26].map((d) => ['center', p.sx, p.sy + d * dpr]);
+      const spots = plain(p) ? [['center', p.sx, p.sy], ...up, ['left', p.sx, p.sy], ['right', p.sx, p.sy]] : [['left', p.sx + 10 * dpr, p.sy], ['right', p.sx - 10 * dpr, p.sy], ['center', p.sx, p.sy - 12 * dpr], ['center', p.sx, p.sy + 12 * dpr]];
       for (const [al, tx, ty] of spots) {
         const x0 = al === 'left' ? tx : al === 'right' ? tx - tw : tx - tw / 2, r = [x0 - 2 * dpr, ty - lh / 2, x0 + tw + 2 * dpr, ty + lh / 2];
         if (r[0] < 0 || r[2] > this.cv.width || r[1] < 0 || r[3] > this.cv.height) continue;
-        if (boxes.some((q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]) || keep.some((c) => hitsCircle(r, c, own))) continue;
+        if (boxes.some((q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]) || (!atGoal(p) && keep.some((c) => hitsCircle(r, c, own)))) continue;
         boxes.push(r);
-        g.textAlign = al; g.strokeText(p.label, tx, ty); g.fillStyle = p.kind === 'fall' ? '#cdeeff' : '#fff'; g.fillText(p.label, tx, ty);
+        g.textAlign = al; g.strokeText(text, tx, ty); g.fillStyle = p.kind === 'fall' || wet ? '#cdeeff' : big ? '#ffe9bd' : '#fff'; g.fillText(text, tx, ty);
         break;
       }
     }
+    g.letterSpacing = '0px'; g.font = `${12 * dpr}px system-ui, sans-serif`;
     // hunting grounds found so far
     if (st) for (const z of st.zones || []) {
       g.beginPath(); g.arc(X(z.x), Y(z.z), z.r * s * dpr, 0, Math.PI * 2);
@@ -166,13 +172,23 @@ export class BigMap {
       g.beginPath(); g.moveTo(k, 0); g.lineTo(-k * 0.7, k * 0.6); g.lineTo(-k * 0.35, 0); g.lineTo(-k * 0.7, -k * 0.6); g.closePath();
       g.fillStyle = '#fff'; g.fill(); g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 1.2 * dpr; g.stroke(); g.restore();
     }
-    // north arrow and scale bar
-    g.fillStyle = 'rgba(255,255,255,0.85)'; g.textAlign = 'center'; g.font = `bold ${12 * dpr}px system-ui, sans-serif`;
-    g.fillText('N', 22 * dpr, 20 * dpr); g.beginPath(); g.moveTo(22 * dpr, 28 * dpr); g.lineTo(18 * dpr, 38 * dpr); g.lineTo(26 * dpr, 38 * dpr); g.closePath(); g.fill();
+    // compass and scale bar
+    compass(g, (w - 46) * dpr, (h - 48) * dpr, 30 * dpr, dpr, CHAPTER === 'lapland' ? 19 * Math.PI / 180 : 0, st && st.yaw);
+    g.fillStyle = 'rgba(255,255,255,0.85)'; g.textBaseline = 'middle';
     const km = [500, 1000, 2000, 5000].find((m) => m * s > 70) || 5000;
     g.fillRect(14 * dpr, (h - 18) * dpr, km * s * dpr, 3 * dpr);
     g.textAlign = 'left'; g.font = `${11 * dpr}px system-ui, sans-serif`; g.fillText(km >= 1000 ? `${km / 1000} km` : `${km} m`, 14 * dpr, (h - 28) * dpr);
   }
+}
+
+// the compass: where north lies on this map (the one of Lapland is turned), and a small white mark on the rim for where the flock is heading
+function compass(g, x, y, r, dpr, north, way) {
+  g.save(); g.translate(x, y); g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fillStyle = 'rgba(10, 18, 26, 0.72)'; g.fill(); g.lineWidth = 1.4 * dpr; g.strokeStyle = 'rgba(255,255,255,0.55)'; g.stroke(); g.save(); g.rotate(north);
+  for (let i = 0; i < 24; i++) { g.save(); g.rotate(i * Math.PI / 12); g.beginPath(); g.moveTo(0, -r); g.lineTo(0, -r + (i % 6 ? i % 3 ? 2.5 : 4 : 5.5) * dpr); g.lineWidth = (i % 6 ? 0.8 : 1.5) * dpr; g.strokeStyle = 'rgba(255,255,255,0.6)'; g.stroke(); g.restore(); }
+  const n = r * 0.46, q = r * 0.13; for (const [s, a, b] of [[-1, '#ff6b57', '#c93d2c'], [1, '#f4f6f8', '#b9c2ca']]) for (const [e, c] of [[-1, a], [1, b]]) { g.beginPath(); g.moveTo(0, s * n); g.lineTo(e * q, 0); g.lineTo(0, 0); g.closePath(); g.fillStyle = c; g.fill(); }
+  g.textAlign = 'center'; g.textBaseline = 'middle'; for (const [c, a, col] of [['N', 0, '#ff8a78'], ['E', 1, '#fff'], ['S', 2, '#fff'], ['W', 3, '#fff']]) { const t = a * Math.PI / 2; g.save(); g.translate(Math.sin(t) * r * 0.66, -Math.cos(t) * r * 0.66); g.rotate(-north); g.font = `bold ${(a ? 9 : 11) * dpr}px system-ui, sans-serif`; g.fillStyle = col; g.fillText(c, 0, 0.5 * dpr); g.restore(); }
+  g.restore(); if (way !== undefined && way !== null) { g.rotate(way); g.beginPath(); g.moveTo(0, -r - 8 * dpr); g.lineTo(-4.5 * dpr, -r - 1 * dpr); g.lineTo(4.5 * dpr, -r - 1 * dpr); g.closePath(); g.fillStyle = '#fff'; g.fill(); }
+  g.restore();
 }
 
 function star(g, x, y, s) {

@@ -137,7 +137,7 @@ function makeMaterial(uniforms, photoTex) {
         return c;
       }
       #endif
-      uniform vec3 uPhotoLight; uniform vec4 uSeason; uniform float uWet; uniform float uFlash; uniform float uSnowLine;
+      uniform vec3 uPhotoLight; uniform vec4 uSeason; uniform float uWet, uWetK; uniform float uFlash; uniform float uSnowLine;
       ${NOISE}
       ${ATMOS}
       ${SHADOW}
@@ -640,7 +640,7 @@ function makeMaterial(uniforms, photoTex) {
         c += cgGlow;
         #endif
         #ifdef USE_PHOTO
-        if (uWet > 0.01) {      // wet ground is smooth ground: toward the horizon it shows the sky, puddles show it everywhere, trembling under the drops
+        if (uWet > 0.01 && uWetK > 0.5) {      // wet ground is smooth ground: toward the horizon it shows the sky, puddles show it everywhere, trembling under the drops
           vec3 wv = normalize(cameraPosition - vW), wn = n; float nv = max(dot(wn, wv), 0.0);
           vec3 wr = reflect(-wv, wn), wsky = mix(uHaze * 1.05, uSkyColor * 1.5, clamp(wr.y * 1.4, 0.0, 1.0)); c = mix(c, wsky, uWet * flatness * (1.0 - snowAmt) * (0.42 - 0.24 * veg) * pow(1.0 - nv, 4.0));
           if (puddle > 0.01) { vec2 rp = vec2(0.0);

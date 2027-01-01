@@ -286,7 +286,7 @@ export function buildSettings(o) {
       add(choiceRow('Predators', [['off', 'Off'], ['rare', 'Rare'], ['normal', 'Normal']], () => o.world.pred.get(), o.world.pred.set)),
       ...some(WORLD_TOGGLES),
       add(unavailable(choiceRow('Air traffic', [['on', 'On'], ['off', 'Off']], () => o.world.air.get(), o.world.air.set), o.world.air.na)),
-      ...(o.world.festival ? [add(choiceRow('Celebrations', o.world.festival.list, o.world.festival.get, o.world.festival.set)), el('p', { class: 'sw-hint' }, 'By the calendar: New Year from 1 to 7 January 2027, Lunar New Year from 5 to 12 February 2027. A change loads the map again.')] : []),
+      ...(o.world.festival ? [add(choiceRow('Celebrations', o.world.festival.list, o.world.festival.get, o.world.festival.set)), el('p', { class: 'sw-hint' }, 'By the calendar: New Year from 27 December to 6 January, Lunar New Year for its first week (from 5 February in 2027). A change loads the map again.')] : []),
       add(unavailable(choiceRow(o.world.balloons.name || 'Weather balloons', [['on', 'On'], ['off', 'Off']], () => o.world.balloons.get(), o.world.balloons.set), o.world.balloons.na))));
   syncs.push(groupRow.sync); groupRow.node.classList.add('group-row');
 
