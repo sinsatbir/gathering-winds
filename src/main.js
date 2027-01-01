@@ -35,7 +35,7 @@ import { Programme } from './programme.js';
 import { fullscreen } from './fullscreen.js';
 import { School } from './school.js';
 import { progressStore } from './progress.js';
-import { learn, placed, BIG_OK } from './chapter.js';
+import { learn, placed, BIG_OK, TOO_MUCH, bigDone } from './chapter.js';
 import { Ending } from './ending.js';
 import { musicPlayer } from './player.js';
 import { titlesHTML } from './titles.js';
@@ -644,14 +644,14 @@ const trees = FEATURES.trees && built.tileBlob && !(isMobile && wonders) ? new T
 // Canyon of Wonders: its own groves and grass on the canyon slopes, and no trees standing in the rivers or under the sequoias
 if (wonders) { wonders.lakes = new Lakes(scene, uniforms); wonders.glades = rexSites(wonders.lakes); if (wonders.gate) sky.noonAz = Math.atan2(wonders.gate.fx, wonders.gate.fz) + (0.25 - 0.007) * Math.PI * 1.6; }     // the morning sun stands in Heaven's Gate as you fly toward it
 const roads = CITY ? new Roads(scene, uniforms, { fast: FAST || INTEGRATED, phone: isMobile, renderer }) : null;
-const city = CITY ? new City(scene, uniforms, { roads: roads && roads.uni, phone: isMobile, plus: PHONE_PLUS, fast: FAST || INTEGRATED, compress: !!PHOTO_FMT && COMP, bc1: PHOTO_FMT === 'bc1' && COMP, photo: photoTex, rect: new THREE.Vector4(PHOTO.x0, PHOTO.z0, PHOTO.w, PHOTO.h), renderer }) : null; markLayer('city');
+const city = CITY ? new City(scene, uniforms, { roads: roads && roads.uni, phone: isMobile, plus: PHONE_PLUS, fast: FAST || INTEGRATED, compress: !!PHOTO_FMT && (COMP || isMobile), bc1: PHOTO_FMT === 'bc1' && COMP, photo: photoTex, rect: new THREE.Vector4(PHOTO.x0, PHOTO.z0, PHOTO.w, PHOTO.h), renderer }) : null; markLayer('city');
 if (city) city.onTop = (t) => { for (const l of lakes) if (l.material.uniforms.uCityTop) l.material.uniforms.uCityTop.value = t; };      // the skyline, for its reflection in the harbour
 let cityEnv = null, fireworks = null, lifts = null, flypast = null, citySound = null, lunar = null; const LUNAR = CITY && festival() === 'lunar'; if (LUNAR) keepFree.test = lunarFree; let deepStreet = false, skyLights = null, streets = null, fair = null, nightShow = null, harbour = null, site = null, greens = null, sports = null;
 if (city) {
   const base = placed('data/hongkong/city/street/'), o = { base, fast: FAST || INTEGRATED, phone: isMobile };
   harbour = new Harbour(scene, uniforms, o); sports = new WaterSports(scene, uniforms, { ...o, blocked: (x, z) => harbour.top(x, z) }); setShips((x, z) => harbour.top(x, z), (p, r) => harbour.push(p, r));
   nightShow = new NightShow(scene, uniforms, { ...o, renderer }); streets = new Streets(scene, uniforms, { ...o, renderer });
-  streets.ready.then(() => { if (streets.ok) fair = new Fair(scene, uniforms, streets.fair, { base, renderer, compress: !!PHOTO_FMT && COMP, fast: FAST || INTEGRATED }); if (fair) { site = new Site(scene, fair, streets); site.west = new Site(scene, fair, streets, true); import('./siteplan.js').then((S) => { fair.print.value = S.boxPrint(); if (city) { for (const q of [site, site.west]) for (const b of q.blocks || []) city.block(b); const t = S.paintPlan(site.west.plan && site.west.plan.G, site.plan && site.plan.G), P = S.PLAN, u = city.plan; u.tPlan.value = t; u.uPlanA.value.set(...P.A); u.uPlanB.value.set(...P.B); u.uPlanC.value.set(P.a[0] / P.w, P.a[1] / P.h, P.a[2] / P.w, P.a[3] / P.h); u.uPlanD.value.set(P.b[0] / P.w, P.b[1] / P.h, P.b[2] / P.w, P.b[3] / P.h); } }); } }).catch((e) => console.warn('fair', e));
+  streets.ready.then(() => { if (streets.ok) fair = new Fair(scene, uniforms, streets.fair, { base, renderer, compress: !!PHOTO_FMT && (COMP || isMobile), fast: FAST || INTEGRATED }); if (fair) { site = new Site(scene, fair, streets); site.west = new Site(scene, fair, streets, true); import('./siteplan.js').then((S) => { fair.print.value = S.boxPrint(); if (city) { for (const q of [site, site.west]) for (const b of q.blocks || []) city.block(b); const t = S.paintPlan(site.west.plan && site.west.plan.G, site.plan && site.plan.G), P = S.PLAN, u = city.plan; u.tPlan.value = t; u.uPlanA.value.set(...P.A); u.uPlanB.value.set(...P.B); u.uPlanC.value.set(P.a[0] / P.w, P.a[1] / P.h, P.a[2] / P.w, P.a[3] / P.h); u.uPlanD.value.set(P.b[0] / P.w, P.b[1] / P.h, P.b[2] / P.w, P.b[3] / P.h); } }); } }).catch((e) => console.warn('fair', e));
 }
 if (trees && city) { trees.extra = (k) => city.treesAt(k); trees.reject = (x, z) => city.noTree(x, z) || Lifts.near(x, z) || (LUNAR && lunarFree(x, z)); }
 if (trees && wonders) { trees.extra = (k) => wonders.treeExtra(k); trees.reject = (x, z) => wonders.treeReject(x, z); }
@@ -1488,7 +1488,7 @@ const MAPS = [
   { id: 'normandy', name: 'Utah Beach to Carentan', sub: 'Normandy, June 1944 · IGN terrain and 1940s photos', thumb: "background-image: url('data/normandy/overview.jpg'); background-size: cover; background-position: 70% 30%;" },
   { id: 'wonders', name: 'Canyon of Wonders', sub: 'Grand Canyon, Verdon, Bryce and Sequoia in one world', thumb: "background-image: url('data/wonders/thumb.jpg'); background-size: cover; background-position: 45% 55%;" },
   { id: 'lapland', name: 'Lapland, Christmas Eve', sub: 'Pallas fells, Finland · real terrain, northern lights, a Christmas village', thumb: "background-image: url('data/lapland/thumb.jpg'); background-size: cover; background-position: 50% 50%;" },
-  { id: 'hongkong', name: 'Hong Kong', sub: BIG_OK ? 'The real towers of Central and Victoria Harbour, by night' : 'For computers: too large for a phone', disabled: !BIG_OK, thumb: "background-image: url('ui/still-hongkong.webp'); background-size: cover; background-position: 62% 50%;" },
+  { id: 'hongkong', name: 'Hong Kong', sub: BIG_OK ? 'The real towers of Central and Victoria Harbour, by night' : 'Needs more memory than this phone has', disabled: !BIG_OK, thumb: "background-image: url('ui/still-hongkong.webp'); background-size: cover; background-position: 62% 50%;" },
   { id: 'soon', name: 'More maps', sub: 'Coming later', disabled: true, thumb: 'background: repeating-linear-gradient(135deg, rgba(255,255,255,0.06) 0 10px, rgba(255,255,255,0.02) 10px 20px);' },
 ];
 const curMap = CHAPTER;
@@ -1905,7 +1905,7 @@ function loadingTick() {
   const town = !city || city.readyNear(), cityOk = !buildings || !buildings.warm || !show3D.bldg || (pre && cityWarm() === 0);
   if (photos && bird && forest) warmUp();
   const light = (!HALF_OK || !finish.waiting(show3D)) && warmth === 2 || performance.now() > 30000;
-  if (((photos || !PHOTO) && bird && forest && cityOk && town && light && (!scoreFiles || scoreFiles.first) && (birdPhotosReady() || performance.now() > 20000)) || (late && (!scoreFiles || scoreFiles.first || performance.now() > 120000))) { loadDone = true; globalThis.__gwProgress(1); }
+  if (((photos || !PHOTO) && bird && forest && cityOk && town && light && (!scoreFiles || scoreFiles.first) && (birdPhotosReady() || performance.now() > 20000)) || (late && (!scoreFiles || scoreFiles.first || performance.now() > 120000))) { loadDone = true; globalThis.__gwProgress(1); setTimeout(bigDone, 45000); if (TOO_MUCH) longToast('Hong Kong needed more memory than the browser had left, so here is another map. Close some other apps and tabs, then choose it again', 9000); }
   else if (photos && bird && forest && !city) globalThis.__gwProgress(0.95);
   else if (photos && bird) globalThis.__gwProgress(0.93);
   else if (photos) globalThis.__gwProgress(0.88);

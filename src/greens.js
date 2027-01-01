@@ -12,8 +12,8 @@ const END = `#include <tonemapping_fragment>
 #include <colorspace_fragment>`;
 const CELL = 32;
 export const keepFree = { test: null };      // (where something else stands for a while: the flower market)
-export async function picture(e) {
-  let t = await createImageBitmap(await fetchBlob(e, 5), { colorSpaceConversion: `none`, premultiplyAlpha: `none` }),
+export async function picture(e, half) {
+  let t = await createImageBitmap(await fetchBlob(e, 5), { colorSpaceConversion: `none`, premultiplyAlpha: `none`, ...(half ? { resizeWidth: half, resizeHeight: half, resizeQuality: `medium` } : {}) }),
     n = t.width,
     r = new OffscreenCanvas(n, 500).getContext(`2d`, { willReadFrequently: !0 }),
     i = new Uint16Array(n * n);

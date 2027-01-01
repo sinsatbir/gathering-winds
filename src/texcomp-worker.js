@@ -92,27 +92,29 @@ function encodeBC1(src, w, h) {
 // ETC1: a block is cut in two halves, each one colour plus one of eight sets of four light steps. Both ways of cutting are tried.
 const STEPS = [[2, 8], [5, 17], [9, 29], [13, 42], [18, 60], [24, 80], [33, 106], [47, 183]];
 const HALF = [[], [], [], []]; for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { HALF[x < 2 ? 0 : 1].push(y * 4 + x); HALF[y < 2 ? 2 : 3].push(y * 4 + x); }
-const c8 = (v) => (v < 0 ? 0 : v > 255 ? 255 : v), sel = [new Uint8Array(16), new Uint8Array(16)], tab = [new Uint8Array(2), new Uint8Array(2)], base = [new Int16Array(6), new Int16Array(6)], diff = [0, 0];
+const sel = [new Uint8Array(16), new Uint8Array(16)], tab = [new Uint8Array(2), new Uint8Array(2)], base = [new Int16Array(6), new Int16Array(6)], diff = [0, 0];
+const lum = new Float32Array(16), pick = new Uint8Array(8), cand = new Uint8Array(8), v6 = new Int16Array(6), avg = new Float32Array(6);
 function encodeETC(src, w, h) {
   const bw = Math.max(1, (w + 3) >> 2), bh = Math.max(1, (h + 3) >> 2), out = new Uint8Array(bw * bh * 8); let o = 0;
   for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
     for (let j = 0; j < 4; j++) { const y = Math.min(h - 1, by * 4 + j); for (let i = 0; i < 4; i++) { const s = (y * w + Math.min(w - 1, bx * 4 + i)) * 4, k = (j * 4 + i) * 3; px[k] = src[s]; px[k + 1] = src[s + 1]; px[k + 2] = src[s + 2]; } }
     let best = 0, be = 1e12;
     for (let f = 0; f < 2; f++) {
-      const A = base[f]; for (let q = 0; q < 2; q++) { let r = 0, g = 0, b = 0; for (const p of HALF[f * 2 + q]) { r += px[p * 3]; g += px[p * 3 + 1]; b += px[p * 3 + 2]; } A[q * 3] = r / 8; A[q * 3 + 1] = g / 8; A[q * 3 + 2] = b / 8; }
+      const A = base[f]; for (let q = 0; q < 2; q++) { let r = 0, g = 0, b = 0; const H = HALF[f * 2 + q]; for (let n = 0; n < 8; n++) { const p = H[n] * 3; r += px[p]; g += px[p + 1]; b += px[p + 2]; } avg[q * 3] = r / 8; avg[q * 3 + 1] = g / 8; avg[q * 3 + 2] = b / 8; }
       // near enough to each other: five bits a channel and a small difference; else four bits each
-      const v = [0, 1, 2, 3, 4, 5].map((k) => Math.round(A[k] * 31 / 255)); let d = 1; for (let k = 0; k < 3; k++) { const e = v[k + 3] - v[k]; if (e < -4 || e > 3) d = 0; }
-      if (!d) for (let k = 0; k < 6; k++) v[k] = Math.round(A[k] * 15 / 255); for (let k = 0; k < 6; k++) A[k] = v[k]; diff[f] = d; let err = 0;
+      let d = 1; for (let k = 0; k < 6; k++) v6[k] = Math.round(avg[k] * 31 / 255); for (let k = 0; k < 3; k++) { const e = v6[k + 3] - v6[k]; if (e < -4 || e > 3) d = 0; }
+      if (!d) for (let k = 0; k < 6; k++) v6[k] = Math.round(avg[k] * 15 / 255); for (let k = 0; k < 6; k++) A[k] = v6[k]; diff[f] = d; let err = 0;
       for (let q = 0; q < 2; q++) {
-        const e = (x) => (d ? (x << 3) | (x >> 2) : x * 17), R = e(A[q * 3]), G = e(A[q * 3 + 1]), B = e(A[q * 3 + 2]), H = HALF[f * 2 + q]; let mx = 0;
-        for (const p of H) { const l = Math.abs((px[p * 3] - R) * 0.3 + (px[p * 3 + 1] - G) * 0.59 + (px[p * 3 + 2] - B) * 0.11); if (l > mx) mx = l; }
-        let t0 = 0; while (t0 < 7 && STEPS[t0][1] < mx) t0++; let te = 1e12, tt = 0; const pick = [];
-        for (let t = Math.max(0, t0 - 2); t <= Math.min(7, t0 + 1); t++) {
-          const [a, b] = STEPS[t]; let s = 0; const c = [];
-          for (const p of H) { let m = 1e12, mi = 0; for (let n = 0; n < 4; n++) { const z = (n & 1 ? b : a) * (n & 2 ? -1 : 1), x = px[p * 3] - c8(R + z), y = px[p * 3 + 1] - c8(G + z), k = px[p * 3 + 2] - c8(B + z), g = x * x * 0.3 + y * y * 0.59 + k * k * 0.11; if (g < m) { m = g; mi = n; } } s += m; c.push(mi); if (s >= te) break; }
-          if (s < te) { te = s; tt = t; pick.length = 0; pick.push(...c); }
+        const x0 = A[q * 3], x1 = A[q * 3 + 1], x2 = A[q * 3 + 2], R = d ? (x0 << 3) | (x0 >> 2) : x0 * 17, G = d ? (x1 << 3) | (x1 >> 2) : x1 * 17, B = d ? (x2 << 3) | (x2 >> 2) : x2 * 17, H = HALF[f * 2 + q]; let mx = 0, rest = 0;
+        // a step is the same for red, green and blue, so only how much lighter or darker each dot is decides which one fits; what is left over in colour stays the same
+        for (let n = 0; n < 8; n++) { const p = H[n] * 3, dr = px[p] - R, dg = px[p + 1] - G, db = px[p + 2] - B, l = dr * 0.3 + dg * 0.59 + db * 0.11; lum[n] = l; rest += dr * dr * 0.3 + dg * dg * 0.59 + db * db * 0.11 - l * l; const m = l < 0 ? -l : l; if (m > mx) mx = m; }
+        let t0 = 0; while (t0 < 7 && STEPS[t0][1] < mx) t0++; let te = 1e12, tt = 0;
+        for (let t = Math.max(0, t0 - 2), T = Math.min(7, t0 + 1); t <= T; t++) {
+          const S = STEPS[t], a = S[0], b = S[1], mid = (a + b) / 2; let s = 0;
+          for (let n = 0; n < 8; n++) { const l = lum[n], m = l < 0 ? -l : l, k = m > mid ? 1 : 0, e = m - (k ? b : a); s += e * e; cand[n] = k | (l < 0 ? 2 : 0); }
+          if (s < te) { te = s; tt = t; for (let n = 0; n < 8; n++) pick[n] = cand[n]; }
         }
-        err += te; tab[f][q] = tt; for (let k = 0; k < 8; k++) sel[f][H[k]] = pick[k];
+        err += te + rest; tab[f][q] = tt; for (let k = 0; k < 8; k++) sel[f][H[k]] = pick[k];
       }
       if (err < be) { be = err; best = f; }
     }

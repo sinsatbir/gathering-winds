@@ -1,6 +1,13 @@
 // What is new, for Settings > Release notes: the newest day first. Each time an update goes to the public page, its lines are added here.
 // [day, headline, [[where, what changed], ...]]
 export const RELEASES = [
+  ['2027-01-01', 'Hong Kong by night', [
+    ['Map', 'Hong Kong: 12.6 km over Kowloon, across Victoria Harbour and through the streets of Central, between the city’s real towers. Choose it in Settings › Map.'],
+    ['City', 'Lit windows and signs, a drone show and fireworks, ferries, junks and container ships, trams, taxis and buses, hot-air balloons and the Peak tram.'],
+    ['Phones', 'A lighter copy of Hong Kong for phones. The first start downloads about 100 MB, so Wi-Fi is best.'],
+    ['Music', 'A film score of its own for Hong Kong.'],
+    ['Picture', 'A photo mode, and Back to the route in the pause menu for when you get stuck.'],
+  ]],
   ['2026-12-30', 'HDR, solid birds and planes, steady rings', [
     ['Picture', 'HDR, for screens that have it: the sun, glints on water, lamps and fire shine brighter than white. Off until you turn it on in Graphics.'],
     ['Fixed', 'Birds, jets and airliners no longer turn see-through. Every one is now followed on its own, and slim wings like the flamingo’s stay whole far away.'],

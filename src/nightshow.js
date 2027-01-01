@@ -23,6 +23,7 @@ export const NightShow = class {
       e.add(this.group),
       (this.phone = i),
       (this.fast = r),
+      (this.phone = matchMedia(`(pointer: coarse)`).matches),
       (this.ready = this._load(n).catch((e) => {
         (console.warn(`nightshow`, e), (this.off = !0));
       })));
@@ -33,7 +34,7 @@ export const NightShow = class {
         t(`show.json`)
           .then((e) => e.text())
           .then(JSON.parse),
-        t(`show.webp`).then((e) => createImageBitmap(e, { colorSpaceConversion: `none`, premultiplyAlpha: `none` })),
+        t(`show.webp`).then((e) => createImageBitmap(e, { colorSpaceConversion: `none`, premultiplyAlpha: `none`, ...(this.phone ? { resizeWidth: 1024, resizeHeight: 1024, resizeQuality: `high` } : {}) })),
       ]),
       i = new THREE.Texture(r);
     ((i.flipY = !1),

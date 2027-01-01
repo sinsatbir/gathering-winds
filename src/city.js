@@ -72,8 +72,9 @@ export const City = class {
       e.add(this.group),
       (this.pics = []),
       (this.busy = 0),
-      (this.max = r ? 1 : 4),
-      (this.reach = r ? { c: 0, b: i ? 70 : 35 } : a ? { c: 28, b: 60, m: 270 } : { c: 75, b: 260, m: 560 }),
+      (this.max = r ? 3 : 4),
+      (this.own3 = r ? n + `ph/` : n),      // (phones: the lighter copy, tools/hongkong_phone.mjs)
+      (this.reach = r ? { c: 0, b: i ? 14 : 0, m: i ? 110 : 50 } : a ? { c: 28, b: 60, m: 270 } : { c: 75, b: 260, m: 560 }),
       (this.photo = { value: c }),
       (this.rect = { value: l || new THREE.Vector4(-3e3, -3e3, 6e3, 6e3) }),
       (this.loadedA = 0),
@@ -81,7 +82,7 @@ export const City = class {
       (this.classU = { value: BLACK, on: !1 }),
       (this.plan = { tPlan: { value: BLACK }, uPlanA: { value: new THREE.Vector4(0, 0, 1, 1) }, uPlanB: { value: new THREE.Vector4(0, 0, 1, 1) }, uPlanC: { value: new THREE.Vector4(0, 0, 0, 0) }, uPlanD: { value: new THREE.Vector4(0, 0, 0, 0) } }),
       (this.detU = { value: groundTex(a ? 4 : 8, `city`) }),
-      picture(new URL(n + `class.png`, document.baseURI).href)
+      picture(new URL(n + `class.png`, document.baseURI).href, r ? 1500 : 0)
         .then((e) => {
           ((this.classU.value = e), (this.classU.on = !0));
         })
@@ -95,24 +96,25 @@ export const City = class {
   }
   async _load() {
     let e = (e) => fetchBlob(new URL(this.base + e, document.baseURI).href, 8),
-      t = e(`city.json`)
+      g = (e) => fetchBlob(new URL(this.own3 + e, document.baseURI).href, 8),
+      t = g(`city.json`)
         .then((e) => e.text())
         .then(JSON.parse)
         .then(async (t) => {
-          if (!t.geo) return (await e(`geo.bin`)).arrayBuffer();
+          if (!t.geo) return (await g(`geo.bin`)).arrayBuffer();
           let n = new Uint8Array(t.verts * 16 + t.inds * 4),
             z = !!t.gz,
             r = 0,
             i = async () => {
               for (; r < t.geo;) {
                 let t = r++;
-                n.set(new Uint8Array(await unzipped(await e(`geo/${t}.bin${z ? `.gz` : ``}`))), t * 33554432);
+                n.set(new Uint8Array(await unzipped(await g(`geo/${t}.bin${z ? `.gz` : ``}`))), t * 33554432);
               }
             };
           return (await Promise.all([i(), i()]), n.buffer);
         }),
       [n, r, i, a, o, s, c, l] = await Promise.all([
-        e(`city.json`)
+        g(`city.json`)
           .then((e) => e.text())
           .then(JSON.parse),
         t,
@@ -236,7 +238,7 @@ export const City = class {
       let l = new THREE.DataTexture(c, e, e, THREE.RGFormat, THREE.HalfFloatType);
       ((l.magFilter = l.minFilter = THREE.NearestFilter), (l.needsUpdate = !0), (this.topU = { value: l }), this.onTop && this.onTop(l));
     }
-    this.hz = this.phone ? null : new Horizon(i, a, n);
+    this.hz = new Horizon(i, a, n, this.phone);
     setHorizon(this.hz);
     let s = (e, t) => {
       let r = Math.floor((e + 3e3) / 2),
@@ -265,10 +267,7 @@ export const City = class {
       ${SURFACE}
       #endif
       flat varying vec4 vC; flat varying vec3 vP; varying vec3 vW; varying vec3 vN; varying vec2 vUv2;
-      #if KIND == 1
-      uniform highp sampler2D uTop;
-      #endif
-      #define uBase vC.a
+            #define uBase vC.a
       uniform sampler2D uClass, tDet;
       #if KIND == 3
       uniform sampler2D tPlan; uniform vec4 uPlanA, uPlanB, uPlanC, uPlanD;      // the building sites: their ground as it was laid out (siteplan.js)
@@ -315,7 +314,7 @@ export const City = class {
           // roofs and decks from straight above: every pipe and fan of the aerial photo, where nothing else lies over them
           { float up = smoothstep(0.52, 0.72, abs(n.y)); if (up > 0.0) { vec4 hi = groundHi(vW.xz); up *= hi.a;
             #if KIND == 1
-            up *= 1.0 - smoothstep(2.0, 4.0, texture2D(uTop, (vW.xz + 3000.0) / 6000.0).r - vW.y);
+            up *= 1.0 - smoothstep(2.0, 4.0, texture2D(uCityTop, (vW.xz + 3000.0) / 6000.0).r - vW.y);
             #endif
             float a0 = dot(tx, vec3(0.3, 0.59, 0.11)); tx = mix(tx, clamp((calm(hi.rgb) - 0.5) * 1.06 + 0.5, 0.0, 1.0), up); } }
         #endif
@@ -446,7 +445,6 @@ export const City = class {
         ...this.plan,
         tDet: this.detU,
         ...this.roads,
-        uTop: this.topU || { value: null },
         uCityTop: this.topU || { value: null },
       }),
       (this.shader = {
@@ -553,7 +551,7 @@ export const City = class {
               ? await this.all.putPacked(t, await fetchBlob(new URL(`${this.base}p/${t}.bc1`, document.baseURI).href, 5), 2048, 2048)
               : await this.all.put(
                   t,
-                  await createImageBitmap(await fetchBlob(new URL(`${this.base}p/${t}.webp`, document.baseURI).href, 5), {
+                  await createImageBitmap(await fetchBlob(new URL(`${this.own3}p/${t}.webp`, document.baseURI).href, 5), {
                     colorSpaceConversion: `none`,
                     premultiplyAlpha: `none`,
                     ...(this.all.can ? {} : { resizeWidth: 1024, resizeHeight: 1024 }),

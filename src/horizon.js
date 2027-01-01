@@ -6,12 +6,13 @@ let H0 = null; export const setHorizon = (h) => { H0 = h; };
 export const outOfSight = (x, y, z, r, h) => !!H0 && H0.ready && !H0.off && H0.hides(x, y + h / 2, z, r * 0.7, h / 2, r * 0.7);
 export class Horizon {
   // top: the height of what stands in each cell of 2 m (0: nothing), low: air below it
-  constructor(top, low, n) { this.n = n; this.set(top, low); this.H = new Float32Array(A * N).fill(-9); this.a = 0; this.ready = false; this.x = this.y = this.z = 0; this.sin = new Float32Array(A); this.cos = new Float32Array(A); for (let i = 0; i < A; i++) { const a = (i + 0.5) / A * TAU; this.sin[i] = Math.sin(a); this.cos[i] = Math.cos(a); } }
+  constructor(top, low, n, calm) { this.n = n; this.part = calm ? 8 : 4;      // (phones: an eighth of the round with every picture)
+    this.set(top, low); this.H = new Float32Array(A * N).fill(-9); this.a = 0; this.ready = false; this.x = this.y = this.z = 0; this.sin = new Float32Array(A); this.cos = new Float32Array(A); for (let i = 0; i < A; i++) { const a = (i + 0.5) / A * TAU; this.sin[i] = Math.sin(a); this.cos[i] = Math.cos(a); } }
   // (a cell only hides what is behind it if all round it stands as high too: the grid is coarse, and a house must not hide what shows past its corner)
   set(top, low) { const n = this.n, t = this.top || (this.top = new Uint16Array(n * n)); for (let j = 1; j < n - 1; j++) for (let i = 1, o = j * n + 1; i < n - 1; i++, o++) { let m = top[o]; if (!m || low[o]) { t[o] = 0; continue; } for (const q of [o - 1, o + 1, o - n, o + n, o - n - 1, o - n + 1, o + n - 1, o + n + 1]) { if (low[q]) { m = 0; break; } if (top[q] < m) m = top[q]; } t[o] = m * 10; } }
   // each call does a quarter of the round (all of it after a jump)
   update(x, y, z) {
-    const jump = Math.hypot(x - this.x, y - this.y, z - this.z) > 25; this.x = x; this.y = y; this.z = z; const T = this.top, n = this.n, H = this.H, c = jump || !this.ready ? A : A / 4;
+    const jump = Math.hypot(x - this.x, y - this.y, z - this.z) > 25; this.x = x; this.y = y; this.z = z; const T = this.top, n = this.n, H = this.H, c = jump || !this.ready ? A : A / this.part;
     for (let q = 0; q < c; q++) {
       const a = this.a; this.a = (a + 1) % A; const sx = this.sin[a], sz = this.cos[a]; let m = -9, prev = 0;
       for (let k = 0; k < N; k++) {
